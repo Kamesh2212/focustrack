@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Dashboard and Reports: an app or website used on several devices shows how much time each device had: its
+  bar is split by device (one colour per device) with the time per device under it (#63).
+
 ## [1.2.2] - 2026-11-24
 
 Pre-release for testing; everything in 1.2.1, plus:

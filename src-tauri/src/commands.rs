@@ -87,6 +87,7 @@ pub fn get_dashboard(state: State<'_, AppState>, device: Option<String>) -> CmdR
     let apps = an::app_usage(&conn, &t, &t).map_err(err)?;
     let apps = an::combine_apps(&conn, apps, &t, &t).map_err(err)?;
     let sites = an::site_usage(&conn, &t, &t).map_err(err)?;
+    let sites = an::sites_by_device(&conn, sites, &t, &t).map_err(err)?;
     let site_secs = an::site_total(&conn, &t, &t).map_err(err)?;
     let categories = an::category_usage(&conn, &t, &t).map_err(err)?;
     let spans = an::active_spans(&conn, &t, &t).map_err(err)?;

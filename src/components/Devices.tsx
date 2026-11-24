@@ -243,3 +243,59 @@ export function DeviceComparison({ devices, onPick }: { devices: DeviceStats[]; 
     </Card>
   );
 }
+
+const DEVICE_COLORS = ["#6366f1", "#10b981", "#f59e0b", "#0ea5e9", "#ec4899", "#8b5cf6"];
+
+/** One colour per device, the same in every row of a list (#63). */
+export function deviceColors(rows: { devices: { id: string; name: string }[] }[]): (id: string) => string {
+  const ids = [...new Map(rows.flatMap((r) => r.devices).map((d) => [d.id, d.name])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([id]) => id);
+  return (id) => DEVICE_COLORS[Math.max(0, ids.indexOf(id)) % DEVICE_COLORS.length];
+}
+
+/**
+ * A usage bar split by device, with "● Laptop 30m · ● Phone 13m" under it,
+ * when more than one device used the app or site; a plain bar otherwise.
+ */
+export function DeviceSplitBar({
+  secs,
+  max,
+  color,
+  devices,
+  colorOf,
+}: {
+  secs: number;
+  max: number;
+  color: string;
+  devices: { id: string; name: string; platform: string; secs: number }[];
+  colorOf: (id: string) => string;
+}) {
+  const width = max > 0 ? Math.max(1.5, (secs / max) * 100) : 0;
+  const split = devices.length > 1;
+  return (
+    <>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+        <div className="flex h-full overflow-hidden rounded-full" style={{ width: `${width}%` }}>
+          {split ? (
+            devices.map((d) => (
+              <div key={d.id} title={`${d.name}: ${fmtDuration(d.secs)}`} style={{ width: `${(d.secs / Math.max(1, secs)) * 100}%`, background: colorOf(d.id) }} />
+            ))
+          ) : (
+            <div className="w-full" style={{ background: color }} />
+          )}
+        </div>
+      </div>
+      {split && (
+        <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
+          {devices.map((d) => (
+            <span key={d.id} className="tabular inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ background: colorOf(d.id) }} />
+              {d.name} {fmtDuration(d.secs)}
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
