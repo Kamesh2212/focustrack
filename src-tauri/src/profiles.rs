@@ -246,7 +246,33 @@ pub fn resolve(
     let mut sites = domains_in(conn, &p.categories)?;
     sites.extend(p.sites.iter().map(|s| s.to_ascii_lowercase()));
 
-    let (chosen, rest): (Vec<_>, Vec<_>) = apps.iter().partition(|(exe, a)| selected(exe, a));
+    let (mut chosen, rest): (Vec<_>, Vec<_>) = apps.iter().partition(|(exe, a)| selected(exe, a));
+    // Typed-in apps FocusTrack hasn't seen yet (not installed, or never used
+    // while it ran, e.g. a portable game): still blocked (or allowed) by exe name.
+    let known: BTreeSet<String> = apps
+        .values()
+        .map(|a| a.exe_name.to_ascii_lowercase())
+        .collect();
+    let unseen: Vec<(String, AppRef)> = listed
+        .iter()
+        .filter(|exe| {
+            !known.contains(*exe)
+                && exe.len() > 4
+                && exe.ends_with(".exe")
+                && browser_family(exe).is_none()
+                && !is_protected_name(exe)
+        })
+        .map(|exe| {
+            let a = AppRef {
+                name: exe.trim_end_matches(".exe").to_string(),
+                exe_name: exe.clone(),
+                category: "Other".into(),
+                path: None,
+            };
+            (exe.clone(), a)
+        })
+        .collect();
+    chosen.extend(unseen.iter().map(|(k, a)| (k, a)));
     let refs = |v: Vec<(&String, &AppRef)>| {
         let mut out: Vec<AppRef> = v.into_iter().map(|(_, a)| a.clone()).collect();
         out.sort_by_key(|a| a.name.to_lowercase());
@@ -283,6 +309,39 @@ mod tests {
             name: name.into(),
             path: String::new(),
         }
+    }
+
+    #[test]
+    fn typed_in_apps_are_blocked_even_if_never_seen() {
+        let conn = db::open_in_memory().unwrap();
+        let p = Profile {
+            id: None,
+            name: "Mine".into(),
+            mode: "block".into(),
+            categories: vec![],
+            apps: vec![
+                "PortableGame.exe".into(),
+                "chrome.exe".into(),
+                "notes".into(),
+            ],
+            sites: vec![],
+            unblock_on_breaks: false,
+            end_early: "confirm".into(),
+            builtin: false,
+        };
+        let r = resolve(&conn, &p, &[]).unwrap();
+        let exes: Vec<&str> = r.blocked_apps.iter().map(|a| a.exe_name.as_str()).collect();
+        // Browsers are blocked per website and "notes" isn't an exe name.
+        assert_eq!(exes, ["portablegame.exe"]);
+        assert!(r.blocked_apps[0].target().matches(
+            "portablegame.exe",
+            Some(r"d:\games\portablegame.exe"),
+            None
+        ));
+        // Installed or used already: listed once, under its own name.
+        let r = resolve(&conn, &p, &[installed("PortableGame.exe", "Portable Game")]).unwrap();
+        assert_eq!(r.blocked_apps.len(), 1);
+        assert_eq!(r.blocked_apps[0].name, "Portable Game");
     }
 
     #[test]
