@@ -457,13 +457,25 @@ pub fn resume(
 /// Pushes the session's block lists to the blocker and the browser extension.
 fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
     let on = active.filter(|a| a.blocking_now());
-    let (sites, allow_sites, apps) = match on.and_then(|a| a.preview.as_ref().map(|p| (a, p))) {
-        Some((a, p)) => {
-            let label = format!(
+    // No session blocking: Focus first may be (until the day's productive time is done).
+    let first = if active.is_none() {
+        shared.focus_first.lock().ok().and_then(|f| f.clone())
+    } else {
+        None
+    };
+    let chosen = match on.and_then(|a| a.preview.as_ref().map(|p| (a, p))) {
+        Some((a, p)) => Some((
+            format!(
                 "{} (until {})",
                 a.plan.label,
                 a.status(now()).plan_ends_at.get(11..16).unwrap_or("")
-            );
+            ),
+            p.clone(),
+        )),
+        None => first.map(|p| ("Focus first".to_string(), p)),
+    };
+    let (sites, allow_sites, apps) = match chosen.as_ref().map(|(l, p)| (l.clone(), p)) {
+        Some((label, p)) => {
             let blocks = if p.mode == "allow_only" {
                 AppBlocks {
                     allow_only: Some(p.allowed_apps.iter().map(AppRef::target).collect()),
@@ -493,6 +505,45 @@ fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
         *b = apps.unwrap_or_default();
         b.limit = limit;
     }
+}
+
+/// Focus first (see `focusfirst.rs`): works out whether it blocks now and
+/// updates the blocker. Returns the status and whether blocking changed.
+pub fn refresh_focus_first(
+    conn: &Connection,
+    shared: &Shared,
+    at: NaiveDateTime,
+) -> rusqlite::Result<(crate::focusfirst::Status, bool)> {
+    let st = crate::focusfirst::status(conn, at)?;
+    let preview = if st.blocking {
+        st.profile_id
+            .and_then(|id| preview(conn, id).ok())
+            .map(|(_, p)| p)
+    } else {
+        None
+    };
+    let changed = {
+        let Ok(mut f) = shared.focus_first.lock() else {
+            return Ok((st, false));
+        };
+        let was = f.is_some();
+        let same = match (&*f, &preview) {
+            (Some(a), Some(b)) => {
+                a.mode == b.mode
+                    && a.blocked_sites == b.blocked_sites
+                    && a.blocked_apps.len() == b.blocked_apps.len()
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        *f = preview;
+        !same || was != f.is_some()
+    };
+    if changed {
+        let current = shared.focus.lock().ok().and_then(|f| f.clone());
+        apply_blocks(shared, current.as_ref());
+    }
+    Ok((st, changed))
 }
 
 /// Resolves what a profile would block right now (for the pre-start preview).
@@ -1104,6 +1155,48 @@ pub fn streak(conn: &Connection, today: chrono::NaiveDate) -> rusqlite::Result<i
     Ok(count)
 }
 
+/// The morning reminder (once a day, on this device) and "you earned it"
+/// (once a day, on one device).
+fn focus_first_notices(
+    app: &tauri::AppHandle,
+    conn: &Connection,
+    shared: &Shared,
+    st: &crate::focusfirst::Status,
+) {
+    if !st.applies_today || st.skipped_today || !shared.notifications_enabled.load(Ordering::SeqCst)
+    {
+        return;
+    }
+    let Ok(day) = crate::limits::limit_day(conn, now()) else {
+        return;
+    };
+    let left = crate::focusfirst::fmt_left(st.target_secs - st.productive_secs);
+    if st.blocking {
+        if db::mark_notified(conn, "focusfirst:start", &day).unwrap_or(false) {
+            notify(
+                app,
+                "Focus first",
+                &format!(
+                    "Do {left} of productive work first. Distracting apps and sites open after that{}.",
+                    st.profile_name
+                        .as_deref()
+                        .map(|p| format!(" ({p})"))
+                        .unwrap_or_default()
+                ),
+            );
+        }
+    } else if st.productive_secs >= st.target_secs
+        && db::mark_notified_everywhere(conn, "focusfirst:earned", "focusfirst:earned", &day)
+            .unwrap_or(false)
+    {
+        notify(
+            app,
+            "You earned it",
+            "Your productive time for today is done. Distracting apps and sites are open again.",
+        );
+    }
+}
+
 pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
     thread::Builder::new()
         .name("focustrack-focus".into())
@@ -1138,6 +1231,12 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                         let _ = w.unminimize();
                         let _ = w.show();
                         let _ = w.set_focus();
+                    }
+                }
+                if ticks % 10 == 1 {
+                    match refresh_focus_first(&conn, &shared, now()) {
+                        Ok((st, _)) => focus_first_notices(&app, &conn, &shared, &st),
+                        Err(e) => eprintln!("[focus] Focus first check failed: {e}"),
                     }
                 }
                 if ticks.is_multiple_of(3) {
@@ -1205,6 +1304,32 @@ mod tests {
     /// Simulates FocusTrack quitting: the in-memory session and blocks are gone.
     fn restart() -> Shared {
         Shared::new(false, 300)
+    }
+
+    #[test]
+    fn focus_first_blocks_when_no_session_runs() {
+        let conn = db::open_in_memory().unwrap();
+        let shared = Shared::new(false, 300);
+        let label = |sh: &Shared| sh.app_blocks.lock().unwrap().focus_label.clone();
+        let on = crate::focusfirst::Config {
+            enabled: true,
+            mins: 60,
+            ..Default::default()
+        };
+        crate::focusfirst::set(&conn, on, None, now()).unwrap();
+        let (st, changed) = refresh_focus_first(&conn, &shared, now()).unwrap();
+        assert!(st.blocking && changed);
+        assert_eq!(label(&shared).as_deref(), Some("Focus first"));
+        // A session takes over while it runs…
+        start(&conn, &shared, plan(1, 0, 0), vec![]).unwrap();
+        assert_ne!(label(&shared).as_deref(), Some("Focus first"));
+        // …and Focus first is back when it ends.
+        stop(&conn, &shared, None).unwrap();
+        assert_eq!(label(&shared).as_deref(), Some("Focus first"));
+        // Skipped: nothing blocked.
+        crate::focusfirst::skip_today(&conn, Some(STOP_PHRASE), now()).unwrap();
+        refresh_focus_first(&conn, &shared, now()).unwrap();
+        assert_eq!(label(&shared), None);
     }
 
     #[test]

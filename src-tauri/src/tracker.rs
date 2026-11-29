@@ -78,6 +78,8 @@ pub struct Shared {
     /// Apps to close (limits reached, focus session) — enforced by `blocker.rs`.
     pub app_blocks: Mutex<crate::blocker::AppBlocks>,
     pub focus: Mutex<Option<crate::focus::ActiveFocus>>,
+    /// Focus first is blocking: what its profile blocks (applies when no session runs).
+    pub focus_first: Mutex<Option<crate::profiles::BlockPreview>>,
     pub website_tracking: AtomicBool,
     pub server_running: AtomicBool,
     pub notifications_enabled: AtomicBool,
@@ -106,6 +108,7 @@ impl Shared {
             focus_allow_sites: Mutex::new(None),
             app_blocks: Mutex::new(crate::blocker::AppBlocks::default()),
             focus: Mutex::new(None),
+            focus_first: Mutex::new(None),
             website_tracking: AtomicBool::new(true),
             server_running: AtomicBool::new(false),
             notifications_enabled: AtomicBool::new(true),

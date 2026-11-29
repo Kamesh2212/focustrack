@@ -16,6 +16,7 @@ mod clock;
 mod commands;
 mod db;
 mod focus;
+mod focusfirst;
 mod goals;
 mod identity;
 mod insights;
@@ -238,6 +239,9 @@ pub fn run() {
             commands::delete_data_older_than,
             commands::set_notifications_enabled,
             commands::set_show_quotes,
+            commands::get_focus_first,
+            commands::set_focus_first,
+            commands::skip_focus_first,
             commands::set_break_reminder,
             commands::set_website_tracking,
             commands::send_test_notification,

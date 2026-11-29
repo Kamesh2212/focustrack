@@ -16,7 +16,7 @@ pub const DEFAULT_IDLE_THRESHOLD_SECS: u64 = 300;
 
 /// The newest schema version `migrate` produces.
 #[cfg(test)]
-pub const SCHEMA_VERSION: i64 = 11;
+pub const SCHEMA_VERSION: i64 = 12;
 
 pub fn fmt_time(t: NaiveDateTime) -> String {
     t.format(TIME_FMT).to_string()
@@ -311,6 +311,26 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         }
     }
 
+    if version < 12 {
+        // Settings that apply on every device, such as Focus first.
+        let sql = format!(
+            "BEGIN;
+             CREATE TABLE IF NOT EXISTS shared_settings (
+                 id    INTEGER PRIMARY KEY,
+                 key   TEXT NOT NULL UNIQUE,
+                 value TEXT NOT NULL
+             );
+             {}
+             PRAGMA user_version = 12;
+             COMMIT;",
+            sync_table_sql("shared_settings", true)
+        );
+        if let Err(e) = conn.execute_batch(&sql) {
+            let _ = conn.execute_batch("ROLLBACK;");
+            return Err(e);
+        }
+    }
+
     // A focus session left open by a crash or shutdown ends where it was last
     // saved — except the one about to be resumed (#12), which focus.rs handles.
     conn.execute(
@@ -339,6 +359,7 @@ pub const SHARED_TABLES: &[&str] = &[
     "block_profiles",
     "focus_runs",
     "shared_notices",
+    "shared_settings",
 ];
 
 /// The built-in blocking profiles, as first created (schema v4).
@@ -518,6 +539,7 @@ fn sync_table_sql(table: &str, shared: bool) -> String {
                 "block_profiles" => "profile",
                 "focus_runs" => "focus_run",
                 "shared_notices" => "notice",
+                "shared_settings" => "setting",
                 _ => "goal_check",
             };
             sql += &format!(
@@ -1136,7 +1158,7 @@ mod tests {
             // Turn a fresh database back into v8, with Work Mode edited by the user.
             let conn = open(&path).unwrap();
             conn.execute_batch(
-                "DROP TABLE focus_runs; DROP TABLE shared_notices; DROP TRIGGER block_profiles_sync_ins; DROP TRIGGER block_profiles_sync_upd;
+                "DROP TABLE focus_runs; DROP TABLE shared_notices; DROP TABLE shared_settings; DROP TRIGGER block_profiles_sync_ins; DROP TRIGGER block_profiles_sync_upd;
                  DROP TRIGGER block_profiles_sync_del; DROP TRIGGER applications_cat_upd;
                  DROP TRIGGER websites_cat_upd;
                  DROP INDEX idx_block_profiles_uuid; DROP INDEX idx_block_profiles_pending;

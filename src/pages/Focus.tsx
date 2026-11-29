@@ -7,6 +7,7 @@ import { Card, Empty, ErrorNote, PageHeader, Stat, cx } from "../components/ui";
 import { GoalManager } from "../components/Goals";
 import { ActiveSession, FOCUS_PRESETS, ProfileManager, SessionStarter } from "../components/Session";
 import { FocusMusicCard } from "../components/FocusMusic";
+import { FocusFirstCard } from "../components/FocusFirst";
 
 export function SessionHistory({ items }: { items: FocusRecord[] }) {
   if (!items.length) return <Empty>Completed sessions will show up here.</Empty>;
@@ -67,6 +68,10 @@ export default function Focus() {
           <SessionStarter mode="focus" presets={FOCUS_PRESETS} defaultProfile="Work Mode" onStarted={reload} />
         )}
       </Card>
+
+      <div className="mt-4">
+        <FocusFirstCard />
+      </div>
 
       <div className="mt-4">
         <FocusMusicCard />

@@ -309,6 +309,9 @@ pub struct FocusBlock {
     /// `block`: `packages` are blocked; `allow_only`: everything else is.
     pub mode: String,
     pub packages: Vec<String>,
+    /// Shown on the block screen instead of "… is on until …" (Focus first).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, serde::Serialize, PartialEq)]
@@ -391,10 +394,38 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                     until: ms(until),
                     mode: p.mode.clone(),
                     packages,
+                    note: None,
                 }
             })
         }
-        None => None,
+        // No session: Focus first, until the day's productive time is done.
+        None => crate::focusfirst::blocks(conn, now)?.map(|(st, p)| {
+            let apps = if p.mode == "allow_only" {
+                &p.allowed_apps
+            } else {
+                &p.blocked_apps
+            };
+            let mut packages: Vec<String> = apps
+                .iter()
+                .map(|a| a.exe_name.to_ascii_lowercase())
+                .filter(|e| is_package(e))
+                .collect();
+            packages.sort();
+            packages.dedup();
+            let midnight = (now.date() + chrono::Duration::days(1))
+                .and_hms_opt(0, 0, 0)
+                .unwrap_or(now);
+            FocusBlock {
+                label: "Focus first".into(),
+                until: ms(midnight),
+                mode: p.mode.clone(),
+                packages,
+                note: Some(format!(
+                    "Focus first: do {} more productive work (on any of your devices) and it opens.",
+                    crate::focusfirst::fmt_left(st.target_secs - st.productive_secs)
+                )),
+            }
+        }),
     };
     let day = crate::limits::limit_day(conn, now)?;
     let per_day = db::load_settings(conn)?.overrides_per_day;

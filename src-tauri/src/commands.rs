@@ -666,6 +666,60 @@ pub fn set_notifications_enabled(state: State<'_, AppState>, enabled: bool) -> C
     .map_err(err)
 }
 
+/// Focus first: today's progress and the setting.
+#[tauri::command]
+pub fn get_focus_first(state: State<'_, AppState>) -> CmdResult<crate::focusfirst::Status> {
+    let conn = conn!(state);
+    crate::focusfirst::status(&conn, Local::now().naive_local()).map_err(err)
+}
+
+#[tauri::command]
+pub fn set_focus_first(
+    state: State<'_, AppState>,
+    mut config: crate::focusfirst::Config,
+    profile_id: Option<i64>,
+    phrase: Option<String>,
+) -> CmdResult<crate::focusfirst::Status> {
+    let conn = conn!(state);
+    let now = Local::now().naive_local();
+    // The UI knows profiles by their local ID; the setting keeps the synced one.
+    if let Some(id) = profile_id {
+        config.profile = conn
+            .query_row(
+                "SELECT uuid FROM block_profiles WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .map(Some)
+            .or_else(|e| {
+                if e == rusqlite::Error::QueryReturnedNoRows {
+                    Ok(None)
+                } else {
+                    Err(e)
+                }
+            })
+            .map_err(err)?
+            .flatten();
+    }
+    crate::focusfirst::set(&conn, config, phrase.as_deref(), now)?;
+    let (st, _) = crate::focus::refresh_focus_first(&conn, &state.shared, now).map_err(err)?;
+    state.sync.wake();
+    Ok(st)
+}
+
+#[tauri::command]
+pub fn skip_focus_first(
+    state: State<'_, AppState>,
+    phrase: Option<String>,
+) -> CmdResult<crate::focusfirst::Status> {
+    let conn = conn!(state);
+    let now = Local::now().naive_local();
+    crate::focusfirst::skip_today(&conn, phrase.as_deref(), now)?;
+    let (st, _) = crate::focus::refresh_focus_first(&conn, &state.shared, now).map_err(err)?;
+    state.sync.wake();
+    Ok(st)
+}
+
 #[tauri::command]
 pub fn set_show_quotes(state: State<'_, AppState>, enabled: bool) -> CmdResult<()> {
     crate::quotes::set_enabled(enabled);

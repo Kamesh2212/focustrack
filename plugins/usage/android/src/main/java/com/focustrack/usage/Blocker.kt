@@ -23,7 +23,7 @@ object Blocker {
     @JvmStatic
     external fun extend(dataDir: String, limitId: Long): String
 
-    class FocusRule(val label: String, val until: Long, val allowOnly: Boolean, val packages: Set<String>)
+    class FocusRule(val label: String, val until: Long, val allowOnly: Boolean, val packages: Set<String>, val note: String?)
 
     class LimitRule(
         val id: Long,
@@ -80,7 +80,13 @@ object Blocker {
     fun parse(o: JSONObject): Plan {
         val f = o.optJSONObject("focus")
         val focus = f?.let {
-            FocusRule(it.optString("label"), it.optLong("until"), it.optString("mode") == "allow_only", strings(it, "packages"))
+            FocusRule(
+                it.optString("label"),
+                it.optLong("until"),
+                it.optString("mode") == "allow_only",
+                strings(it, "packages"),
+                it.optString("note").ifEmpty { null },
+            )
         }
         val arr = o.optJSONArray("limits")
         val limits = (0 until (arr?.length() ?: 0)).map {
@@ -194,8 +200,8 @@ object Blocker {
             val listed = app in f.packages
             if (if (f.allowOnly) !listed else listed) {
                 return Decision.Block(
-                    "Focus session",
-                    "\"${f.label}\" is on until ${clock(f.until)}. $label opens again when it ends.",
+                    if (f.note != null) f.label else "Focus session",
+                    f.note ?: "\"${f.label}\" is on until ${clock(f.until)}. $label opens again when it ends.",
                     -1,
                     false,
                 )

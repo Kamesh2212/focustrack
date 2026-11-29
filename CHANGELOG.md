@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Focus first** (Focus Mode): every day, distracting apps and websites stay blocked until you've done a set
+  amount of productive work (time in productive categories, on any of your devices); then the rest of the day is
+  yours. Choose the time (30 minutes to 6 hours), the blocking profile and weekdays only. A morning reminder says
+  how much is left, the dashboard shows the progress, and the phone blocks too. Turning it off, loosening it or
+  skipping a day takes "I want to stop". The setting syncs to all devices (new `setting` record; the sync server
+  must be updated to accept it). Database schema v12.
 - Dashboard and Reports: an app or website used on several devices shows how much time each device had: its
   bar is split by device (one colour per device) with the time per device under it (#63).
 

@@ -717,6 +717,33 @@ fn collect_pending(
         );
     }
 
+    // Settings for every device (Focus first).
+    let mut stmt = conn.prepare(
+        "SELECT uuid, version, hlc, key, value FROM shared_settings WHERE version > synced_version LIMIT ?1",
+    )?;
+    let rows = stmt.query_map(params![lim], |r| {
+        Ok((
+            s(r, 0)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, Option<String>>(2)?,
+            json!({ "key": s(r, 3)?, "value": s(r, 4)? }),
+        ))
+    })?;
+    for row in rows {
+        let (id, v, h, body) = row?;
+        seal(
+            &mut out,
+            id,
+            kind::SETTING,
+            today(),
+            v,
+            h,
+            false,
+            body,
+            Source::Table("shared_settings"),
+        );
+    }
+
     // Notifications already shown on a device (#72).
     let mut stmt = conn.prepare(
         "SELECT uuid, version, hlc, key, day FROM shared_notices WHERE version > synced_version LIMIT ?1",
@@ -816,6 +843,7 @@ fn collect_pending(
             "profile" => kind::PROFILE,
             "focus_run" => kind::FOCUS_RUN,
             "notice" => kind::NOTICE,
+            "setting" => kind::SETTING,
             _ => kind::GOAL_CHECK,
         };
         seal(
@@ -939,6 +967,7 @@ fn table_for(k: &str) -> Option<&'static str> {
         kind::PROFILE => "block_profiles",
         kind::FOCUS_RUN => "focus_runs",
         kind::NOTICE => "shared_notices",
+        kind::SETTING => "shared_settings",
         _ => return None,
     })
 }
@@ -1220,6 +1249,20 @@ fn apply_one(conn: &Connection, env: &Envelope, b: &Value) -> rusqlite::Result<b
                  ON CONFLICT(goal_id, day) DO UPDATE SET uuid = excluded.uuid, device_id = excluded.device_id,
                      version = excluded.version, synced_version = excluded.synced_version, hlc = excluded.hlc",
                 params![goal, str_of(b, "day"), env.id, dev, v, env.hlc],
+            )?;
+        }
+        kind::SETTING => {
+            let key = str_of(b, "key");
+            if key.is_empty() || key.len() > 64 {
+                return Ok(false);
+            }
+            conn.execute(
+                "INSERT INTO shared_settings (key, value, uuid, device_id, version, synced_version, hlc)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, uuid = excluded.uuid,
+                     device_id = excluded.device_id, version = excluded.version,
+                     synced_version = excluded.synced_version, hlc = excluded.hlc",
+                params![key, str_of(b, "value"), env.id, dev, v, env.hlc],
             )?;
         }
         kind::NOTICE => {
@@ -3154,6 +3197,53 @@ mod tests {
         );
         // The comparison leaves no device view behind.
         assert_eq!(an::totals(&a.conn, &day, &day).unwrap().0, 115 * 60);
+    }
+
+    #[test]
+    fn focus_first_syncs_and_counts_every_devices_productive_time() {
+        use crate::focusfirst::{self, Config};
+        let (mut a, mut b) = pair();
+        let on = Config {
+            enabled: true,
+            mins: 60,
+            ..Config::default()
+        };
+        focusfirst::set(&a.conn, on, None, now()).unwrap();
+        a.sync();
+        b.sync();
+        let st = focusfirst::status(&b.conn, now()).unwrap();
+        assert!(
+            st.config.enabled && st.blocking,
+            "B got the setting and blocks"
+        );
+        // The phone's block plan explains what's left.
+        let plan = crate::phone::block_plan(&b.conn, now()).unwrap();
+        let f = plan.focus.expect("Focus first in the block plan");
+        assert!(
+            f.note.as_deref().unwrap_or("").contains("1h more"),
+            "{:?}",
+            f.note
+        );
+
+        // An hour of productive work on B unlocks A too.
+        b.use_app("Code.exe", earlier(70), earlier(5));
+        b.sync();
+        a.sync();
+        assert!(
+            !focusfirst::status(&a.conn, now()).unwrap().blocking,
+            "earned on another device"
+        );
+
+        // Skipping on one device skips everywhere.
+        let mut c = focusfirst::load(&a.conn).unwrap();
+        c.mins = 600;
+        focusfirst::set(&a.conn, c, None, now()).unwrap();
+        assert!(focusfirst::status(&a.conn, now()).unwrap().blocking);
+        thread::sleep(Duration::from_millis(5));
+        focusfirst::skip_today(&a.conn, Some(crate::focus::STOP_PHRASE), now()).unwrap();
+        a.sync();
+        b.sync();
+        assert!(focusfirst::status(&b.conn, now()).unwrap().skipped_today);
     }
 
     #[test]

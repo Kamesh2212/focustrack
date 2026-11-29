@@ -310,6 +310,27 @@ export interface FocusRun {
   devices: string[];
 }
 
+/** Focus first: distracting apps and sites are blocked each day until the productive time is done. */
+export interface FocusFirstConfig {
+  enabled: boolean;
+  mins: number;
+  profile: string | null;
+  weekdaysOnly: boolean;
+  skippedDay: string | null;
+}
+
+export interface FocusFirstStatus {
+  config: FocusFirstConfig;
+  profileId: number | null;
+  profileName: string | null;
+  /** Productive time today, all devices. */
+  productiveSecs: number;
+  targetSecs: number;
+  appliesToday: boolean;
+  skippedToday: boolean;
+  blocking: boolean;
+}
+
 export interface FocusRecord {
   id: number;
   label: string;

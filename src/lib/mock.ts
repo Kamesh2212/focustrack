@@ -13,6 +13,8 @@ import type {
   SiteUsage,
   LimitStatus,
   BrowserStatus,
+  FocusFirstConfig,
+  FocusFirstStatus,
   FocusPlan,
   FocusStatus,
   GoalStatus,
@@ -135,6 +137,24 @@ let notes: Note[] = [
 let nextNoteId = 4;
 
 let phoneBlocking = false;
+let mockFirst: FocusFirstConfig = { enabled: false, mins: 120, profile: null, weekdaysOnly: false, skippedDay: null };
+let mockFirstProfile = 1;
+function focusFirstStatus(): FocusFirstStatus {
+  const productiveSecs = 47 * 60;
+  const targetSecs = mockFirst.mins * 60;
+  const skippedToday = mockFirst.skippedDay === today();
+  const p = profiles.find((x) => x.id === mockFirstProfile);
+  return {
+    config: mockFirst,
+    profileId: p?.id ?? null,
+    profileName: p?.name ?? null,
+    productiveSecs,
+    targetSecs,
+    appliesToday: mockFirst.enabled,
+    skippedToday,
+    blocking: mockFirst.enabled && !skippedToday && productiveSecs < targetSecs,
+  };
+}
 let phoneAccess = false;
 let retention: number | null = null;
 const mockPaused: Record<string, boolean> = {};
@@ -595,6 +615,21 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "open_usage_access":
         phoneAccess = true;
         return null;
+      case "get_focus_first":
+        return focusFirstStatus();
+      case "set_focus_first": {
+        const cfg = (args as { config: FocusFirstConfig }).config;
+        const loosen = mockFirst.enabled && (!cfg.enabled || cfg.mins < mockFirst.mins);
+        if (focusFirstStatus().blocking && loosen && String(a.phrase ?? "").toLowerCase() !== "i want to stop")
+          throw new Error('Type "I want to stop" to loosen Focus first');
+        mockFirst = { ...cfg, skippedDay: mockFirst.skippedDay };
+        if (a.profileId) mockFirstProfile = a.profileId;
+        return focusFirstStatus();
+      }
+      case "skip_focus_first":
+        if (String(a.phrase ?? "").toLowerCase() !== "i want to stop") throw new Error('Type "I want to stop" to skip Focus first today');
+        mockFirst = { ...mockFirst, skippedDay: today() };
+        return focusFirstStatus();
       case "phone_blocking":
         return phoneBlocking;
       case "open_phone_blocking":
