@@ -1146,7 +1146,16 @@ pub async fn start_focus(
         state.sync.wake();
     }
     crate::popup::open(&app);
-    if state.shared.notifications_enabled.load(Ordering::SeqCst) {
+    // Phones with blocking on show their own "… is on" notification (timer and
+    // quote) for the whole session instead.
+    #[cfg(target_os = "android")]
+    let own_notice = {
+        use tauri_plugin_focustrack_usage::UsageExt;
+        app.usage().blocking_enabled().unwrap_or(false)
+    };
+    #[cfg(not(target_os = "android"))]
+    let own_notice = false;
+    if state.shared.notifications_enabled.load(Ordering::SeqCst) && !own_notice {
         let what = if status.mode == "study" {
             "Study session started"
         } else {
@@ -1624,6 +1633,43 @@ pub fn open_usage_access(app: AppHandle) -> CmdResult<()> {
 pub fn phone_blocking(app: AppHandle) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
     app.usage().blocking_enabled()
+}
+
+/// Phones: asks for Android's notification permission (13+) once, for the
+/// "focus is on" notification. Does nothing if it was already answered.
+#[tauri::command]
+pub async fn ensure_phone_notifications(app: AppHandle) -> CmdResult<()> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_notification::{NotificationExt, PermissionState};
+        let n = app.notification();
+        if matches!(
+            n.permission_state(),
+            Ok(PermissionState::Prompt | PermissionState::PromptWithRationale)
+        ) {
+            let _ = n.request_permission();
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
+    Ok(())
+}
+
+/// Phones: website blocking through the DNS-filter VPN (#84).
+#[tauri::command]
+pub fn phone_site_blocking(
+    app: AppHandle,
+) -> CmdResult<tauri_plugin_focustrack_usage::SiteBlocking> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().site_blocking()
+}
+
+/// Turns phone website blocking on (Android may ask to allow the VPN) or off.
+/// Async: the permission dialog waits for the user.
+#[tauri::command]
+pub async fn set_phone_site_blocking(app: AppHandle, enabled: bool) -> CmdResult<bool> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().set_site_blocking(enabled)
 }
 
 /// Opens FocusTrack's App info page on Android (to allow restricted settings, #84).

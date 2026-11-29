@@ -77,7 +77,15 @@ export function PhoneBlockingCard() {
 
   useEffect(() => {
     if (!phone) return;
-    const check = () => api.phoneBlocking().then(setOn).catch(() => setOn(false));
+    const check = () =>
+      api
+        .phoneBlocking()
+        .then((v) => {
+          setOn(v);
+          // Blocking is on: the "focus is on" notification needs Android's permission.
+          if (v) api.ensurePhoneNotifications().catch(() => {});
+        })
+        .catch(() => setOn(false));
     check();
     const onVisible = () => document.visibilityState === "visible" && check();
     document.addEventListener("visibilitychange", onVisible);
@@ -171,6 +179,81 @@ export function PhoneAccessCard() {
           <div className="mt-0.5 text-xs text-slate-500">{WHY}</div>
         </div>
         <Button onClick={open}>{granted ? "Manage" : "Turn on"}</Button>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Phones: block websites in every browser and app (#84). A VPN that carries
+ * only DNS lookups answers "no such site" for blocked sites; nothing else goes
+ * through it. Explained before Android's VPN permission dialog.
+ */
+export function PhoneSitesCard() {
+  const p = usePlatform();
+  const phone = p === "android";
+  const [s, setS] = useState<{ enabled: boolean; running: boolean } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.phoneSiteBlocking().then(setS).catch(() => {});
+  useEffect(() => {
+    if (!phone) return;
+    load();
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [phone]);
+  if (!phone || !s) return null;
+  const set = async (on: boolean) => {
+    setError(null);
+    setAsking(false);
+    try {
+      await api.setPhoneSiteBlocking(on);
+    } catch (e) {
+      setError(String(e));
+    }
+    load();
+  };
+  return (
+    <Card title="Website blocking on this phone">
+      <div className="text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-xl">
+            <div className="font-medium">
+              {s.enabled ? (s.running ? "Website blocking is on" : "Website blocking is starting…") : "Website blocking is off"}
+            </div>
+            <div className="mt-0.5 text-xs text-slate-500">
+              Blocks the sites your focus session, Focus first or a used-up limit blocks, in every browser and app on this
+              phone.
+            </div>
+          </div>
+          {!asking && <Button onClick={() => (s.enabled ? set(false) : setAsking(true))}>{s.enabled ? "Turn off" : "Turn on"}</Button>}
+        </div>
+        {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
+        {asking && (
+          <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100">
+            <div className="mb-1 flex items-center gap-1.5 font-medium">
+              <ShieldCheck size={15} /> FocusTrack uses a VPN that stays on your phone
+            </div>
+            <ul className="ml-4 list-disc space-y-1 text-xs">
+              <li>
+                <b>What it sees:</b> only the names of sites your phone looks up (like reddit.com), to answer &quot;no such
+                site&quot; for blocked ones. Nothing you browse, type or download goes through it.
+              </li>
+              <li>
+                <b>Where it goes:</b> nowhere. Other look-ups go to your network&apos;s usual DNS, as before; nothing is sent
+                to FocusTrack or anyone else.
+              </li>
+              <li>Android shows a key icon while it runs. Only one VPN can run at a time.</li>
+            </ul>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="primary" onClick={() => set(true)}>
+                I agree, turn it on
+              </Button>
+              <Button onClick={() => setAsking(false)}>Not now</Button>
+            </div>
+          </div>
+        )}
       </div>
     </Card>
   );

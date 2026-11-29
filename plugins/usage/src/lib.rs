@@ -54,6 +54,16 @@ struct Enabled {
     enabled: bool,
 }
 
+/// Website blocking on the phone (#84).
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
+pub struct SiteBlocking {
+    /// The user turned it on (and gave Android's VPN permission).
+    pub enabled: bool,
+    /// Its VPN is running right now.
+    #[serde(default)]
+    pub running: bool,
+}
+
 /// Heights of the system bars (status bar, navigation bar) in CSS pixels.
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
 pub struct Insets {
@@ -115,6 +125,42 @@ impl<R: Runtime> Usage<R> {
             .map_err(|e| e.to_string());
         #[cfg(not(target_os = "android"))]
         Err("App blocking settings are only on phones".into())
+    }
+
+    /// Website blocking on the phone: turned on, and running.
+    pub fn site_blocking(&self) -> Result<SiteBlocking, String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<SiteBlocking>("siteBlockingStatus", serde_json::json!({}))
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Ok(SiteBlocking::default())
+    }
+
+    /// Turns website blocking on or off. Turning it on may show Android's VPN
+    /// permission dialog; returns whether it's on afterwards.
+    pub fn set_site_blocking(&self, on: bool) -> Result<bool, String> {
+        #[cfg(target_os = "android")]
+        {
+            if on {
+                return self
+                    .handle
+                    .run_mobile_plugin::<SiteBlocking>("enableSiteBlocking", serde_json::json!({}))
+                    .map(|s| s.enabled)
+                    .map_err(|e| e.to_string());
+            }
+            return self
+                .handle
+                .run_mobile_plugin::<serde_json::Value>("disableSiteBlocking", serde_json::json!({}))
+                .map(|_| false)
+                .map_err(|e| e.to_string());
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = on;
+            Err("Website blocking with a VPN is only on phones".into())
+        }
     }
 
     /// Opens FocusTrack's App info page (to allow restricted settings).

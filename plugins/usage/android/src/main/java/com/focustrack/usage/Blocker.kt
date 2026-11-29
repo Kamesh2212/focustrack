@@ -23,7 +23,15 @@ object Blocker {
     @JvmStatic
     external fun extend(dataDir: String, limitId: Long): String
 
-    class FocusRule(val label: String, val until: Long, val allowOnly: Boolean, val packages: Set<String>, val note: String?)
+    class FocusRule(
+        val label: String,
+        val until: Long,
+        val allowOnly: Boolean,
+        val packages: Set<String>,
+        val note: String?,
+        /** Motivational quotes for the "focus is on" notification, shown in turn. */
+        val quotes: List<String> = emptyList(),
+    )
 
     class LimitRule(
         val id: Long,
@@ -40,6 +48,8 @@ object Blocker {
         val focus: FocusRule?,
         val limits: List<LimitRule>,
         val extensionsLeft: Long,
+        /** Websites blocked right now (for the DNS filter, #84). */
+        val sites: Set<String>,
     )
 
     sealed class Decision {
@@ -57,6 +67,7 @@ object Blocker {
         ctx.getSharedPreferences("focustrack_background", Context.MODE_PRIVATE).getString("dataDir", null)
 
     /** The current plan; re-read when FocusTrack rewrites it. */
+    @Synchronized
     fun plan(ctx: Context): Plan? {
         val dir = dataDir(ctx) ?: return null
         val file = File(dir, "blocks.json")
@@ -72,9 +83,9 @@ object Blocker {
         return cached
     }
 
-    private fun strings(o: JSONObject, key: String): Set<String> {
+    private fun strings(o: JSONObject, key: String, lower: Boolean = true): Set<String> {
         val a = o.optJSONArray(key) ?: return emptySet()
-        return (0 until a.length()).map { a.getString(it).lowercase() }.toSet()
+        return (0 until a.length()).map { if (lower) a.getString(it).lowercase() else a.getString(it) }.toCollection(LinkedHashSet())
     }
 
     fun parse(o: JSONObject): Plan {
@@ -86,6 +97,7 @@ object Blocker {
                 it.optString("mode") == "allow_only",
                 strings(it, "packages"),
                 it.optString("note").ifEmpty { null },
+                strings(it, "quotes", lower = false).toList(),
             )
         }
         val arr = o.optJSONArray("limits")
@@ -100,7 +112,7 @@ object Blocker {
                 l.optString("action") == "warn_then_block",
             )
         }
-        return Plan(o.optLong("countedUntil"), o.optLong("dayStart"), focus, limits, o.optLong("extensionsLeft"))
+        return Plan(o.optLong("countedUntil"), o.optLong("dayStart"), focus, limits, o.optLong("extensionsLeft"), strings(o, "sites"))
     }
 
     /**
@@ -231,6 +243,18 @@ object Blocker {
         }
         // Re-check at least every minute: the plan and the usage keep changing.
         return if (next == Long.MAX_VALUE) Decision.Allow else Decision.Later(minOf(next, 60_000L) + 500L)
+    }
+
+    /** A website (or one of its subdomains) the plan blocks right now. */
+    fun siteBlocked(ctx: Context, name: String): Boolean {
+        val sites = plan(ctx)?.sites ?: return false
+        var n = name.trimEnd('.').lowercase()
+        while (true) {
+            if (n in sites) return true
+            val dot = n.indexOf('.')
+            if (dot < 0) return false
+            n = n.substring(dot + 1)
+        }
     }
 
     fun showBlock(ctx: Context, d: Decision.Block, pkg: String) {

@@ -323,6 +323,9 @@ pub fn run() {
             commands::phone_blocking,
             commands::open_phone_blocking,
             commands::open_app_info,
+            commands::phone_site_blocking,
+            commands::ensure_phone_notifications,
+            commands::set_phone_site_blocking,
             commands::import_phone_usage,
         ])
         .run(tauri::generate_context!())

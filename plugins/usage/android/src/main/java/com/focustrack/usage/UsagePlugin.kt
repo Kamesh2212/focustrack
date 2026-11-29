@@ -37,6 +37,7 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
      */
     override fun load(webView: WebView) {
         super.load(webView)
+        SiteFilterVpn.startIfWanted(activity)
         ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val density = v.resources.displayMetrics.density
@@ -87,6 +88,47 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
         BackgroundImport.schedule(activity.applicationContext, args.dataDir)
+        invoke.resolve()
+    }
+
+    /** Website blocking on the phone (#84): wanted, and whether its VPN runs. */
+    @Command
+    fun siteBlockingStatus(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("enabled", SiteFilterVpn.wanted(activity))
+        ret.put("running", SiteFilterVpn.running)
+        invoke.resolve(ret)
+    }
+
+    /** Turns website blocking on: Android asks once to allow the VPN. */
+    @Command
+    fun enableSiteBlocking(invoke: Invoke) {
+        SiteFilterVpn.setWanted(activity, true)
+        val consent = android.net.VpnService.prepare(activity)
+        if (consent != null) {
+            startActivityForResult(invoke, consent, "vpnConsent")
+            return
+        }
+        SiteFilterVpn.startIfWanted(activity)
+        val ret = JSObject()
+        ret.put("enabled", true)
+        invoke.resolve(ret)
+    }
+
+    @app.tauri.annotation.ActivityCallback
+    private fun vpnConsent(invoke: Invoke, result: androidx.activity.result.ActivityResult) {
+        val ok = result.resultCode == Activity.RESULT_OK
+        SiteFilterVpn.setWanted(activity, ok)
+        if (ok) SiteFilterVpn.startIfWanted(activity)
+        val ret = JSObject()
+        ret.put("enabled", ok)
+        invoke.resolve(ret)
+    }
+
+    @Command
+    fun disableSiteBlocking(invoke: Invoke) {
+        SiteFilterVpn.setWanted(activity, false)
+        SiteFilterVpn.stop(activity)
         invoke.resolve()
     }
 

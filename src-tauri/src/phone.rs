@@ -275,6 +275,14 @@ pub fn background_run(data_dir: &std::path::Path, input_json: &str) -> Backgroun
             Err(e) => out.error = Some(format!("sync: {e}")),
         }
     }
+    // The background job runs without the app: respect the quotes setting.
+    crate::quotes::set_enabled(
+        db::get_setting(&conn, "show_quotes")
+            .ok()
+            .flatten()
+            .as_deref()
+            != Some("0"),
+    );
     if let Err(e) = write_blocks(&conn, data_dir, &mut String::new()) {
         out.error.get_or_insert(format!("blocks: {e}"));
     }
@@ -298,6 +306,9 @@ pub struct BlockPlan {
     pub limits: Vec<LimitBlock>,
     /// "+15 min" extensions left today.
     pub extensions_left: i64,
+    /// Websites to block right now (focus session or Focus first, used-up
+    /// website limits): the phone's DNS filter answers "no such site" (#84).
+    pub sites: Vec<String>,
 }
 
 #[derive(Debug, serde::Serialize, PartialEq)]
@@ -312,6 +323,10 @@ pub struct FocusBlock {
     /// Shown on the block screen instead of "… is on until …" (Focus first).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Motivational quotes for the phone's "focus is on" notification (#49),
+    /// shown one after another.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub quotes: Vec<String>,
 }
 
 #[derive(Debug, serde::Serialize, PartialEq)]
@@ -343,9 +358,14 @@ fn ms(t: NaiveDateTime) -> i64 {
 
 pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<BlockPlan> {
     let mut limits = Vec::new();
+    let mut sites: Vec<String> = Vec::new();
     for l in crate::limits::current_status(conn, now)? {
         if !l.enabled || l.action == "notify" {
             continue;
+        }
+        // A website limit used up (on any device, for limits across devices).
+        if l.target_type == "website" && l.used_secs >= l.daily_limit_secs + l.extra_secs {
+            sites.push(l.key.to_ascii_lowercase());
         }
         let packages: Vec<String> = if l.target_type == "app" {
             if is_package(&l.key) {
@@ -390,6 +410,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 packages.sort();
                 packages.dedup();
                 FocusBlock {
+                    quotes: crate::quotes::for_seed(&format!("{label}|{}", ms(until)), 12),
                     label,
                     until: ms(until),
                     mode: p.mode.clone(),
@@ -421,6 +442,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 .and_hms_opt(0, 0, 0)
                 .unwrap_or(now);
             FocusBlock {
+                quotes: crate::quotes::for_seed(&format!("focus first|{}", ms(midnight)), 12),
                 label: "Focus first".into(),
                 until: ms(midnight),
                 mode: p.mode.clone(),
@@ -444,12 +466,28 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     let counted_until = db::get_setting(conn, "phone_usage_since")?
         .and_then(|v| v.parse().ok())
         .unwrap_or(day_start);
+    // The sites the session's (or Focus first's) profile blocks.
+    let session_profile = match crate::focus::blocking_session(conn, now)? {
+        Some((_, _, Some(id))) => crate::focus::preview(conn, id).ok().map(|(_, p)| p),
+        _ => None,
+    };
+    let preview = match session_profile {
+        Some(p) => Some(p),
+        None => crate::focusfirst::blocks(conn, now)?.map(|(_, p)| p),
+    };
+    if let Some(p) = preview.filter(|p| p.mode != "allow_only") {
+        sites.extend(p.blocked_sites);
+    }
+    sites.retain(|s| crate::hosts::valid_domain(s));
+    sites.sort();
+    sites.dedup();
     Ok(BlockPlan {
         counted_until,
         day_start,
         focus,
         limits,
         extensions_left: (per_day - used).max(0),
+        sites,
     })
 }
 
@@ -676,7 +714,26 @@ mod tests {
             vec![],
         )
         .unwrap();
-        let f = block_plan(&conn, now).unwrap().focus.expect("focus");
+        let soc = db::get_or_create_website(&conn, "reddit.com", t).unwrap();
+        let social: i64 = conn
+            .query_row(
+                "SELECT id FROM categories WHERE name = 'Social Media'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        conn.execute(
+            "UPDATE websites SET category_id = ?1 WHERE id = ?2",
+            rusqlite::params![social, soc],
+        )
+        .unwrap();
+        let plan = block_plan(&conn, now).unwrap();
+        assert!(
+            plan.sites.contains(&"reddit.com".to_string()),
+            "{:?}",
+            plan.sites
+        );
+        let f = plan.focus.expect("focus");
         assert_eq!((f.label.as_str(), f.mode.as_str()), ("Exam prep", "block"));
         assert!(
             f.packages.contains(&"com.instagram.android".to_string()),
