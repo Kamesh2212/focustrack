@@ -806,6 +806,9 @@ pub struct BrowserStatus {
     pub server_running: bool,
     pub port: u16,
     pub browsers: Vec<BrowserConn>,
+    /// Running browsers without a connected extension.
+    pub unprotected: Vec<String>,
+    pub system_blocking: SystemBlocking,
 }
 
 #[tauri::command]
@@ -829,11 +832,66 @@ pub fn get_browser_status(state: State<'_, AppState>) -> BrowserStatus {
         })
         .unwrap_or_default();
     browsers.sort_by_key(|b| b.last_seen_secs);
+    // Running browsers whose extension isn't connected: sites aren't blocked there (#9).
+    let connected: Vec<String> = browsers
+        .iter()
+        .filter(|b| b.connected)
+        .map(|b| b.browser.clone())
+        .collect();
+    let mut unprotected: Vec<String> = crate::platform::processes()
+        .into_iter()
+        .filter_map(|(_, exe)| crate::categories::browser_family(&exe))
+        .filter(|f| !connected.iter().any(|c| c == f))
+        .map(String::from)
+        .collect();
+    unprotected.sort();
+    unprotected.dedup();
+    let elevated = crate::platform::is_elevated();
+    let hosts = state
+        .shared
+        .hosts
+        .lock()
+        .map(|h| h.clone())
+        .unwrap_or_default();
     BrowserStatus {
         server_running: state.shared.server_running.load(Ordering::SeqCst),
         port: crate::profile::api_port(),
         browsers,
+        unprotected,
+        system_blocking: SystemBlocking {
+            enabled: state.shared.system_site_blocking.load(Ordering::SeqCst),
+            elevated,
+            sites: hosts.sites,
+            error: hosts.error,
+        },
     }
+}
+
+/// Blocking sites in every browser through the hosts file (#9).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemBlocking {
+    pub enabled: bool,
+    /// Running as administrator (Administrator mode), which editing the hosts file needs.
+    pub elevated: bool,
+    /// Sites listed right now.
+    pub sites: usize,
+    pub error: Option<String>,
+}
+
+#[tauri::command]
+pub fn set_system_site_blocking(state: State<'_, AppState>, enabled: bool) -> CmdResult<()> {
+    state
+        .shared
+        .system_site_blocking
+        .store(enabled, Ordering::SeqCst);
+    let conn = conn!(state);
+    db::set_setting(
+        &conn,
+        "system_site_blocking",
+        if enabled { "1" } else { "0" },
+    )
+    .map_err(err)
 }
 
 // ---------------------------------------------------------------- limits

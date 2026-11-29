@@ -212,7 +212,7 @@ function goalLabel(kind: string, cat: string | null, target: number): string {
   return `Complete ${target} focus session${target === 1 ? "" : "s"}`;
 }
 
-const settings: Settings = {
+const settings: Settings & { systemSiteBlocking?: boolean } = {
   paused: false,
   idleThresholdSecs: 300,
   autostart: true,
@@ -490,7 +490,16 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "get_websites":
         return sitesFor(a.from, a.to);
       case "get_browser_status":
-        return { serverRunning: true, port: 17865, browsers: [{ browser: "chrome", lastSeenSecs: 4, connected: true }] } satisfies BrowserStatus;
+        return {
+          serverRunning: true,
+          port: 17865,
+          browsers: [{ browser: "chrome", lastSeenSecs: 4, connected: true }],
+          unprotected: ["firefox"],
+          systemBlocking: { enabled: settings.systemSiteBlocking ?? true, elevated: false, sites: 0, error: null },
+        } satisfies BrowserStatus;
+      case "set_system_site_blocking":
+        settings.systemSiteBlocking = a.enabled;
+        return null;
       case "get_limits":
         return limits.map((l) => ({ ...l }));
       case "set_limit": {

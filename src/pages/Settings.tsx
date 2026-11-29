@@ -226,6 +226,34 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
               <InstallSteps />
             </div>
           )}
+          {browser.data && browser.data.unprotected.length > 0 && (
+            <p className="pt-2 text-xs text-amber-700 dark:text-amber-400">
+              Running without the extension: {browser.data.unprotected.map(browserLabel).join(", ")}. Blocked sites stay open there
+              unless sites are blocked in every browser (below); during focus sessions FocusTrack closes such a browser instead.
+            </p>
+          )}
+          {browser.data && (
+            <Row
+              title="Block websites in every browser"
+              desc={
+                !browser.data.systemBlocking.elevated
+                  ? "Needs Administrator mode (above). Then blocked sites can't open in any browser, private windows included, even without the extension."
+                  : browser.data.systemBlocking.error
+                    ? browser.data.systemBlocking.error
+                    : browser.data.systemBlocking.enabled
+                      ? browser.data.systemBlocking.sites > 0
+                        ? `On: ${browser.data.systemBlocking.sites} site${browser.data.systemBlocking.sites === 1 ? "" : "s"} blocked in every browser right now. A page already open keeps working until you reload it.`
+                        : "On: blocked sites can't open in any browser, private windows included. Nothing is blocked right now."
+                      : "Off: only browsers with the extension block sites."
+              }
+            >
+              <Toggle
+                label="Block websites in every browser"
+                checked={browser.data.systemBlocking.enabled}
+                onChange={(on) => run(async () => { await api.setSystemSiteBlocking(on); browser.reload(); })}
+              />
+            </Row>
+          )}
         </Card>
         )}
 

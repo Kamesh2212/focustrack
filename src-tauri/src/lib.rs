@@ -18,6 +18,7 @@ mod db;
 mod focus;
 mod focusfirst;
 mod goals;
+mod hosts;
 mod identity;
 mod insights;
 mod installed;
@@ -65,6 +66,10 @@ fn show_main(app: &AppHandle) {
 pub(crate) fn quit(app: &AppHandle) {
     let shared = app.state::<AppState>().shared.clone();
     shared.shutdown.store(true, Ordering::SeqCst);
+    // Don't leave sites blocked in the hosts file after FocusTrack stops (#9).
+    if platform::is_elevated() {
+        let _ = hosts::apply(&[]);
+    }
     for _ in 0..30 {
         if shared.stopped.load(Ordering::SeqCst) {
             break;
@@ -173,6 +178,10 @@ pub fn run() {
                 .notifications_enabled
                 .store(settings.notifications_enabled, Ordering::SeqCst);
             quotes::set_enabled(db::get_setting(&conn, "show_quotes")?.as_deref() != Some("0"));
+            shared.system_site_blocking.store(
+                db::get_setting(&conn, "system_site_blocking")?.as_deref() != Some("0"),
+                Ordering::SeqCst,
+            );
             shared
                 .break_reminder_mins
                 .store(settings.break_reminder_mins, Ordering::SeqCst);
@@ -239,6 +248,7 @@ pub fn run() {
             commands::delete_data_older_than,
             commands::set_notifications_enabled,
             commands::set_show_quotes,
+            commands::set_system_site_blocking,
             commands::get_focus_first,
             commands::set_focus_first,
             commands::skip_focus_first,

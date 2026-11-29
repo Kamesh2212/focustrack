@@ -49,6 +49,16 @@ pub struct LiveStatus {
 }
 
 /// State shared between the tracker thread and the UI commands.
+/// Hosts-file blocking (#9).
+#[derive(Debug, Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostsState {
+    /// Sites currently listed in the hosts file.
+    pub sites: usize,
+    /// Why it couldn't update the file, if it couldn't.
+    pub error: Option<String>,
+}
+
 pub struct Shared {
     pub paused: AtomicBool,
     pub idle_threshold_secs: AtomicU64,
@@ -80,6 +90,10 @@ pub struct Shared {
     pub focus: Mutex<Option<crate::focus::ActiveFocus>>,
     /// Focus first is blocking: what its profile blocks (applies when no session runs).
     pub focus_first: Mutex<Option<crate::profiles::BlockPreview>>,
+    /// Block sites in every browser through the hosts file (needs Administrator mode, #9).
+    pub system_site_blocking: AtomicBool,
+    /// What the hosts-file blocking is doing right now.
+    pub hosts: Mutex<HostsState>,
     pub website_tracking: AtomicBool,
     pub server_running: AtomicBool,
     pub notifications_enabled: AtomicBool,
@@ -109,6 +123,8 @@ impl Shared {
             app_blocks: Mutex::new(crate::blocker::AppBlocks::default()),
             focus: Mutex::new(None),
             focus_first: Mutex::new(None),
+            system_site_blocking: AtomicBool::new(true),
+            hosts: Mutex::new(HostsState::default()),
             website_tracking: AtomicBool::new(true),
             server_running: AtomicBool::new(false),
             notifications_enabled: AtomicBool::new(true),

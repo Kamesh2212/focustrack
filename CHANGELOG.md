@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Block websites in every browser** (#9): with Administrator mode on, blocked sites (limits reached, focus
+  sessions, Focus first) are also listed in Windows' hosts file, so they can't open in any browser, private
+  windows and browsers without the extension included; removed when nothing is blocked or FocusTrack stops.
+  Without Administrator mode, a browser without the extension is closed while a focus session blocks sites.
+  Settings shows which running browsers lack the extension and has a switch for it.
 - **Focus first** (Focus Mode): every day, distracting apps and websites stay blocked until you've done a set
   amount of productive work (time in productive categories, on any of your devices); then the rest of the day is
   yours. Choose the time (30 minutes to 6 hours), the blocking profile and weekdays only. A morning reminder says
