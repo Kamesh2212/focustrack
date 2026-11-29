@@ -51,6 +51,11 @@
             </intent-filter>
         </service>
 
+        <!-- Puts the "focus is on" notification back if it's swiped away during a session. -->
+        <receiver
+            android:name="com.focustrack.usage.FocusNoticeReceiver"
+            android:exported="false" />
+
         <activity
             android:name="com.focustrack.usage.BlockActivity"
             android:excludeFromRecents="true"

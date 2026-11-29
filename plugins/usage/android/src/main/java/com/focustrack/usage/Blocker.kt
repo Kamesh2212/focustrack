@@ -29,8 +29,8 @@ object Blocker {
         val allowOnly: Boolean,
         val packages: Set<String>,
         val note: String?,
-        /** A motivational quote for the "focus is on" notification. */
-        val quote: String? = null,
+        /** Motivational quotes for the "focus is on" notification, shown in turn. */
+        val quotes: List<String> = emptyList(),
     )
 
     class LimitRule(
@@ -83,9 +83,9 @@ object Blocker {
         return cached
     }
 
-    private fun strings(o: JSONObject, key: String): Set<String> {
+    private fun strings(o: JSONObject, key: String, lower: Boolean = true): Set<String> {
         val a = o.optJSONArray(key) ?: return emptySet()
-        return (0 until a.length()).map { a.getString(it).lowercase() }.toSet()
+        return (0 until a.length()).map { if (lower) a.getString(it).lowercase() else a.getString(it) }.toCollection(LinkedHashSet())
     }
 
     fun parse(o: JSONObject): Plan {
@@ -97,7 +97,7 @@ object Blocker {
                 it.optString("mode") == "allow_only",
                 strings(it, "packages"),
                 it.optString("note").ifEmpty { null },
-                it.optString("quote").ifEmpty { null },
+                strings(it, "quotes", lower = false).toList(),
             )
         }
         val arr = o.optJSONArray("limits")

@@ -323,9 +323,10 @@ pub struct FocusBlock {
     /// Shown on the block screen instead of "… is on until …" (Focus first).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// A motivational quote for the phone's "focus is on" notification (#49).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub quote: Option<String>,
+    /// Motivational quotes for the phone's "focus is on" notification (#49),
+    /// shown one after another.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub quotes: Vec<String>,
 }
 
 #[derive(Debug, serde::Serialize, PartialEq)]
@@ -409,7 +410,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 packages.sort();
                 packages.dedup();
                 FocusBlock {
-                    quote: crate::quotes::for_seed(&format!("{label}|{}", ms(until))),
+                    quotes: crate::quotes::for_seed(&format!("{label}|{}", ms(until)), 12),
                     label,
                     until: ms(until),
                     mode: p.mode.clone(),
@@ -441,7 +442,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 .and_hms_opt(0, 0, 0)
                 .unwrap_or(now);
             FocusBlock {
-                quote: crate::quotes::for_seed(&format!("focus first|{}", ms(midnight))),
+                quotes: crate::quotes::for_seed(&format!("focus first|{}", ms(midnight)), 12),
                 label: "Focus first".into(),
                 until: ms(midnight),
                 mode: p.mode.clone(),

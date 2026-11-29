@@ -97,23 +97,29 @@ pub fn pick(max_len: usize) -> Option<Quote> {
     Some(list[i].clone())
 }
 
-/// The same short quote for the same `seed` (e.g. one focus session), so a
-/// notification that's refreshed doesn't change its quote. None when off.
-pub fn for_seed(seed: &str) -> Option<String> {
+/// Up to `n` short quotes for one focus session (`seed`), in a fixed order for
+/// that session, for a notification that moves on to the next one from time to
+/// time. Empty when quotes are turned off.
+pub fn for_seed(seed: &str, n: usize) -> Vec<String> {
     if !enabled() {
-        return None;
+        return Vec::new();
     }
     let fits: Vec<&Quote> = all()
         .iter()
         .filter(|q| q.text.chars().count() + q.author.chars().count() + 4 <= 120)
         .collect();
     if fits.is_empty() {
-        return None;
+        return Vec::new();
     }
     let mut h = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(seed, &mut h);
-    let q = fits[(h.finish() % fits.len() as u64) as usize];
-    Some(format!("\u{201c}{}\u{201d} \u{2014} {}", q.text, q.author))
+    let start = (h.finish() % fits.len() as u64) as usize;
+    (0..n.min(fits.len()))
+        .map(|i| {
+            let q = fits[(start + i) % fits.len()];
+            format!("\u{201c}{}\u{201d} \u{2014} {}", q.text, q.author)
+        })
+        .collect()
 }
 
 /// For a notification: `"Text" — Author`, or nothing.
@@ -163,6 +169,16 @@ mod tests {
                 "too many {t}"
             );
         }
+    }
+
+    #[test]
+    fn a_session_gets_a_fixed_list_of_different_short_quotes() {
+        let a = for_seed("Deep work|1764400000000", 12);
+        assert_eq!(a, for_seed("Deep work|1764400000000", 12), "same session, same list");
+        assert!(!a.is_empty() && a.len() <= 12);
+        let unique: std::collections::HashSet<_> = a.iter().collect();
+        assert_eq!(unique.len(), a.len(), "no repeats");
+        assert!(a.iter().all(|q| q.chars().count() <= 120));
     }
 
     #[test]

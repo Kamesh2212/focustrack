@@ -8,9 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - **"Focus is on" notification on the phone**: while a focus session or Focus first blocks things, a silent
-  ongoing notification shows the session with a live countdown and a motivational quote (Focus first: its
+  ongoing notification shows the session with a live countdown and a motivational quote that changes every
+  10 minutes (Focus first: its
   progress and a quote); tapping it opens FocusTrack. It replaces the "Focus session started" notification and
-  goes away when the session ends. Android 13+ asks once for permission to show notifications.
+  stays in the notification bar until the session ends (swiped away, it comes straight back). Android 13+ asks once for permission to show notifications.
 - **Phone navigation** (#78, #79, #80): the menu button is on the left and the FocusTrack logo opens the
   dashboard; swipe right from the left part of the screen to open the menu, left to close it; tapping the
   "Focusing" or Focus first banner on the dashboard opens Focus Mode.
