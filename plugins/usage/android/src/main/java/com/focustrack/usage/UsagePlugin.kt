@@ -108,6 +108,22 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /**
+     * FocusTrack's App info page. For an APK installed outside the Play Store,
+     * Android 13+ greys out the Accessibility switch until "Allow restricted
+     * settings" (in this page's menu) is chosen (#84).
+     */
+    @Command
+    fun openAppInfo(invoke: Invoke) {
+        try {
+            val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${activity.packageName}"))
+            activity.startActivity(i)
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("Couldn't open App info: ${e.message}")
+        }
+    }
+
     @Command
     fun events(invoke: Invoke) {
         if (!granted()) {

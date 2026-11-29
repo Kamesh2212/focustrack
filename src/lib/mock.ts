@@ -641,6 +641,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return focusFirstStatus();
       case "phone_blocking":
         return phoneBlocking;
+      case "open_app_info":
+        return null;
       case "open_phone_blocking":
         phoneBlocking = true;
         return null;

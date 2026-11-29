@@ -117,6 +117,18 @@ impl<R: Runtime> Usage<R> {
         Err("App blocking settings are only on phones".into())
     }
 
+    /// Opens FocusTrack's App info page (to allow restricted settings).
+    pub fn open_app_info(&self) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>("openAppInfo", serde_json::json!({}))
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Err("App info is only on phones".into())
+    }
+
     /// Tells the background job where the app's data lives and schedules it
     /// (about every 15 minutes, while the app is closed too).
     pub fn enable_background(&self, data_dir: &str) -> Result<(), String> {

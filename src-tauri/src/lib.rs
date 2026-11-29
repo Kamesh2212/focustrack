@@ -315,6 +315,7 @@ pub fn run() {
             commands::open_usage_access,
             commands::phone_blocking,
             commands::open_phone_blocking,
+            commands::open_app_info,
             commands::import_phone_usage,
         ])
         .run(tauri::generate_context!())

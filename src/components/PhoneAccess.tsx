@@ -72,6 +72,8 @@ export function PhoneBlockingCard() {
   const phone = p === "android";
   const [on, setOn] = useState<boolean | null>(null);
   const [asking, setAsking] = useState(false);
+  // Sent to the settings once and it's still off: the switch was probably greyed out (#84).
+  const [tried, setTried] = useState(false);
 
   useEffect(() => {
     if (!phone) return;
@@ -98,6 +100,22 @@ export function PhoneBlockingCard() {
             <Button onClick={() => (on ? api.openPhoneBlocking().catch(() => {}) : setAsking(true))}>{on ? "Manage" : "Turn on"}</Button>
           )}
         </div>
+        {!on && !asking && tried && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            <div className="mb-1 font-medium">Switch greyed out, or nothing happened?</div>
+            <p>
+              Android blocks this switch for apps installed outside the Play Store until you allow it. Open <b>App info</b>,
+              tap <b>⋮</b> (top right) → <b>Allow restricted settings</b>, then come back and tap <b>Turn on</b> again.
+            </p>
+            <p className="mt-1">
+              On Xiaomi, Oppo, Vivo and similar phones, also set FocusTrack&apos;s <b>Battery saver</b> to <b>No restrictions</b>{" "}
+              and turn on <b>Autostart</b> in App info, or the phone may switch the blocker off in the background.
+            </p>
+            <div className="mt-2">
+              <Button onClick={() => api.openAppInfo().catch(() => {})}>Open App info</Button>
+            </div>
+          </div>
+        )}
         {asking && (
           <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100">
             <div className="mb-1 flex items-center gap-1.5 font-medium">
@@ -118,14 +136,15 @@ export function PhoneBlockingCard() {
               <li>You can turn it off any time in Settings &gt; Accessibility.</li>
             </ul>
             <p className="mt-2 text-xs">
-              On the next screen, open <b>FocusTrack app blocking</b> and turn it on. Android may first ask you to allow
-              restricted settings for FocusTrack (in its App info).
+              On the next screen, open <b>FocusTrack app blocking</b> (on some phones under <b>Downloaded apps</b>) and turn it
+              on.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 variant="primary"
                 onClick={() => {
                   setAsking(false);
+                  setTried(true);
                   api.openPhoneBlocking().catch(() => {});
                 }}
               >

@@ -1602,6 +1602,13 @@ pub fn phone_blocking(app: AppHandle) -> CmdResult<bool> {
     app.usage().blocking_enabled()
 }
 
+/// Opens FocusTrack's App info page on Android (to allow restricted settings, #84).
+#[tauri::command]
+pub fn open_app_info(app: AppHandle) -> CmdResult<()> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().open_app_info()
+}
+
 /// Opens Android's accessibility settings, after FocusTrack's explanation.
 #[tauri::command]
 pub fn open_phone_blocking(app: AppHandle) -> CmdResult<()> {
