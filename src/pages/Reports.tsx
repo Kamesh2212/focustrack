@@ -118,7 +118,8 @@ export default function Reports() {
             <Card title="Applications">
               <AppList apps={r.apps} limit={10} empty="No application usage in this period." />
             </Card>
-            <div className="grid content-start gap-4">
+            {/* min-w-0 and grid-cols-1: let the heatmap scroll inside its card instead of widening the page. */}
+            <div className="grid min-w-0 grid-cols-1 content-start gap-4">
               <Card
                 title="Websites"
                 action={r.siteSecs > 0 && <span className="tabular text-xs text-slate-500">{fmtDuration(r.siteSecs)} total</span>}

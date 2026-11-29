@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Apps typed into a blocking profile (e.g. discord.exe) are blocked even if FocusTrack hasn't seen them yet,
+  such as a game installed later or a portable app; before, they were silently skipped.
+- Reports no longer scrolls sideways in a medium-sized window (the activity heatmap now scrolls inside its card).
+
 ### Added
 - **"Focus is on" notification on the phone**: while a focus session or Focus first blocks things, a silent
   ongoing notification shows the session with a live countdown and a motivational quote that changes every
