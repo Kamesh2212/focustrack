@@ -1,6 +1,6 @@
 [package]
 name = "focustrack"
-version = "1.2.0"
+version = "1.2.2"
 description = "FocusTrack - Windows screen time & digital wellbeing"
 edition = "2021"
 
@@ -30,6 +30,7 @@ tauri-plugin-focustrack-usage = { path = "../plugins/usage" }
 winreg = "0.56"
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
+  "Win32_NetworkManagement_IpHelper",
   "Win32_Security",
   "Win32_Security_Cryptography",
   "Win32_Storage_FileSystem",

@@ -90,6 +90,40 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** Whether FocusTrack's blocker (an accessibility service) is turned on (#69). */
+    @Command
+    fun blockingStatus(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("enabled", Blocker.enabled(activity))
+        invoke.resolve(ret)
+    }
+
+    @Command
+    fun openBlockingSettings(invoke: Invoke) {
+        try {
+            activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("Couldn't open the accessibility settings: ${e.message}")
+        }
+    }
+
+    /**
+     * FocusTrack's App info page. For an APK installed outside the Play Store,
+     * Android 13+ greys out the Accessibility switch until "Allow restricted
+     * settings" (in this page's menu) is chosen (#84).
+     */
+    @Command
+    fun openAppInfo(invoke: Invoke) {
+        try {
+            val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${activity.packageName}"))
+            activity.startActivity(i)
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("Couldn't open App info: ${e.message}")
+        }
+    }
+
     @Command
     fun events(invoke: Invoke) {
         if (!granted()) {

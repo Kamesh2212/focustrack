@@ -6,7 +6,7 @@ import type { Settings as SettingsT, Theme } from "../lib/types";
 import { Button, Card, ConfirmButton, ErrorNote, PageHeader, Segmented, Toggle } from "../components/ui";
 import { InstallSteps, browserLabel, StatusDot, useBrowserStatus } from "../components/ExtensionStatus";
 import { SyncSettings } from "../components/SyncSettings";
-import { PhoneAccessCard } from "../components/PhoneAccess";
+import { PhoneAccessCard, PhoneBlockingCard } from "../components/PhoneAccess";
 import { isPhone, usePlatform } from "../lib/platform";
 
 const IDLE_OPTIONS = [60, 120, 180, 300, 600, 900, 1800];
@@ -68,6 +68,7 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
 
       <div className="grid gap-4 xl:grid-cols-2">
         <PhoneAccessCard />
+        <PhoneBlockingCard />
         {!phone && (
         <>
         <Card title="Tracking">
@@ -146,6 +147,12 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
           >
             <Toggle label="Notifications" checked={s.notificationsEnabled} onChange={(on) => run(() => api.setNotificationsEnabled(on))} />
           </Row>
+          <Row
+            title="Show motivational quotes"
+            desc="A short quote from history about focus, hard work or not giving up, on the blocked-website page and with blocked-app notifications."
+          >
+            <Toggle label="Show motivational quotes" checked={s.showQuotes} onChange={(on) => run(() => api.setShowQuotes(on))} />
+          </Row>
           {!phone && (
           <Row title="Break reminder" desc="Remind me after this much continuous computer use. A 5-minute break resets it.">
             <select
@@ -218,6 +225,43 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
             <div className="pt-3">
               <InstallSteps />
             </div>
+          )}
+          {browser.data && browser.data.unprotected.length > 0 && (
+            <p className="pt-2 text-xs text-amber-700 dark:text-amber-400">
+              Running without the extension: {browser.data.unprotected.map(browserLabel).join(", ")}. Blocked sites stay open there
+              unless sites are blocked in every browser (below); during focus sessions FocusTrack closes such a browser instead.
+            </p>
+          )}
+          {browser.data?.systemBlocking.stale && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+              <span className="min-w-0 flex-1">
+                Some sites are still blocked in every browser from an earlier block (FocusTrack didn&apos;t stop cleanly).
+                Removing them needs administrator permission once.
+              </span>
+              <Button onClick={() => run(async () => { await api.clearSiteBlocks(); browser.reload(); }, "Sites unblocked.")}>Unblock them</Button>
+            </div>
+          )}
+          {browser.data && (
+            <Row
+              title="Block websites in every browser"
+              desc={
+                !browser.data.systemBlocking.elevated
+                  ? "Needs Administrator mode (above). Then blocked sites can't open in any browser, private windows included, even without the extension."
+                  : browser.data.systemBlocking.error
+                    ? browser.data.systemBlocking.error
+                    : browser.data.systemBlocking.enabled
+                      ? browser.data.systemBlocking.sites > 0
+                        ? `On: ${browser.data.systemBlocking.sites} site${browser.data.systemBlocking.sites === 1 ? "" : "s"} blocked in every browser right now. A page already open keeps working until you reload it.`
+                        : "On: blocked sites can't open in any browser, private windows included. Nothing is blocked right now."
+                      : "Off: only browsers with the extension block sites."
+              }
+            >
+              <Toggle
+                label="Block websites in every browser"
+                checked={browser.data.systemBlocking.enabled}
+                onChange={(on) => run(async () => { await api.setSystemSiteBlocking(on); browser.reload(); })}
+              />
+            </Row>
           )}
         </Card>
         )}

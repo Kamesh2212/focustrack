@@ -111,6 +111,9 @@ pub struct AppBlocks {
     pub allow_only: Option<Vec<Target>>,
     /// Shown in notifications, e.g. "Deep work until 17:30".
     pub focus_label: Option<String>,
+    /// Browser families without a connected FocusTrack extension, closed while
+    /// a focus block runs and sites can't be blocked any other way (#9).
+    pub unprotected_browsers: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -118,6 +121,8 @@ pub enum Reason {
     Limit(String),
     Focus(String),
     NotAllowed(String),
+    /// A browser without the extension during a focus block (#9).
+    Unprotected(String),
 }
 
 /// What we know about a running process (cached per pid).
@@ -173,6 +178,13 @@ pub fn reason_for(
     if let Some(t) = blocks.focus.iter().find(|t| hit(t)) {
         return Some(Reason::Focus(t.name.clone()));
     }
+    if is_foreground {
+        if let Some(family) = browser_family(&p.exe) {
+            if blocks.unprotected_browsers.iter().any(|b| b == family) {
+                return Some(Reason::Unprotected(platform::pretty_exe_name(&p.exe)));
+            }
+        }
+    }
     if let Some(allowed) = &blocks.allow_only {
         // Only the app in front is checked; browsers are controlled per website.
         if is_foreground && !allowed.iter().any(hit) && browser_family(&p.exe).is_none() {
@@ -197,12 +209,18 @@ fn message(reason: &Reason, label: Option<&str>) -> (String, String) {
             format!("{name} isn't on your allowed list"),
             format!("Only approved apps can be used during {session}."),
         ),
+        Reason::Unprotected(name) => (
+            format!("{name} can't block distracting sites"),
+            format!(
+                "{name} doesn't have the FocusTrack extension, so it's closed during {session}. Add the extension (FocusTrack → Websites), or turn on Administrator mode to block sites in every browser."
+            ),
+        ),
     }
 }
 
 fn reason_name(reason: &Reason) -> &str {
     match reason {
-        Reason::Limit(n) | Reason::Focus(n) | Reason::NotAllowed(n) => n,
+        Reason::Limit(n) | Reason::Focus(n) | Reason::NotAllowed(n) | Reason::Unprotected(n) => n,
     }
 }
 
@@ -222,16 +240,43 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
             let mut notified: HashMap<String, Instant> = HashMap::new();
             let mut info: HashMap<u32, ProcInfo> = HashMap::new();
             let mut originals: HashMap<String, Option<String>> = HashMap::new();
+            // Sites listed in the hosts file (#9); start clean in case FocusTrack didn't stop cleanly.
+            let mut hosts_sites: Option<Vec<String>> = None;
+            let mut ticks: u64 = 0;
             loop {
                 if shared.shutdown.load(Ordering::SeqCst) {
+                    if elevated {
+                        let _ = crate::hosts::apply(&[]);
+                    }
                     break;
                 }
                 thread::sleep(CHECK_EVERY);
-                let blocks = match shared.app_blocks.lock() {
+                ticks += 1;
+                if elevated {
+                    // After a failed write, try again every few minutes.
+                    if ticks.is_multiple_of(100) && shared.hosts.lock().is_ok_and(|h| h.error.is_some()) {
+                        hosts_sites = None;
+                    }
+                    if hosts_sites.is_none() || ticks.is_multiple_of(3) {
+                        sync_hosts(&shared, &mut hosts_sites);
+                    }
+                } else if ticks == 1 || ticks.is_multiple_of(30) {
+                    // Sites left in the hosts file by an administrator copy that didn't stop
+                    // cleanly (and Administrator mode is off now): offer to remove them.
+                    let stale = crate::hosts::has_section();
+                    if let Ok(mut h) = shared.hosts.lock() {
+                        h.stale = stale;
+                    }
+                }
+                let mut blocks = match shared.app_blocks.lock() {
                     Ok(b) => b.clone(),
                     Err(_) => continue,
                 };
-                if blocks.limit.is_empty() && blocks.focus.is_empty() && blocks.allow_only.is_none()
+                blocks.unprotected_browsers = unprotected_browsers(&shared, elevated);
+                if blocks.limit.is_empty()
+                    && blocks.focus.is_empty()
+                    && blocks.allow_only.is_none()
+                    && blocks.unprotected_browsers.is_empty()
                 {
                     asked.clear();
                     continue;
@@ -275,7 +320,12 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                                 .get(&lower)
                                 .is_none_or(|t| t.elapsed() >= NOTIFY_EVERY);
                             if due {
-                                let (title, body) = message(&reason, blocks.focus_label.as_deref());
+                                let (title, mut body) = message(&reason, blocks.focus_label.as_deref());
+                                // A short motivational quote, when one fits (#49).
+                                if let Some(q) = crate::quotes::for_notification() {
+                                    body = format!("{body}
+{q}");
+                                }
                                 notify(&app, &title, &body);
                                 notified.insert(lower, Instant::now());
                             }
@@ -321,6 +371,117 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
             }
         })
         .expect("failed to spawn blocker thread");
+}
+
+/// The sites to block everywhere right now: limits reached and focus blocks.
+fn blocked_sites(shared: &Shared) -> Vec<String> {
+    let mut sites: Vec<String> = shared
+        .blocklist
+        .lock()
+        .map(|b| b.clone())
+        .unwrap_or_default();
+    sites.extend(
+        shared
+            .focus_blocklist
+            .lock()
+            .map(|b| b.clone())
+            .unwrap_or_default(),
+    );
+    sites.sort();
+    sites.dedup();
+    sites
+}
+
+/// Brings the hosts file in line with what's blocked (#9).
+fn sync_hosts(shared: &Shared, current: &mut Option<Vec<String>>) {
+    let want = if shared.system_site_blocking.load(Ordering::SeqCst) {
+        blocked_sites(shared)
+    } else {
+        Vec::new()
+    };
+    if current.as_ref() == Some(&want) {
+        return;
+    }
+    // Sites being added: note where they live now, so open connections to them
+    // can be ended once they're blocked (a tab already showing one would
+    // otherwise keep working).
+    let added: Vec<String> = want
+        .iter()
+        .filter(|d| current.as_ref().is_none_or(|c| !c.contains(d)))
+        .cloned()
+        .collect();
+    let ips = crate::hosts::resolve(&added);
+    let result = crate::hosts::apply(&want);
+    if result.is_ok() {
+        // Only browsers' connections: other apps may share the address (CDNs).
+        let browsers: std::collections::HashSet<u32> = platform::processes()
+            .into_iter()
+            .filter(|(_, exe)| browser_family(exe).is_some())
+            .map(|(pid, _)| pid)
+            .collect();
+        let ended = crate::hosts::end_connections(&ips, &browsers);
+        if ended > 0 {
+            eprintln!("[blocker] ended {ended} open connection(s) to newly blocked sites");
+        }
+    }
+    if let Ok(mut h) = shared.hosts.lock() {
+        match &result {
+            Ok(_) => {
+                h.sites = want.len();
+                h.error = None;
+            }
+            Err(e) => h.error = Some(format!("Couldn't update the hosts file: {e}")),
+        }
+    }
+    // On failure too: retrying (and looking every site up again) every few
+    // seconds won't help; the loop retries now and then, or when the list changes.
+    *current = Some(want);
+}
+
+/// Browsers to close during a focus block because nothing else stops them
+/// opening distracting sites: no connected extension, and sites aren't blocked
+/// through the hosts file.
+fn unprotected_browsers(shared: &Shared, elevated: bool) -> Vec<String> {
+    // Without FocusTrack's local API (port taken), no extension can report in:
+    // that says nothing about which browsers have it.
+    if !shared.server_running.load(Ordering::SeqCst) {
+        return Vec::new();
+    }
+    let sites_blocked = shared
+        .focus_blocklist
+        .lock()
+        .map(|b| !b.is_empty())
+        .unwrap_or(false)
+        || shared
+            .focus_allow_sites
+            .lock()
+            .map(|b| b.is_some())
+            .unwrap_or(false);
+    let hosts_on = elevated
+        && shared.system_site_blocking.load(Ordering::SeqCst)
+        && shared
+            .hosts
+            .lock()
+            .map(|h| h.error.is_none())
+            .unwrap_or(false);
+    if !sites_blocked || hosts_on {
+        return Vec::new();
+    }
+    let now = now();
+    let reports = shared
+        .browsers
+        .lock()
+        .map(|m| m.clone())
+        .unwrap_or_default();
+    crate::browser::BROWSERS
+        .iter()
+        .filter(|b| {
+            reports
+                .get(**b)
+                .is_none_or(|r| (now - r.at).num_seconds() > crate::browser::FRESH_SECS)
+        })
+        .map(|b| b.to_string())
+        .collect()
 }
 
 fn name_for(reason: &Reason) -> String {
@@ -416,6 +577,63 @@ mod tests {
             original: Some("steam.exe".into()),
         };
         assert!(reason_for(&b, &renamed, false, at(9, 0)).is_some());
+    }
+
+    #[test]
+    fn browsers_without_the_extension_close_only_when_in_front() {
+        let b = AppBlocks {
+            unprotected_browsers: vec!["firefox".into()],
+            ..Default::default()
+        };
+        let p = |exe: &str| ProcInfo {
+            exe: exe.into(),
+            ..Default::default()
+        };
+        assert!(matches!(
+            reason_for(&b, &p("firefox.exe"), true, at(10, 0)),
+            Some(Reason::Unprotected(_))
+        ));
+        assert_eq!(
+            reason_for(&b, &p("firefox.exe"), false, at(10, 0)),
+            None,
+            "only the one in front"
+        );
+        assert_eq!(
+            reason_for(&b, &p("chrome.exe"), true, at(10, 0)),
+            None,
+            "Chrome has its extension"
+        );
+    }
+
+    #[test]
+    fn unprotected_browsers_only_during_focus_blocks_without_hosts_blocking() {
+        let shared = Shared::new(false, 300);
+        *shared.focus_blocklist.lock().unwrap() = vec!["youtube.com".into()];
+        assert!(
+            unprotected_browsers(&shared, false).is_empty(),
+            "local API not running: extensions can't report, so nothing is known"
+        );
+        shared.server_running.store(true, Ordering::SeqCst);
+        shared.focus_blocklist.lock().unwrap().clear();
+        assert!(
+            unprotected_browsers(&shared, false).is_empty(),
+            "nothing blocked: nothing to close"
+        );
+        *shared.focus_blocklist.lock().unwrap() = vec!["youtube.com".into()];
+        let list = unprotected_browsers(&shared, false);
+        assert!(list.contains(&"firefox".to_string()) && list.contains(&"chrome".to_string()));
+        // Chrome's extension reports in: Chrome is fine.
+        shared.browsers.lock().unwrap().insert(
+            "chrome".into(),
+            crate::browser::BrowserReport {
+                domain: None,
+                focused: true,
+                at: now(),
+            },
+        );
+        assert!(!unprotected_browsers(&shared, false).contains(&"chrome".to_string()));
+        // Sites blocked through the hosts file (Administrator mode): no browser needs closing.
+        assert!(unprotected_browsers(&shared, true).is_empty());
     }
 
     #[test]

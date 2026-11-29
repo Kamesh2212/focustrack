@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Smartphone } from "lucide-react";
+import { ShieldCheck, Smartphone } from "lucide-react";
 import { api } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
 import { Button, Card } from "./ui";
@@ -59,6 +59,103 @@ export function PhoneAccessBanner() {
         Allow
       </Button>
     </div>
+  );
+}
+
+/**
+ * Phones: app blocking (#69) uses an Android accessibility service. Google Play
+ * requires a clear explanation and the user's agreement before sending them
+ * to turn it on, so the card shows both first.
+ */
+export function PhoneBlockingCard() {
+  const p = usePlatform();
+  const phone = p === "android";
+  const [on, setOn] = useState<boolean | null>(null);
+  const [asking, setAsking] = useState(false);
+  // Sent to the settings once and it's still off: the switch was probably greyed out (#84).
+  const [tried, setTried] = useState(false);
+
+  useEffect(() => {
+    if (!phone) return;
+    const check = () => api.phoneBlocking().then(setOn).catch(() => setOn(false));
+    check();
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [phone]);
+
+  if (!phone) return null;
+  return (
+    <Card title="App blocking on this phone">
+      <div className="text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-xl">
+            <div className="font-medium">{on ? "App blocking is on" : "App blocking is off"}</div>
+            <div className="mt-0.5 text-xs text-slate-500">
+              Blocks apps when their daily limit is used up, and the apps your focus session blocks. The phone app,
+              emergency calls and Settings are never blocked.
+            </div>
+          </div>
+          {!asking && (
+            <Button onClick={() => (on ? api.openPhoneBlocking().catch(() => {}) : setAsking(true))}>{on ? "Manage" : "Turn on"}</Button>
+          )}
+        </div>
+        {!on && !asking && tried && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            <div className="mb-1 font-medium">Switch greyed out, or nothing happened?</div>
+            <p>
+              Android blocks this switch for apps installed outside the Play Store until you allow it. Open <b>App info</b>,
+              tap <b>⋮</b> (top right) → <b>Allow restricted settings</b>, then come back and tap <b>Turn on</b> again.
+            </p>
+            <p className="mt-1">
+              On Xiaomi, Oppo, Vivo and similar phones, also set FocusTrack&apos;s <b>Battery saver</b> to <b>No restrictions</b>{" "}
+              and turn on <b>Autostart</b> in App info, or the phone may switch the blocker off in the background.
+            </p>
+            <div className="mt-2">
+              <Button onClick={() => api.openAppInfo().catch(() => {})}>Open App info</Button>
+            </div>
+          </div>
+        )}
+        {asking && (
+          <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100">
+            <div className="mb-1 flex items-center gap-1.5 font-medium">
+              <ShieldCheck size={15} /> FocusTrack uses Android's Accessibility service
+            </div>
+            <ul className="ml-4 list-disc space-y-1 text-xs">
+              <li>
+                <b>What it sees:</b> only which app is open (its name). Never what's on the screen, what you type or
+                anything inside apps.
+              </li>
+              <li>
+                <b>What it does:</b> shows FocusTrack's block screen over an app that is over its daily limit or blocked by
+                your focus session.
+              </li>
+              <li>
+                <b>Where it goes:</b> nowhere. It stays on this phone; it isn't sent to FocusTrack or anyone else.
+              </li>
+              <li>You can turn it off any time in Settings &gt; Accessibility.</li>
+            </ul>
+            <p className="mt-2 text-xs">
+              On the next screen, open <b>FocusTrack app blocking</b> (on some phones under <b>Downloaded apps</b>) and turn it
+              on.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setAsking(false);
+                  setTried(true);
+                  api.openPhoneBlocking().catch(() => {});
+                }}
+              >
+                I agree, open settings
+              </Button>
+              <Button onClick={() => setAsking(false)}>Not now</Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }
 

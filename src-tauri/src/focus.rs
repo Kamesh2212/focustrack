@@ -93,6 +93,21 @@ pub struct ActiveFocus {
     pub start: NaiveDateTime,
     pub end: NaiveDateTime,
     pub stop_requested: Option<NaiveDateTime>,
+    /// Shared with other devices (#71).
+    pub run: Option<RunLink>,
+}
+
+/// A session running on several devices (#71).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RunLink {
+    pub id: String,
+    /// Started on another device, which keeps it in the history.
+    pub joined: bool,
+    /// Name of the device that started it.
+    pub origin: String,
+    /// Device IDs taking part; "*" means all of them.
+    pub devices: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -119,6 +134,7 @@ pub struct FocusStatus {
     /// Strict mode: seconds until ending is allowed (after a request).
     pub stop_wait_secs: Option<i64>,
     pub plan: FocusPlan,
+    pub run: Option<RunLink>,
 }
 
 /// What happens when a phase ends.
@@ -208,6 +224,7 @@ impl ActiveFocus {
             end_early,
             stop_wait_secs,
             plan: self.plan.clone(),
+            run: self.run.clone(),
         }
     }
 }
@@ -295,6 +312,8 @@ struct SavedFocus {
     session_id: i64,
     start: String,
     end: String,
+    #[serde(default)]
+    run: Option<RunLink>,
 }
 
 /// Saves (or clears) the running session.
@@ -308,6 +327,7 @@ fn persist(conn: &Connection, active: Option<&ActiveFocus>) -> rusqlite::Result<
                 session_id: a.session_id,
                 start: db::fmt_time(a.start),
                 end: db::fmt_time(a.end),
+                run: a.run.clone(),
             })
             .ok()
         })
@@ -352,6 +372,7 @@ pub fn resume(
         start,
         end,
         stop_requested: None,
+        run: s.run,
     };
     if at >= active.end {
         let seen: i64 = conn
@@ -376,6 +397,9 @@ pub fn resume(
         let (phase, round, mins, from) = loop {
             let (ph, r, mins) = match next_phase(&active.plan, phase, round) {
                 Next::Done => {
+                    if let Some(r) = &active.run {
+                        end_run(conn, &r.id, false)?;
+                    }
                     persist(conn, None)?;
                     return Ok(None);
                 }
@@ -397,6 +421,7 @@ pub fn resume(
             round,
             mins,
             from,
+            active.run,
         )?;
     }
     persist(conn, Some(&active))?;
@@ -432,13 +457,26 @@ pub fn resume(
 /// Pushes the session's block lists to the blocker and the browser extension.
 fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
     let on = active.filter(|a| a.blocking_now());
-    let (sites, allow_sites, apps) = match on.and_then(|a| a.preview.as_ref().map(|p| (a, p))) {
-        Some((a, p)) => {
-            let label = format!(
+    // The session isn't blocking (none running, no profile, or a break that opens
+    // things): Focus first may be, until the day's productive time is done.
+    let first = if on.is_none() {
+        shared.focus_first.lock().ok().and_then(|f| f.clone())
+    } else {
+        None
+    };
+    let chosen = match on.and_then(|a| a.preview.as_ref().map(|p| (a, p))) {
+        Some((a, p)) => Some((
+            format!(
                 "{} (until {})",
                 a.plan.label,
                 a.status(now()).plan_ends_at.get(11..16).unwrap_or("")
-            );
+            ),
+            p.clone(),
+        )),
+        None => first.map(|p| ("Focus first".to_string(), p)),
+    };
+    let (sites, allow_sites, apps) = match chosen.as_ref().map(|(l, p)| (l.clone(), p)) {
+        Some((label, p)) => {
             let blocks = if p.mode == "allow_only" {
                 AppBlocks {
                     allow_only: Some(p.allowed_apps.iter().map(AppRef::target).collect()),
@@ -470,6 +508,36 @@ fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
     }
 }
 
+/// Focus first (see `focusfirst.rs`): works out whether it blocks now and
+/// updates the blocker. Returns the status and whether blocking changed.
+pub fn refresh_focus_first(
+    conn: &Connection,
+    shared: &Shared,
+    at: NaiveDateTime,
+) -> rusqlite::Result<(crate::focusfirst::Status, bool)> {
+    let st = crate::focusfirst::status(conn, at)?;
+    let preview = if st.blocking {
+        st.profile_id
+            .and_then(|id| preview(conn, id).ok())
+            .map(|(_, p)| p)
+    } else {
+        None
+    };
+    let changed = {
+        let Ok(mut f) = shared.focus_first.lock() else {
+            return Ok((st, false));
+        };
+        let same = *f == preview;
+        *f = preview;
+        !same
+    };
+    if changed {
+        let current = shared.focus.lock().ok().and_then(|f| f.clone());
+        apply_blocks(shared, current.as_ref());
+    }
+    Ok((st, changed))
+}
+
 /// Resolves what a profile would block right now (for the pre-start preview).
 pub fn preview(conn: &Connection, profile_id: i64) -> Result<(Profile, BlockPreview), String> {
     let p = profiles::get(conn, profile_id)
@@ -489,6 +557,7 @@ fn begin(
     round: u32,
     mins: u32,
     at: NaiveDateTime,
+    run: Option<RunLink>,
 ) -> rusqlite::Result<ActiveFocus> {
     let secs = mins as i64 * 60;
     let mut a = ActiveFocus {
@@ -501,13 +570,292 @@ fn begin(
         start: at,
         end: at + Duration::seconds(secs),
         stop_requested: None,
+        run,
     };
-    a.session_id = insert_row(conn, &a.plan, phase, secs, at, a.blocking_now())?;
+    // A session joined from another device is in the history once, on that device.
+    if !a.run.as_ref().is_some_and(|r| r.joined) {
+        a.session_id = insert_row(conn, &a.plan, phase, secs, at, a.blocking_now())?;
+    }
     Ok(a)
 }
 
-/// Starts a new plan. Fails if a session is already running.
-pub fn start(conn: &Connection, shared: &Shared, plan: FocusPlan) -> Result<FocusStatus, String> {
+/// Shares a new session with other devices (#71).
+fn create_run(
+    conn: &Connection,
+    plan: &FocusPlan,
+    devices: &[String],
+) -> rusqlite::Result<RunLink> {
+    let id = focustrack_sync_proto::new_id();
+    let mut shared_plan = plan.clone();
+    shared_plan.profile_id = None;
+    shared_plan.goal_id = None;
+    let profile: Option<String> = match plan.profile_id {
+        Some(p) => conn
+            .query_row(
+                "SELECT uuid FROM block_profiles WHERE id = ?1",
+                params![p],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten(),
+        None => None,
+    };
+    let start = chrono::Utc::now().timestamp();
+    let total = plan.focus_mins as i64 * 60 + rest_of_plan_secs(plan, Phase::Focus, 1);
+    conn.execute(
+        "INSERT INTO focus_runs (uuid, plan, profile_uuid, start_utc, planned_end_utc, devices, origin)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT value FROM user_settings WHERE key = 'device_id'))",
+        params![
+            id,
+            serde_json::to_string(&shared_plan).unwrap_or_default(),
+            profile,
+            start,
+            start + total,
+            serde_json::to_string(devices).unwrap_or_default()
+        ],
+    )?;
+    Ok(RunLink {
+        id,
+        joined: false,
+        origin: crate::sync::device_name(conn),
+        devices: devices.to_vec(),
+    })
+}
+
+/// The session a phone must enforce now, even with FocusTrack closed (#69):
+/// this device's own (saved while it runs, #12) or one shared with it (#71).
+/// Returns (name, blocking until, profile).
+pub fn blocking_session(
+    conn: &Connection,
+    at: NaiveDateTime,
+) -> rusqlite::Result<Option<(String, NaiveDateTime, Option<i64>)>> {
+    let saved = db::get_setting(conn, ACTIVE_KEY)?
+        .filter(|s| !s.is_empty())
+        .and_then(|raw| serde_json::from_str::<SavedFocus>(&raw).ok());
+    if let Some(s) = saved {
+        if let Some(end) = db::parse_time(&s.end) {
+            let open_on_breaks = s
+                .plan
+                .profile_id
+                .and_then(|id| profiles::get(conn, id).ok().flatten())
+                .is_some_and(|p| p.unblock_on_breaks);
+            let until = match (open_on_breaks, s.phase) {
+                (true, Phase::Break) => None,
+                (true, Phase::Focus) => Some(end),
+                _ => Some(end + Duration::seconds(rest_of_plan_secs(&s.plan, s.phase, s.round))),
+            };
+            if let Some(u) = until.filter(|u| *u > at) {
+                return Ok(Some((s.plan.label, u, s.plan.profile_id)));
+            }
+        }
+    }
+    let me = db::get_setting(conn, "device_id")?.unwrap_or_default();
+    let rows: Vec<(String, i64, String, Option<i64>)> = conn
+        .prepare(
+            "SELECT r.plan, r.planned_end_utc, r.devices, (SELECT id FROM block_profiles WHERE uuid = r.profile_uuid)
+             FROM focus_runs r
+             WHERE r.ended_utc IS NULL AND r.planned_end_utc > unixepoch() AND r.origin IS NOT ?1
+             ORDER BY r.start_utc DESC",
+        )?
+        .query_map(params![me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<Result<_, _>>()?;
+    for (plan, end, devices, profile) in rows {
+        let devices: Vec<String> = serde_json::from_str(&devices).unwrap_or_default();
+        let Ok(plan) = serde_json::from_str::<FocusPlan>(&plan) else {
+            continue;
+        };
+        let Some(until) = chrono::DateTime::from_timestamp(end, 0) else {
+            continue;
+        };
+        if devices.iter().any(|d| d == "*" || *d == me) {
+            return Ok(Some((
+                plan.label,
+                until.with_timezone(&Local).naive_local(),
+                profile,
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// Marks a shared session as over, for the other devices.
+fn end_run(conn: &Connection, id: &str, early: bool) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE focus_runs SET ended_utc = ?2, ended_early = ?3 WHERE uuid = ?1 AND ended_utc IS NULL",
+        params![id, chrono::Utc::now().timestamp(), early],
+    )?;
+    Ok(())
+}
+
+fn mode_word(plan: &FocusPlan) -> &'static str {
+    if plan.mode == "study" {
+        "Study"
+    } else {
+        "Focus"
+    }
+}
+
+/// Follows sessions shared by other devices (#71): joins one that includes
+/// this device, and ends ours when another device ended it early. Returns the
+/// notification to show.
+pub fn follow_runs(
+    conn: &Connection,
+    shared: &Shared,
+    at: NaiveDateTime,
+) -> rusqlite::Result<Option<(String, String)>> {
+    let current = shared.focus.lock().ok().and_then(|f| f.clone());
+    if let Some(a) = current {
+        let Some(run) = a.run.as_ref() else {
+            return Ok(None);
+        };
+        let state: Option<(Option<i64>, bool)> = conn
+            .query_row(
+                "SELECT ended_utc, ended_early FROM focus_runs WHERE uuid = ?1",
+                params![run.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        // Finished on schedule elsewhere: this device's timer ends it too.
+        if !matches!(state, Some((Some(_), true))) {
+            return Ok(None);
+        }
+        let Ok(mut f) = shared.focus.lock() else {
+            return Ok(None);
+        };
+        if f.as_ref().and_then(|x| x.run.as_ref()).map(|r| &r.id) != Some(&run.id) {
+            return Ok(None);
+        }
+        if !run.joined {
+            close_row(conn, a.session_id, a.start, at.min(a.end), false)?;
+        }
+        *f = None;
+        drop(f);
+        persist(conn, None)?;
+        apply_blocks(shared, None);
+        return Ok(Some((
+            format!("{} session ended", mode_word(&a.plan)),
+            format!("\"{}\" was ended on another device.", a.plan.label),
+        )));
+    }
+
+    let me = db::get_setting(conn, "device_id")?.unwrap_or_default();
+    let rows: Vec<(String, String, Option<String>, i64, String, String)> = conn
+        .prepare(
+            "SELECT r.uuid, r.plan, r.profile_uuid, r.start_utc, r.devices, COALESCE(NULLIF(d.name, ''), 'another device')
+             FROM focus_runs r LEFT JOIN devices d ON d.id = r.origin
+             WHERE r.ended_utc IS NULL AND r.planned_end_utc > unixepoch() AND r.origin IS NOT ?1
+             ORDER BY r.start_utc DESC",
+        )?
+        .query_map(params![me], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    for (id, plan, profile_uuid, start_utc, devices, origin) in rows {
+        let devices: Vec<String> = serde_json::from_str(&devices).unwrap_or_default();
+        if !devices.iter().any(|d| d == "*" || *d == me) {
+            continue;
+        }
+        let Ok(mut plan) = serde_json::from_str::<FocusPlan>(&plan) else {
+            continue;
+        };
+        let Some(start) = chrono::DateTime::from_timestamp(start_utc, 0) else {
+            continue;
+        };
+        if plan.validate().is_err() {
+            continue;
+        }
+        // Where the schedule is now.
+        let (mut phase, mut round, mut mins, mut from) = (
+            Phase::Focus,
+            1,
+            plan.focus_mins,
+            start.with_timezone(&Local).naive_local(),
+        );
+        let mut done = false;
+        while at >= from + Duration::minutes(mins as i64) {
+            from += Duration::minutes(mins as i64);
+            match next_phase(&plan, phase, round) {
+                Next::Done => {
+                    done = true;
+                    break;
+                }
+                Next::Break { round: r, mins: m } => (phase, round, mins) = (Phase::Break, r, m),
+                Next::Focus { round: r } => {
+                    (phase, round, mins) = (Phase::Focus, r, plan.focus_mins)
+                }
+            }
+        }
+        if done {
+            continue;
+        }
+        let profile_id: Option<i64> = match &profile_uuid {
+            Some(u) => conn
+                .query_row(
+                    "SELECT id FROM block_profiles WHERE uuid = ?1",
+                    params![u],
+                    |r| r.get(0),
+                )
+                .optional()?,
+            None => None,
+        };
+        plan.profile_id = profile_id;
+        let (profile, prev) = match profile_id.map(|p| preview(conn, p)) {
+            Some(Ok((p, v))) => (Some(p), Some(v)),
+            _ => (None, None),
+        };
+        let active = ActiveFocus {
+            plan,
+            profile,
+            preview: prev,
+            phase,
+            round,
+            session_id: 0,
+            start: from,
+            end: from + Duration::minutes(mins as i64),
+            stop_requested: None,
+            run: Some(RunLink {
+                id,
+                joined: true,
+                origin: origin.clone(),
+                devices,
+            }),
+        };
+        let Ok(mut f) = shared.focus.lock() else {
+            return Ok(None);
+        };
+        if f.is_some() {
+            return Ok(None); // started here in the meantime
+        }
+        *f = Some(active.clone());
+        drop(f);
+        persist(conn, Some(&active))?;
+        apply_blocks(shared, Some(&active));
+        let until = active.status(at).plan_ends_at;
+        return Ok(Some((
+            format!("{} session from {origin}", mode_word(&active.plan)),
+            format!(
+                "\"{}\" is running here too, until {}.{}",
+                active.plan.label,
+                until.get(11..16).unwrap_or(""),
+                if active.preview.is_some() {
+                    " Its blocking applies on this device."
+                } else {
+                    ""
+                }
+            ),
+        )));
+    }
+    Ok(None)
+}
+
+/// Starts a new plan, on this device and the `devices` given (IDs, or "*"
+/// for all; #71). Fails if a session is already running.
+pub fn start(
+    conn: &Connection,
+    shared: &Shared,
+    plan: FocusPlan,
+    devices: Vec<String>,
+) -> Result<FocusStatus, String> {
     plan.validate()?;
     if shared.focus.lock().map(|f| f.is_some()).unwrap_or(false) {
         return Err("A session is already running. End it first.".into());
@@ -521,8 +869,13 @@ pub fn start(conn: &Connection, shared: &Shared, plan: FocusPlan) -> Result<Focu
     };
     let at = now();
     let mins = plan.focus_mins;
-    let active =
-        begin(conn, plan, profile, prev, Phase::Focus, 1, mins, at).map_err(|e| e.to_string())?;
+    let run = if devices.is_empty() {
+        None
+    } else {
+        Some(create_run(conn, &plan, &devices).map_err(|e| e.to_string())?)
+    };
+    let active = begin(conn, plan, profile, prev, Phase::Focus, 1, mins, at, run)
+        .map_err(|e| e.to_string())?;
     let status = active.status(at);
     persist(conn, Some(&active)).map_err(|e| e.to_string())?;
     apply_blocks(shared, Some(&active));
@@ -568,6 +921,9 @@ pub fn stop(conn: &Connection, shared: &Shared, phrase: Option<&str>) -> Result<
     if let Some(a) = f.as_ref() {
         can_stop(a, phrase, at)?;
         close_row(conn, a.session_id, a.start, at.min(a.end), false).map_err(|e| e.to_string())?;
+        if let Some(r) = &a.run {
+            end_run(conn, &r.id, true).map_err(|e| e.to_string())?;
+        }
     }
     *f = None;
     drop(f);
@@ -612,6 +968,9 @@ pub fn tick(
 
     let a = guard.take().expect("checked above");
     close_row(conn, a.session_id, a.start, a.end, true)?;
+    if let (Next::Done, Some(r)) = (next_phase(&a.plan, a.phase, a.round), &a.run) {
+        end_run(conn, &r.id, false)?;
+    }
     let rounds = a.plan.rounds;
     let note = match next_phase(&a.plan, a.phase, a.round) {
         Next::Done => {
@@ -658,6 +1017,7 @@ pub fn tick(
                 round,
                 mins,
                 a.end,
+                a.run.clone(),
             )?);
             (
                 format!("Round {round} of {rounds} done"),
@@ -675,6 +1035,7 @@ pub fn tick(
                 round,
                 mins,
                 a.end,
+                a.run.clone(),
             )?);
             (
                 "Back to focus".to_string(),
@@ -786,6 +1147,48 @@ pub fn streak(conn: &Connection, today: chrono::NaiveDate) -> rusqlite::Result<i
     Ok(count)
 }
 
+/// The morning reminder (once a day, on this device) and "you earned it"
+/// (once a day, on one device).
+fn focus_first_notices(
+    app: &tauri::AppHandle,
+    conn: &Connection,
+    shared: &Shared,
+    st: &crate::focusfirst::Status,
+) {
+    if !st.applies_today || st.skipped_today || !shared.notifications_enabled.load(Ordering::SeqCst)
+    {
+        return;
+    }
+    let Ok(day) = crate::limits::limit_day(conn, now()) else {
+        return;
+    };
+    let left = crate::focusfirst::fmt_left(st.target_secs - st.productive_secs);
+    if st.blocking {
+        if db::mark_notified(conn, "focusfirst:start", &day).unwrap_or(false) {
+            notify(
+                app,
+                "Focus first",
+                &format!(
+                    "Do {left} of productive work first. Distracting apps and sites open after that{}.",
+                    st.profile_name
+                        .as_deref()
+                        .map(|p| format!(" ({p})"))
+                        .unwrap_or_default()
+                ),
+            );
+        }
+    } else if st.productive_secs >= st.target_secs
+        && db::mark_notified_everywhere(conn, "focusfirst:earned", "focusfirst:earned", &day)
+            .unwrap_or(false)
+    {
+        notify(
+            app,
+            "You earned it",
+            "Your productive time for today is done. Distracting apps and sites are open again.",
+        );
+    }
+}
+
 pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
     thread::Builder::new()
         .name("focustrack-focus".into())
@@ -820,6 +1223,28 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                         let _ = w.unminimize();
                         let _ = w.show();
                         let _ = w.set_focus();
+                    }
+                }
+                if ticks % 10 == 1 {
+                    match refresh_focus_first(&conn, &shared, now()) {
+                        Ok((st, _)) => focus_first_notices(&app, &conn, &shared, &st),
+                        Err(e) => eprintln!("[focus] Focus first check failed: {e}"),
+                    }
+                }
+                if ticks.is_multiple_of(3) {
+                    match follow_runs(&conn, &shared, now()) {
+                        Ok(Some((title, body))) => {
+                            if status(&shared).is_some() {
+                                crate::popup::open(&app);
+                            } else {
+                                crate::popup::close(&app);
+                            }
+                            if shared.notifications_enabled.load(Ordering::SeqCst) {
+                                notify(&app, &title, &body);
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(e) => eprintln!("[focus] following shared sessions failed: {e}"),
                     }
                 }
                 match tick(&conn, &shared, now(), ticks.is_multiple_of(15)) {
@@ -874,6 +1299,50 @@ mod tests {
     }
 
     #[test]
+    fn focus_first_blocks_when_no_session_runs() {
+        let conn = db::open_in_memory().unwrap();
+        let shared = Shared::new(false, 300);
+        let label = |sh: &Shared| sh.app_blocks.lock().unwrap().focus_label.clone();
+        let on = crate::focusfirst::Config {
+            enabled: true,
+            mins: 60,
+            ..Default::default()
+        };
+        crate::focusfirst::set(&conn, on, None, now()).unwrap();
+        let (st, changed) = refresh_focus_first(&conn, &shared, now()).unwrap();
+        assert!(st.blocking && changed);
+        assert_eq!(label(&shared).as_deref(), Some("Focus first"));
+        // A session that blocks nothing doesn't switch Focus first off…
+        start(&conn, &shared, plan(1, 0, 0), vec![]).unwrap();
+        assert_eq!(
+            label(&shared).as_deref(),
+            Some("Focus first"),
+            "no way around it"
+        );
+        stop(&conn, &shared, None).unwrap();
+        // …a session with a profile takes over while it runs…
+        let deep = profile_id(&conn, "Work Mode");
+        start(
+            &conn,
+            &shared,
+            FocusPlan {
+                profile_id: Some(deep),
+                ..plan(1, 0, 0)
+            },
+            vec![],
+        )
+        .unwrap();
+        assert_ne!(label(&shared).as_deref(), Some("Focus first"));
+        // …and Focus first is back when it ends.
+        stop(&conn, &shared, None).unwrap();
+        assert_eq!(label(&shared).as_deref(), Some("Focus first"));
+        // Skipped: nothing blocked.
+        crate::focusfirst::skip_today(&conn, Some(STOP_PHRASE), now()).unwrap();
+        refresh_focus_first(&conn, &shared, now()).unwrap();
+        assert_eq!(label(&shared), None);
+    }
+
+    #[test]
     fn session_resumes_after_restart() {
         let conn = db::open_in_memory().unwrap();
         let shared = Shared::new(false, 300);
@@ -881,7 +1350,7 @@ mod tests {
             profile_id: Some(profile_id(&conn, "Study Mode")),
             ..plan(1, 0, 0)
         };
-        start(&conn, &shared, p).unwrap();
+        start(&conn, &shared, p, vec![]).unwrap();
         let t0 = shared.focus.lock().unwrap().as_ref().unwrap().start;
 
         let shared = restart();
@@ -912,7 +1381,7 @@ mod tests {
     fn stopping_clears_the_saved_session() {
         let conn = db::open_in_memory().unwrap();
         let shared = Shared::new(false, 300);
-        start(&conn, &shared, plan(1, 0, 0)).unwrap();
+        start(&conn, &shared, plan(1, 0, 0), vec![]).unwrap();
         stop(&conn, &shared, None).unwrap();
         assert!(resume(&conn, &restart(), now()).unwrap().is_none());
     }
@@ -922,7 +1391,7 @@ mod tests {
         let conn = db::open_in_memory().unwrap();
         let shared = Shared::new(false, 300);
         // 25 min focus, 5 min break, 2 rounds.
-        start(&conn, &shared, plan(2, 5, 0)).unwrap();
+        start(&conn, &shared, plan(2, 5, 0), vec![]).unwrap();
         let t0 = shared.focus.lock().unwrap().as_ref().unwrap().start;
         tick(&conn, &shared, t0 + Duration::minutes(10), true).unwrap();
 
@@ -955,7 +1424,7 @@ mod tests {
     fn plan_that_ended_while_off_is_not_resumed() {
         let conn = db::open_in_memory().unwrap();
         let shared = Shared::new(false, 300);
-        start(&conn, &shared, plan(1, 0, 0)).unwrap();
+        start(&conn, &shared, plan(1, 0, 0), vec![]).unwrap();
         let t0 = shared.focus.lock().unwrap().as_ref().unwrap().start;
         let shared = restart();
         assert!(resume(&conn, &shared, t0 + Duration::hours(3))
@@ -1042,9 +1511,12 @@ mod tests {
             ..plan(2, 1, 0)
         };
 
-        let st = start(&conn, &shared, p.clone()).unwrap();
+        let st = start(&conn, &shared, p.clone(), vec![]).unwrap();
         assert!(st.blocking);
-        assert!(start(&conn, &shared, p).is_err(), "one session at a time");
+        assert!(
+            start(&conn, &shared, p, vec![]).is_err(),
+            "one session at a time"
+        );
         assert!(shared
             .focus_blocklist
             .lock()
@@ -1102,6 +1574,7 @@ mod tests {
                 profile_id: Some(profile_id(&conn, "Study Mode")),
                 ..plan(1, 0, 0)
             },
+            vec![],
         )
         .unwrap();
         assert!(stop(&conn, &shared, None).is_err());
@@ -1117,6 +1590,7 @@ mod tests {
                 profile_id: Some(profile_id(&conn, "Deep Focus")),
                 ..plan(1, 0, 0)
             },
+            vec![],
         )
         .unwrap();
         assert!(shared.app_blocks.lock().unwrap().allow_only.is_some());
@@ -1160,6 +1634,7 @@ mod tests {
                 focus_mins: 1,
                 ..plan(1, 0, 0)
             },
+            vec![],
         )
         .unwrap();
         let t0 = shared.focus.lock().unwrap().as_ref().unwrap().start;
