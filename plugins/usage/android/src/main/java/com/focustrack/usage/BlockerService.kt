@@ -23,6 +23,14 @@ class BlockerService : AccessibilityService() {
     private val refreshing = AtomicBoolean(false)
     private val warned = HashSet<String>()
     private val recheck = Runnable { check() }
+    // The "focus is on" notification follows the plan, which FocusTrack rewrites
+    // when a session starts or ends.
+    private val notice = object : Runnable {
+        override fun run() {
+            FocusNotice.update(this@BlockerService)
+            handler.postDelayed(this, 15_000)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -30,6 +38,7 @@ class BlockerService : AccessibilityService() {
         essentialsAt = System.currentTimeMillis()
         // Website blocking (#84) comes back with the blocker, e.g. after a restart.
         SiteFilterVpn.startIfWanted(this)
+        handler.post(notice)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -51,6 +60,8 @@ class BlockerService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(recheck)
+        handler.removeCallbacks(notice)
+        FocusNotice.cancel(this)
         super.onDestroy()
     }
 
@@ -97,6 +108,7 @@ class BlockerService : AccessibilityService() {
                 handler.post {
                     check()
                     SiteFilterVpn.startIfWanted(this)
+                    FocusNotice.update(this)
                 }
             }
         }.start()

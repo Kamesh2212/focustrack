@@ -275,6 +275,14 @@ pub fn background_run(data_dir: &std::path::Path, input_json: &str) -> Backgroun
             Err(e) => out.error = Some(format!("sync: {e}")),
         }
     }
+    // The background job runs without the app: respect the quotes setting.
+    crate::quotes::set_enabled(
+        db::get_setting(&conn, "show_quotes")
+            .ok()
+            .flatten()
+            .as_deref()
+            != Some("0"),
+    );
     if let Err(e) = write_blocks(&conn, data_dir, &mut String::new()) {
         out.error.get_or_insert(format!("blocks: {e}"));
     }
@@ -315,6 +323,9 @@ pub struct FocusBlock {
     /// Shown on the block screen instead of "… is on until …" (Focus first).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// A motivational quote for the phone's "focus is on" notification (#49).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
 }
 
 #[derive(Debug, serde::Serialize, PartialEq)]
@@ -398,6 +409,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 packages.sort();
                 packages.dedup();
                 FocusBlock {
+                    quote: crate::quotes::for_seed(&format!("{label}|{}", ms(until))),
                     label,
                     until: ms(until),
                     mode: p.mode.clone(),
@@ -429,6 +441,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 .and_hms_opt(0, 0, 0)
                 .unwrap_or(now);
             FocusBlock {
+                quote: crate::quotes::for_seed(&format!("focus first|{}", ms(midnight))),
                 label: "Focus first".into(),
                 until: ms(midnight),
                 mode: p.mode.clone(),

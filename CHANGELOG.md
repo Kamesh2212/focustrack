@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **"Focus is on" notification on the phone**: while a focus session or Focus first blocks things, a silent
+  ongoing notification shows the session, when it ends and a motivational quote; tapping it opens FocusTrack.
+  It goes away when the session ends. Android 13+ asks once for permission to show notifications.
+- **Phone navigation** (#78, #79, #80): the menu button is on the left and the FocusTrack logo opens the
+  dashboard; swipe right from the left part of the screen to open the menu, left to close it; tapping the
+  "Focusing" or Focus first banner on the dashboard opens Focus Mode.
 - **Website blocking on the phone** (#84): Settings → Website blocking on this phone. A VPN that only handles
   DNS look-ups answers "no such site" for sites a focus session, Focus first or a used-up limit blocks, in every
   browser and app; everything else is looked up as usual and no other traffic goes through it. Android asks once

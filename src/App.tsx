@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   AppWindow,
   BarChart3,
@@ -147,20 +147,43 @@ export default function App() {
     </div>
   );
   const footer = `v${__APP_VERSION__} · ${isTauri ? (phone ? "All data stays on this phone" : "All data stays on this PC") : "Browser preview (sample data)"}`;
+  // Phones (#80): a swipe right that starts in the left part of the screen opens
+  // the menu; a swipe to the left closes it. Starting from the very edge is
+  // Android's own Back gesture, so the app never sees those.
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    const fromEdge = !menuOpen && t.clientX <= window.innerWidth * 0.4;
+    swipe.current = window.innerWidth < 768 && (fromEdge || menuOpen) ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = Math.abs(t.clientY - start.y);
+    if (dy > Math.abs(dx) / 2) return; // mostly vertical: a scroll
+    if (!menuOpen && dx > 60) setMenuOpen(true);
+    else if (menuOpen && dx < -60) setMenuOpen(false);
+  };
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
+    <div className="flex h-full flex-col md:flex-row" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {/* Phones and narrow windows: a top bar and a slide-in menu. */}
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 pb-2.5 pt-[max(0.625rem,var(--ft-inset-top,env(safe-area-inset-top)))] md:hidden dark:border-slate-800 dark:bg-slate-900">
-        {logo}
+        {/* The menu slides in from the left, so its button is on the left (#79). */}
         <button
           type="button"
           onClick={() => setMenuOpen(true)}
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="-ml-2 rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           aria-label="Open menu"
           aria-expanded={menuOpen}
         >
           <Menu size={20} />
+        </button>
+        <button type="button" onClick={() => go("dashboard")} className="rounded-lg" aria-label="FocusTrack: open the dashboard">
+          {logo}
         </button>
       </header>
       {menuOpen && (

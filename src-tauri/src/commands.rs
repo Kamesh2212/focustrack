@@ -1626,9 +1626,31 @@ pub fn phone_blocking(app: AppHandle) -> CmdResult<bool> {
     app.usage().blocking_enabled()
 }
 
+/// Phones: asks for Android's notification permission (13+) once, for the
+/// "focus is on" notification. Does nothing if it was already answered.
+#[tauri::command]
+pub async fn ensure_phone_notifications(app: AppHandle) -> CmdResult<()> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_notification::{NotificationExt, PermissionState};
+        let n = app.notification();
+        if matches!(
+            n.permission_state(),
+            Ok(PermissionState::Prompt | PermissionState::PromptWithRationale)
+        ) {
+            let _ = n.request_permission();
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
+    Ok(())
+}
+
 /// Phones: website blocking through the DNS-filter VPN (#84).
 #[tauri::command]
-pub fn phone_site_blocking(app: AppHandle) -> CmdResult<tauri_plugin_focustrack_usage::SiteBlocking> {
+pub fn phone_site_blocking(
+    app: AppHandle,
+) -> CmdResult<tauri_plugin_focustrack_usage::SiteBlocking> {
     use tauri_plugin_focustrack_usage::UsageExt;
     app.usage().site_blocking()
 }

@@ -1,0 +1,86 @@
+package com.focustrack.usage
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import java.text.DateFormat
+import java.util.Date
+
+/**
+ * The "focus is on" notification: while a focus session or Focus first blocks
+ * things, a quiet ongoing notification says so, with a motivational quote.
+ * Tapping it opens FocusTrack. Gone when the session ends.
+ */
+object FocusNotice {
+    private const val CHANNEL = "focustrack_focus_on"
+    private const val ID = 4201
+
+    /** What's shown now (to skip re-posting the same thing, and to respect a swipe-away). */
+    private var shown: String? = null
+
+    @Synchronized
+    fun update(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val f = try {
+            Blocker.plan(ctx)?.focus
+        } catch (e: Exception) {
+            null
+        }
+        if (f == null || now >= f.until) {
+            if (shown != null) {
+                nm.cancel(ID)
+                shown = null
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val text = f.note ?: "Until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(f.until))} · distracting apps and sites are blocked"
+        val key = "${f.label}|${f.until}|$text|${f.quote}"
+        if (key == shown) return
+
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            val ch = NotificationChannel(CHANNEL, "Focus is on", NotificationManager.IMPORTANCE_DEFAULT)
+            ch.description = "Shows while a focus session or Focus first is blocking distracting apps and sites"
+            // Shown in the status bar, but silent.
+            ch.setSound(null, null)
+            ch.enableVibration(false)
+            ch.setShowBadge(false)
+            nm.createNotificationChannel(ch)
+        }
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CHANNEL) else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(ctx).setPriority(Notification.PRIORITY_LOW)
+        }
+        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+            PendingIntent.getActivity(ctx, ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+        val big = if (f.quote != null) "$text\n\n${f.quote}" else text
+        val n = b.setSmallIcon(R.drawable.focustrack_notify)
+            .setContentTitle(if (f.label.endsWith(" is on")) f.label else "${f.label} is on")
+            .setContentText(f.quote ?: text)
+            .setStyle(Notification.BigTextStyle().bigText(big))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(open)
+            .build()
+        try {
+            nm.notify(ID, n)
+            shown = key
+        } catch (e: SecurityException) {
+        }
+    }
+
+    fun cancel(ctx: Context) {
+        (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(ID)
+        shown = null
+    }
+}

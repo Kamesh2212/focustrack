@@ -23,7 +23,15 @@ object Blocker {
     @JvmStatic
     external fun extend(dataDir: String, limitId: Long): String
 
-    class FocusRule(val label: String, val until: Long, val allowOnly: Boolean, val packages: Set<String>, val note: String?)
+    class FocusRule(
+        val label: String,
+        val until: Long,
+        val allowOnly: Boolean,
+        val packages: Set<String>,
+        val note: String?,
+        /** A motivational quote for the "focus is on" notification. */
+        val quote: String? = null,
+    )
 
     class LimitRule(
         val id: Long,
@@ -89,6 +97,7 @@ object Blocker {
                 it.optString("mode") == "allow_only",
                 strings(it, "packages"),
                 it.optString("note").ifEmpty { null },
+                it.optString("quote").ifEmpty { null },
             )
         }
         val arr = o.optJSONArray("limits")

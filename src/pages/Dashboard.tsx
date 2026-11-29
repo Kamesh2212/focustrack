@@ -65,15 +65,21 @@ function FocusBanner({ f }: { f: FocusStatus }) {
   const m = Math.floor(left / 60);
   const s = String(Math.floor(left % 60)).padStart(2, "0");
   const Icon = f.phase === "focus" ? Brain : Coffee;
+  const where = f.mode === "study" ? "study" : "focus";
   return (
-    <div className="mb-3 flex items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
+    <button
+      type="button"
+      onClick={() => go(where)}
+      aria-label={`Open ${f.mode === "study" ? "Study" : "Focus Mode"}`}
+      className="mb-3 flex w-full items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-left text-sm text-indigo-800 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200 dark:hover:bg-indigo-950"
+    >
       <Icon size={16} />
       <span className="font-medium">{f.phase === "focus" ? `Focusing: ${f.label}` : "On a break"}</span>
       {f.rounds > 1 && <span className="text-indigo-600/80 dark:text-indigo-300/80">round {f.round} of {f.rounds}</span>}
       <span className="tabular ml-auto font-medium">
         {m}:{s} left
       </span>
-    </div>
+    </button>
   );
 }
 

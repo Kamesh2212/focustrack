@@ -77,7 +77,15 @@ export function PhoneBlockingCard() {
 
   useEffect(() => {
     if (!phone) return;
-    const check = () => api.phoneBlocking().then(setOn).catch(() => setOn(false));
+    const check = () =>
+      api
+        .phoneBlocking()
+        .then((v) => {
+          setOn(v);
+          // Blocking is on: the "focus is on" notification needs Android's permission.
+          if (v) api.ensurePhoneNotifications().catch(() => {});
+        })
+        .catch(() => setOn(false));
     check();
     const onVisible = () => document.visibilityState === "visible" && check();
     document.addEventListener("visibilitychange", onVisible);

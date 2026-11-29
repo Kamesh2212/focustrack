@@ -97,6 +97,25 @@ pub fn pick(max_len: usize) -> Option<Quote> {
     Some(list[i].clone())
 }
 
+/// The same short quote for the same `seed` (e.g. one focus session), so a
+/// notification that's refreshed doesn't change its quote. None when off.
+pub fn for_seed(seed: &str) -> Option<String> {
+    if !enabled() {
+        return None;
+    }
+    let fits: Vec<&Quote> = all()
+        .iter()
+        .filter(|q| q.text.chars().count() + q.author.chars().count() + 4 <= 120)
+        .collect();
+    if fits.is_empty() {
+        return None;
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(seed, &mut h);
+    let q = fits[(h.finish() % fits.len() as u64) as usize];
+    Some(format!("\u{201c}{}\u{201d} \u{2014} {}", q.text, q.author))
+}
+
 /// For a notification: `"Text" — Author`, or nothing.
 pub fn for_notification() -> Option<String> {
     pick(120).map(|q| format!("\u{201c}{}\u{201d} \u{2014} {}", q.text, q.author))
