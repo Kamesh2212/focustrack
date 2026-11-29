@@ -174,7 +174,11 @@ mod tests {
     #[test]
     fn a_session_gets_a_fixed_list_of_different_short_quotes() {
         let a = for_seed("Deep work|1764400000000", 12);
-        assert_eq!(a, for_seed("Deep work|1764400000000", 12), "same session, same list");
+        assert_eq!(
+            a,
+            for_seed("Deep work|1764400000000", 12),
+            "same session, same list"
+        );
         assert!(!a.is_empty() && a.len() <= 12);
         let unique: std::collections::HashSet<_> = a.iter().collect();
         assert_eq!(unique.len(), a.len(), "no repeats");
