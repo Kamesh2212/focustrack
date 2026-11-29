@@ -863,6 +863,7 @@ pub fn get_browser_status(state: State<'_, AppState>) -> BrowserStatus {
             elevated,
             sites: hosts.sites,
             error: hosts.error,
+            stale: hosts.stale && !elevated,
         },
     }
 }
@@ -877,6 +878,29 @@ pub struct SystemBlocking {
     /// Sites listed right now.
     pub sites: usize,
     pub error: Option<String>,
+    /// Sites left blocked in the hosts file that this copy can't remove by itself.
+    pub stale: bool,
+}
+
+/// Removes FocusTrack's sites from the hosts file: directly as administrator,
+/// otherwise by asking Windows for permission once.
+#[tauri::command]
+pub fn clear_site_blocks(state: State<'_, AppState>) -> CmdResult<()> {
+    if crate::platform::is_elevated() {
+        crate::hosts::apply(&[]).map_err(err)?;
+    } else {
+        let exe = std::env::current_exe().map_err(err)?;
+        match crate::platform::run_elevated(&exe.to_string_lossy(), "--clear-hosts") {
+            Some(0) => {}
+            Some(_) => return Err("Couldn't update the hosts file".into()),
+            None => return Err("Administrator permission wasn't given".into()),
+        }
+    }
+    if let Ok(mut h) = state.shared.hosts.lock() {
+        h.stale = false;
+        h.sites = 0;
+    }
+    Ok(())
 }
 
 #[tauri::command]

@@ -82,7 +82,11 @@ pub fn rewrite(original: &str, domains: &[String]) -> String {
             inside = true;
         } else if inside && t == END {
             inside = false;
-        } else if !inside {
+        } else if inside && (t.starts_with("0.0.0.0 ") || t.starts_with(":: ") || t.is_empty()) {
+            // One of FocusTrack's lines.
+        } else {
+            // Not ours: keep it, even if the end marker went missing.
+            inside = false;
             kept.push(line);
         }
     }
@@ -160,8 +164,8 @@ pub fn resolve(domains: &[String]) -> Vec<std::net::Ipv4Addr> {
 /// blocked site has to reconnect (and then finds it blocked). Needs
 /// administrator rights; IPv4 only (Windows can't end IPv6 connections this
 /// way). Returns how many it ended.
-pub fn end_connections(ips: &[std::net::Ipv4Addr]) -> usize {
-    if ips.is_empty() {
+pub fn end_connections(ips: &[std::net::Ipv4Addr], pids: &std::collections::HashSet<u32>) -> usize {
+    if ips.is_empty() || pids.is_empty() {
         return 0;
     }
     #[cfg(windows)]
@@ -201,7 +205,7 @@ pub fn end_connections(ips: &[std::net::Ipv4Addr]) -> usize {
                 std::slice::from_raw_parts(table.table.as_ptr(), table.dwNumEntries as usize);
             let mut ended = 0;
             for r in rows {
-                if r.dwState as i32 != MIB_TCP_STATE_ESTAB {
+                if r.dwState as i32 != MIB_TCP_STATE_ESTAB || !pids.contains(&r.dwOwningPid) {
                     continue;
                 }
                 // Addresses are stored in network byte order.
@@ -226,7 +230,15 @@ pub fn end_connections(ips: &[std::net::Ipv4Addr]) -> usize {
         }
     }
     #[cfg(not(windows))]
-    0
+    {
+        let _ = pids;
+        0
+    }
+}
+
+/// FocusTrack's section is in the hosts file.
+pub fn has_section() -> bool {
+    std::fs::read_to_string(path()).is_ok_and(|s| s.lines().any(|l| l.trim() == BEGIN))
 }
 
 fn flush_dns() {
@@ -290,6 +302,15 @@ mod tests {
         let cleared = rewrite(&user_after, &[]);
         assert!(cleared.contains("nas.home") && cleared.contains("printer.home"));
         assert!(!cleared.contains("x.com") && !cleared.contains("FocusTrack"));
+    }
+
+    #[test]
+    fn a_missing_end_marker_never_costs_the_users_lines() {
+        let broken =
+            format!("127.0.0.1 localhost\n{BEGIN}\n0.0.0.0 x.com\n:: x.com\n10.0.0.5 nas.home\n");
+        let out = rewrite(&broken, &[]);
+        assert!(out.contains("nas.home") && out.contains("localhost"));
+        assert!(!out.contains("x.com") && !out.contains("FocusTrack"));
     }
 
     #[test]

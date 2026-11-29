@@ -89,7 +89,7 @@ export interface BrowserStatus {
   /** Running browsers without a connected extension: sites aren't blocked there by the extension. */
   unprotected: string[];
   /** Blocking sites in every browser through Windows' hosts file (needs Administrator mode). */
-  systemBlocking: { enabled: boolean; elevated: boolean; sites: number; error: string | null };
+  systemBlocking: { enabled: boolean; elevated: boolean; sites: number; error: string | null; stale: boolean };
 }
 
 export type HistoryKind = "apps" | "websites";

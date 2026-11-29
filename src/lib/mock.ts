@@ -495,8 +495,10 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           port: 17865,
           browsers: [{ browser: "chrome", lastSeenSecs: 4, connected: true }],
           unprotected: ["firefox"],
-          systemBlocking: { enabled: settings.systemSiteBlocking ?? true, elevated: false, sites: 0, error: null },
+          systemBlocking: { enabled: settings.systemSiteBlocking ?? true, elevated: false, sites: 0, error: null, stale: false },
         } satisfies BrowserStatus;
+      case "clear_site_blocks":
+        return null;
       case "set_system_site_blocking":
         settings.systemSiteBlocking = a.enabled;
         return null;

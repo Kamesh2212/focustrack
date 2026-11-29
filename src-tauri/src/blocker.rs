@@ -252,8 +252,21 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                 }
                 thread::sleep(CHECK_EVERY);
                 ticks += 1;
-                if elevated && (hosts_sites.is_none() || ticks.is_multiple_of(3)) {
-                    sync_hosts(&shared, &mut hosts_sites);
+                if elevated {
+                    // After a failed write, try again every few minutes.
+                    if ticks.is_multiple_of(100) && shared.hosts.lock().is_ok_and(|h| h.error.is_some()) {
+                        hosts_sites = None;
+                    }
+                    if hosts_sites.is_none() || ticks.is_multiple_of(3) {
+                        sync_hosts(&shared, &mut hosts_sites);
+                    }
+                } else if ticks == 1 || ticks.is_multiple_of(30) {
+                    // Sites left in the hosts file by an administrator copy that didn't stop
+                    // cleanly (and Administrator mode is off now): offer to remove them.
+                    let stale = crate::hosts::has_section();
+                    if let Ok(mut h) = shared.hosts.lock() {
+                        h.stale = stale;
+                    }
                 }
                 let mut blocks = match shared.app_blocks.lock() {
                     Ok(b) => b.clone(),
@@ -400,7 +413,13 @@ fn sync_hosts(shared: &Shared, current: &mut Option<Vec<String>>) {
     let ips = crate::hosts::resolve(&added);
     let result = crate::hosts::apply(&want);
     if result.is_ok() {
-        let ended = crate::hosts::end_connections(&ips);
+        // Only browsers' connections: other apps may share the address (CDNs).
+        let browsers: std::collections::HashSet<u32> = platform::processes()
+            .into_iter()
+            .filter(|(_, exe)| browser_family(exe).is_some())
+            .map(|(pid, _)| pid)
+            .collect();
+        let ended = crate::hosts::end_connections(&ips, &browsers);
         if ended > 0 {
             eprintln!("[blocker] ended {ended} open connection(s) to newly blocked sites");
         }
@@ -414,15 +433,20 @@ fn sync_hosts(shared: &Shared, current: &mut Option<Vec<String>>) {
             Err(e) => h.error = Some(format!("Couldn't update the hosts file: {e}")),
         }
     }
-    if result.is_ok() {
-        *current = Some(want);
-    }
+    // On failure too: retrying (and looking every site up again) every few
+    // seconds won't help; the loop retries now and then, or when the list changes.
+    *current = Some(want);
 }
 
 /// Browsers to close during a focus block because nothing else stops them
 /// opening distracting sites: no connected extension, and sites aren't blocked
 /// through the hosts file.
 fn unprotected_browsers(shared: &Shared, elevated: bool) -> Vec<String> {
+    // Without FocusTrack's local API (port taken), no extension can report in:
+    // that says nothing about which browsers have it.
+    if !shared.server_running.load(Ordering::SeqCst) {
+        return Vec::new();
+    }
     let sites_blocked = shared
         .focus_blocklist
         .lock()
@@ -584,6 +608,13 @@ mod tests {
     #[test]
     fn unprotected_browsers_only_during_focus_blocks_without_hosts_blocking() {
         let shared = Shared::new(false, 300);
+        *shared.focus_blocklist.lock().unwrap() = vec!["youtube.com".into()];
+        assert!(
+            unprotected_browsers(&shared, false).is_empty(),
+            "local API not running: extensions can't report, so nothing is known"
+        );
+        shared.server_running.store(true, Ordering::SeqCst);
+        shared.focus_blocklist.lock().unwrap().clear();
         assert!(
             unprotected_browsers(&shared, false).is_empty(),
             "nothing blocked: nothing to close"

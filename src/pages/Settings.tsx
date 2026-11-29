@@ -232,6 +232,15 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
               unless sites are blocked in every browser (below); during focus sessions FocusTrack closes such a browser instead.
             </p>
           )}
+          {browser.data?.systemBlocking.stale && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+              <span className="min-w-0 flex-1">
+                Some sites are still blocked in every browser from an earlier block (FocusTrack didn&apos;t stop cleanly).
+                Removing them needs administrator permission once.
+              </span>
+              <Button onClick={() => run(async () => { await api.clearSiteBlocks(); browser.reload(); }, "Sites unblocked.")}>Unblock them</Button>
+            </div>
+          )}
           {browser.data && (
             <Row
               title="Block websites in every browser"

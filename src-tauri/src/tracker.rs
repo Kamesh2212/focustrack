@@ -57,6 +57,9 @@ pub struct HostsState {
     pub sites: usize,
     /// Why it couldn't update the file, if it couldn't.
     pub error: Option<String>,
+    /// FocusTrack's sites are still in the hosts file although this copy can't
+    /// manage it (not administrator): they stay blocked until removed.
+    pub stale: bool,
 }
 
 pub struct Shared {

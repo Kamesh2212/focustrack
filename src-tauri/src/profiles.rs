@@ -67,7 +67,7 @@ impl AppRef {
 }
 
 /// What a profile will do, shown before a session starts.
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockPreview {
     pub mode: String,

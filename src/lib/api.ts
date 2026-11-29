@@ -83,6 +83,7 @@ export const api = {
   setNotificationsEnabled: (enabled: boolean) => call<void>("set_notifications_enabled", { enabled }),
   setShowQuotes: (enabled: boolean) => call<void>("set_show_quotes", { enabled }),
   setSystemSiteBlocking: (enabled: boolean) => call<void>("set_system_site_blocking", { enabled }),
+  clearSiteBlocks: () => call<void>("clear_site_blocks"),
   setBreakReminder: (mins: number) => call<void>("set_break_reminder", { mins }),
   setWebsiteTracking: (enabled: boolean) => call<void>("set_website_tracking", { enabled }),
   testNotification: () => call<void>("send_test_notification"),

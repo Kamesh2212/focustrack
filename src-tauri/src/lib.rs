@@ -132,6 +132,12 @@ fn build_tray(app: &tauri::App, paused: bool) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // `focustrack.exe --clear-hosts` (run as administrator by the uninstaller or
+    // the Settings button): remove FocusTrack's blocked sites from the hosts file.
+    #[cfg(desktop)]
+    if std::env::args().any(|a| a == "--clear-hosts") {
+        std::process::exit(if hosts::apply(&[]).is_ok() { 0 } else { 1 });
+    }
     // Administrator mode is on but this copy isn't elevated (e.g. opened from
     // the Start menu): hand over to the administrator copy. This must happen
     // before the single-instance check below: otherwise this copy holds it, the
@@ -249,6 +255,7 @@ pub fn run() {
             commands::set_notifications_enabled,
             commands::set_show_quotes,
             commands::set_system_site_blocking,
+            commands::clear_site_blocks,
             commands::get_focus_first,
             commands::set_focus_first,
             commands::skip_focus_first,

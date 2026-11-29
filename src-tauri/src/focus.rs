@@ -457,8 +457,9 @@ pub fn resume(
 /// Pushes the session's block lists to the blocker and the browser extension.
 fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
     let on = active.filter(|a| a.blocking_now());
-    // No session blocking: Focus first may be (until the day's productive time is done).
-    let first = if active.is_none() {
+    // The session isn't blocking (none running, no profile, or a break that opens
+    // things): Focus first may be, until the day's productive time is done.
+    let first = if on.is_none() {
         shared.focus_first.lock().ok().and_then(|f| f.clone())
     } else {
         None
@@ -526,18 +527,9 @@ pub fn refresh_focus_first(
         let Ok(mut f) = shared.focus_first.lock() else {
             return Ok((st, false));
         };
-        let was = f.is_some();
-        let same = match (&*f, &preview) {
-            (Some(a), Some(b)) => {
-                a.mode == b.mode
-                    && a.blocked_sites == b.blocked_sites
-                    && a.blocked_apps.len() == b.blocked_apps.len()
-            }
-            (None, None) => true,
-            _ => false,
-        };
+        let same = *f == preview;
         *f = preview;
-        !same || was != f.is_some()
+        !same
     };
     if changed {
         let current = shared.focus.lock().ok().and_then(|f| f.clone());
@@ -1320,8 +1312,26 @@ mod tests {
         let (st, changed) = refresh_focus_first(&conn, &shared, now()).unwrap();
         assert!(st.blocking && changed);
         assert_eq!(label(&shared).as_deref(), Some("Focus first"));
-        // A session takes over while it runs…
+        // A session that blocks nothing doesn't switch Focus first off…
         start(&conn, &shared, plan(1, 0, 0), vec![]).unwrap();
+        assert_eq!(
+            label(&shared).as_deref(),
+            Some("Focus first"),
+            "no way around it"
+        );
+        stop(&conn, &shared, None).unwrap();
+        // …a session with a profile takes over while it runs…
+        let deep = profile_id(&conn, "Work Mode");
+        start(
+            &conn,
+            &shared,
+            FocusPlan {
+                profile_id: Some(deep),
+                ..plan(1, 0, 0)
+            },
+            vec![],
+        )
+        .unwrap();
         assert_ne!(label(&shared).as_deref(), Some("Focus first"));
         // …and Focus first is back when it ends.
         stop(&conn, &shared, None).unwrap();

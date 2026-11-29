@@ -373,7 +373,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
             });
         }
     }
-    let focus = match crate::focus::blocking_session(conn, now)? {
+    let session = match crate::focus::blocking_session(conn, now)? {
         Some((label, until, profile)) => {
             let preview = profile.and_then(|id| crate::focus::preview(conn, id).ok());
             preview.map(|(_, p)| {
@@ -398,7 +398,12 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 }
             })
         }
-        // No session: Focus first, until the day's productive time is done.
+        None => None,
+    };
+    // No session blocking (none, or one without a profile): Focus first, until
+    // the day's productive time is done.
+    let focus = match session {
+        Some(f) => Some(f),
         None => crate::focusfirst::blocks(conn, now)?.map(|(st, p)| {
             let apps = if p.mode == "allow_only" {
                 &p.allowed_apps
