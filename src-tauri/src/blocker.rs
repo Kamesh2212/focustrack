@@ -389,7 +389,22 @@ fn sync_hosts(shared: &Shared, current: &mut Option<Vec<String>>) {
     if current.as_ref() == Some(&want) {
         return;
     }
+    // Sites being added: note where they live now, so open connections to them
+    // can be ended once they're blocked (a tab already showing one would
+    // otherwise keep working).
+    let added: Vec<String> = want
+        .iter()
+        .filter(|d| current.as_ref().is_none_or(|c| !c.contains(d)))
+        .cloned()
+        .collect();
+    let ips = crate::hosts::resolve(&added);
     let result = crate::hosts::apply(&want);
+    if result.is_ok() {
+        let ended = crate::hosts::end_connections(&ips);
+        if ended > 0 {
+            eprintln!("[blocker] ended {ended} open connection(s) to newly blocked sites");
+        }
+    }
     if let Ok(mut h) = shared.hosts.lock() {
         match &result {
             Ok(_) => {

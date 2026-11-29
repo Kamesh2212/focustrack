@@ -116,6 +116,119 @@ pub fn apply(domains: &[String]) -> std::io::Result<bool> {
     Ok(true)
 }
 
+/// The IPv4 addresses `domains` (and their www./m. names) point to right now,
+/// looked up before they're blocked. Looked up in parallel: there can be many.
+pub fn resolve(domains: &[String]) -> Vec<std::net::Ipv4Addr> {
+    use std::net::{IpAddr, ToSocketAddrs};
+    let all: Vec<String> = domains
+        .iter()
+        .filter(|d| valid_domain(d))
+        .take(MAX_DOMAINS)
+        .flat_map(|d| names(d))
+        .collect();
+    let mut ips: Vec<std::net::Ipv4Addr> = std::thread::scope(|s| {
+        all.chunks(all.len().div_ceil(8).max(1))
+            .map(|chunk| {
+                s.spawn(move || {
+                    chunk
+                        .iter()
+                        .flat_map(|n| (n.as_str(), 443).to_socket_addrs().into_iter().flatten())
+                        .filter_map(|a| match a.ip() {
+                            IpAddr::V4(ip)
+                                if !ip.is_unspecified()
+                                    && !ip.is_loopback()
+                                    && !ip.is_private() =>
+                            {
+                                Some(ip)
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    });
+    ips.sort();
+    ips.dedup();
+    ips
+}
+
+/// Ends open connections to `ips`, so a tab that was already showing a newly
+/// blocked site has to reconnect (and then finds it blocked). Needs
+/// administrator rights; IPv4 only (Windows can't end IPv6 connections this
+/// way). Returns how many it ended.
+pub fn end_connections(ips: &[std::net::Ipv4Addr]) -> usize {
+    if ips.is_empty() {
+        return 0;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::NetworkManagement::IpHelper::{
+            GetExtendedTcpTable, SetTcpEntry, MIB_TCPROW_LH, MIB_TCPROW_LH_0, MIB_TCPROW_OWNER_PID,
+            MIB_TCPTABLE_OWNER_PID, MIB_TCP_STATE_DELETE_TCB, MIB_TCP_STATE_ESTAB,
+            TCP_TABLE_OWNER_PID_ALL,
+        };
+        const AF_INET: u32 = 2;
+        let mut size: u32 = 0;
+        // SAFETY: a size query (null buffer), then a buffer of at least that size, u32-aligned.
+        unsafe {
+            GetExtendedTcpTable(
+                std::ptr::null_mut(),
+                &mut size,
+                0,
+                AF_INET,
+                TCP_TABLE_OWNER_PID_ALL,
+                0,
+            );
+            let mut buf = vec![0u32; (size as usize / 4) + 256];
+            size = (buf.len() * 4) as u32;
+            if GetExtendedTcpTable(
+                buf.as_mut_ptr().cast(),
+                &mut size,
+                0,
+                AF_INET,
+                TCP_TABLE_OWNER_PID_ALL,
+                0,
+            ) != 0
+            {
+                return 0;
+            }
+            let table = &*(buf.as_ptr() as *const MIB_TCPTABLE_OWNER_PID);
+            let rows: &[MIB_TCPROW_OWNER_PID] =
+                std::slice::from_raw_parts(table.table.as_ptr(), table.dwNumEntries as usize);
+            let mut ended = 0;
+            for r in rows {
+                if r.dwState as i32 != MIB_TCP_STATE_ESTAB {
+                    continue;
+                }
+                // Addresses are stored in network byte order.
+                let remote = std::net::Ipv4Addr::from(r.dwRemoteAddr.to_ne_bytes());
+                if !ips.contains(&remote) {
+                    continue;
+                }
+                let row = MIB_TCPROW_LH {
+                    Anonymous: MIB_TCPROW_LH_0 {
+                        State: MIB_TCP_STATE_DELETE_TCB,
+                    },
+                    dwLocalAddr: r.dwLocalAddr,
+                    dwLocalPort: r.dwLocalPort,
+                    dwRemoteAddr: r.dwRemoteAddr,
+                    dwRemotePort: r.dwRemotePort,
+                };
+                if SetTcpEntry(&row) == 0 {
+                    ended += 1;
+                }
+            }
+            ended
+        }
+    }
+    #[cfg(not(windows))]
+    0
+}
+
 fn flush_dns() {
     #[cfg(windows)]
     {
