@@ -41,8 +41,10 @@ object FocusNotice {
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
-        val text = f.note ?: "Until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(f.until))} · distracting apps and sites are blocked"
-        val key = "${f.label}|${f.until}|$text|${f.quote}"
+        // A session: a live countdown and the quote. Focus first (until midnight):
+        // its progress note and the quote.
+        val timer = f.note == null
+        val key = "${f.label}|${f.until}|${f.note}|${f.quote}"
         if (key == shown) return
 
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
@@ -61,14 +63,23 @@ object FocusNotice {
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
             PendingIntent.getActivity(ctx, ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        val big = if (f.quote != null) "$text\n\n${f.quote}" else text
-        val n = b.setSmallIcon(R.drawable.focustrack_notify)
-            .setContentTitle(if (f.label.endsWith(" is on")) f.label else "${f.label} is on")
+        val ends = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(f.until))
+        val text = listOfNotNull(f.note, f.quote).joinToString("\n\n").ifEmpty { "Until $ends" }
+        val title = if (f.label.endsWith(" is on")) f.label else "${f.label} is on"
+        b.setSmallIcon(R.drawable.focustrack_notify)
+            .setContentTitle(if (timer) "$title · until $ends" else title)
             .setContentText(f.quote ?: text)
-            .setStyle(Notification.BigTextStyle().bigText(big))
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setShowWhen(false)
+        if (timer) {
+            // Counts down to the end of the session, in the notification's header.
+            b.setWhen(f.until).setShowWhen(true).setUsesChronometer(true)
+            if (Build.VERSION.SDK_INT >= 24) b.setChronometerCountDown(true)
+        } else {
+            b.setShowWhen(false)
+        }
+        val n = b
             .setCategory(Notification.CATEGORY_STATUS)
             .setContentIntent(open)
             .build()

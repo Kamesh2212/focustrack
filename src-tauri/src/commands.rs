@@ -1146,7 +1146,16 @@ pub async fn start_focus(
         state.sync.wake();
     }
     crate::popup::open(&app);
-    if state.shared.notifications_enabled.load(Ordering::SeqCst) {
+    // Phones with blocking on show their own "… is on" notification (timer and
+    // quote) for the whole session instead.
+    #[cfg(target_os = "android")]
+    let own_notice = {
+        use tauri_plugin_focustrack_usage::UsageExt;
+        app.usage().blocking_enabled().unwrap_or(false)
+    };
+    #[cfg(not(target_os = "android"))]
+    let own_notice = false;
+    if state.shared.notifications_enabled.load(Ordering::SeqCst) && !own_notice {
         let what = if status.mode == "study" {
             "Study session started"
         } else {
