@@ -28,6 +28,8 @@ class BlockerService : AccessibilityService() {
         super.onServiceConnected()
         essentials = Blocker.essentials(this)
         essentialsAt = System.currentTimeMillis()
+        // Website blocking (#84) comes back with the blocker, e.g. after a restart.
+        SiteFilterVpn.startIfWanted(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -92,7 +94,10 @@ class BlockerService : AccessibilityService() {
                 BackgroundImport.runNow(applicationContext)
             } finally {
                 refreshing.set(false)
-                handler.post { check() }
+                handler.post {
+                    check()
+                    SiteFilterVpn.startIfWanted(this)
+                }
             }
         }.start()
     }

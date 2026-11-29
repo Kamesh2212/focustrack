@@ -124,6 +124,9 @@ export const api = {
   phoneBlocking: () => call<boolean>("phone_blocking"),
   openPhoneBlocking: () => call<void>("open_phone_blocking"),
   openAppInfo: () => call<void>("open_app_info"),
+  /** Phones: website blocking through a DNS-only VPN. */
+  phoneSiteBlocking: () => call<{ enabled: boolean; running: boolean }>("phone_site_blocking"),
+  setPhoneSiteBlocking: (enabled: boolean) => call<boolean>("set_phone_site_blocking", { enabled }),
   openUsageAccess: () => call<void>("open_usage_access"),
   /** New sessions imported, or null without usage access. */
   importPhoneUsage: () => call<number | null>("import_phone_usage"),

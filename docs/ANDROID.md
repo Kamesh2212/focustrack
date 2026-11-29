@@ -40,6 +40,14 @@ data stays on the phone, and only opens Android's accessibility settings after t
 blocking on this phone). The Play listing needs the matching declaration in the Play Console. On Android 13+ a
 sideloaded APK must first be allowed "restricted settings" (App info → ⋮) before the service can be turned on.
 
+**Websites** (#84): Android doesn't say which site a browser shows, so `SiteFilterVpn.kt` is a VPN that routes
+only its own pretend DNS server (10.111.0.1). Every DNS query comes through it: names on the block plan's
+`sites` list (and their subdomains) get NXDOMAIN, everything else is forwarded to the network's real DNS
+servers. No other traffic is routed through it. Limits: a tab already showing a site keeps its connection
+until it reconnects; another VPN app can't run at the same time; a browser's own "secure DNS" or Android's
+strict Private DNS can bypass it. Test: `adb shell appops set com.focustrack.app ACTIVATE_VPN allow` skips the
+permission dialog; `adb shell ping reddit.com` then says "unknown host" while reddit.com is blocked.
+
 To try it on the emulator: set a 1-minute limit on an app, open the app, and after a minute the block screen
 appears. `adb shell settings put secure enabled_accessibility_services
 com.focustrack.app/com.focustrack.usage.BlockerService` turns the service on without the settings screens.

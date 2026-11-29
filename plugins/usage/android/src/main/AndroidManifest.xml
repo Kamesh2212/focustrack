@@ -39,6 +39,18 @@
                 android:resource="@xml/focustrack_blocker" />
         </service>
 
+        <!-- Website blocking (#84): a VPN that carries only DNS lookups and answers
+             "no such site" for sites FocusTrack blocks right now. Off until the user
+             turns it on and Android's VPN permission is given. -->
+        <service
+            android:name="com.focustrack.usage.SiteFilterVpn"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name="com.focustrack.usage.BlockActivity"
             android:excludeFromRecents="true"

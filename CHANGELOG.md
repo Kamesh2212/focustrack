@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Website blocking on the phone** (#84): Settings → Website blocking on this phone. A VPN that only handles
+  DNS look-ups answers "no such site" for sites a focus session, Focus first or a used-up limit blocks, in every
+  browser and app; everything else is looked up as usual and no other traffic goes through it. Android asks once
+  to allow the VPN; it restarts with the blocker. Also: when blocking can't be turned on because Android greys
+  out the switch (APK installs), the card explains "Allow restricted settings" with a button to App info.
 - **Block websites in every browser** (#9): with Administrator mode on, blocked sites (limits reached, focus
   sessions, Focus first) are also listed in Windows' hosts file, so they can't open in any browser, private
   windows and browsers without the extension included; removed when nothing is blocked or FocusTrack stops.

@@ -29,5 +29,7 @@ kotlin {
 dependencies {
     implementation("androidx.core:core-ktx:1.9.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // ActivityResult for Android's VPN permission dialog (website blocking, #84); the version Tauri already uses.
+    implementation("androidx.activity:activity:1.6.0")
     implementation(project(":tauri-android"))
 }

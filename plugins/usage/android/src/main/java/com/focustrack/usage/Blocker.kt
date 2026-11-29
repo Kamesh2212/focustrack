@@ -40,6 +40,8 @@ object Blocker {
         val focus: FocusRule?,
         val limits: List<LimitRule>,
         val extensionsLeft: Long,
+        /** Websites blocked right now (for the DNS filter, #84). */
+        val sites: Set<String>,
     )
 
     sealed class Decision {
@@ -57,6 +59,7 @@ object Blocker {
         ctx.getSharedPreferences("focustrack_background", Context.MODE_PRIVATE).getString("dataDir", null)
 
     /** The current plan; re-read when FocusTrack rewrites it. */
+    @Synchronized
     fun plan(ctx: Context): Plan? {
         val dir = dataDir(ctx) ?: return null
         val file = File(dir, "blocks.json")
@@ -100,7 +103,7 @@ object Blocker {
                 l.optString("action") == "warn_then_block",
             )
         }
-        return Plan(o.optLong("countedUntil"), o.optLong("dayStart"), focus, limits, o.optLong("extensionsLeft"))
+        return Plan(o.optLong("countedUntil"), o.optLong("dayStart"), focus, limits, o.optLong("extensionsLeft"), strings(o, "sites"))
     }
 
     /**
@@ -231,6 +234,18 @@ object Blocker {
         }
         // Re-check at least every minute: the plan and the usage keep changing.
         return if (next == Long.MAX_VALUE) Decision.Allow else Decision.Later(minOf(next, 60_000L) + 500L)
+    }
+
+    /** A website (or one of its subdomains) the plan blocks right now. */
+    fun siteBlocked(ctx: Context, name: String): Boolean {
+        val sites = plan(ctx)?.sites ?: return false
+        var n = name.trimEnd('.').lowercase()
+        while (true) {
+            if (n in sites) return true
+            val dot = n.indexOf('.')
+            if (dot < 0) return false
+            n = n.substring(dot + 1)
+        }
     }
 
     fun showBlock(ctx: Context, d: Decision.Block, pkg: String) {

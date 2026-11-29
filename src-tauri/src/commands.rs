@@ -1626,6 +1626,21 @@ pub fn phone_blocking(app: AppHandle) -> CmdResult<bool> {
     app.usage().blocking_enabled()
 }
 
+/// Phones: website blocking through the DNS-filter VPN (#84).
+#[tauri::command]
+pub fn phone_site_blocking(app: AppHandle) -> CmdResult<tauri_plugin_focustrack_usage::SiteBlocking> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().site_blocking()
+}
+
+/// Turns phone website blocking on (Android may ask to allow the VPN) or off.
+/// Async: the permission dialog waits for the user.
+#[tauri::command]
+pub async fn set_phone_site_blocking(app: AppHandle, enabled: bool) -> CmdResult<bool> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().set_site_blocking(enabled)
+}
+
 /// Opens FocusTrack's App info page on Android (to allow restricted settings, #84).
 #[tauri::command]
 pub fn open_app_info(app: AppHandle) -> CmdResult<()> {
