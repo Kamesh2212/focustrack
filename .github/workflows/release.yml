@@ -77,7 +77,7 @@ jobs:
           $setupUrl = "$base/FocusTrack_${v}_x64-setup.exe"
           $manifest = [ordered]@{
             version = $v
-            notes = "FocusTrack $v: https://github.com/${{ github.repository }}/releases/tag/$env:TAG"
+            notes = "FocusTrack ${v}: https://github.com/${{ github.repository }}/releases/tag/$($env:TAG)"
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = [ordered]@{
               "windows-x86_64" = @{ signature = $sig.Trim(); url = $setupUrl }
