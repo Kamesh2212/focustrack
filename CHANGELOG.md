@@ -6,49 +6,52 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-- **FocusTrack sometimes didn't start at sign-in** with Administrator mode on. Its start-up task used Windows'
-  defaults: it didn't start on battery, was stopped when the charger was unplugged, was ended after 3 days and ran
-  at below-normal priority. The task is now created without those limits, and an administrator copy replaces an
-  older task by itself. If the administrator copy can't start, FocusTrack now runs without administrator rights
-  instead of not at all, and Settings → Administrator mode offers **Repair**.
-- **Crash log**: if FocusTrack hits an unexpected error, what went wrong and where is written to `crash.log` in its
-  data folder before it closes, so crashes can be traced.
-- Test profiles (`FOCUSTRACK_PROFILE`, development only) can no longer change Windows' start-up entries or the
-  administrator task.
-- Apps typed into a blocking profile (e.g. discord.exe) are blocked even if FocusTrack hasn't seen them yet,
-  such as a game installed later or a portable app; before, they were silently skipped.
-- Reports no longer scrolls sideways in a medium-sized window (the activity heatmap now scrolls inside its card).
+## [1.2.3] - 2026-11-30
+
+Pre-release for testing; everything in 1.2.2, plus:
 
 ### Added
-- **"Focus is on" notification on the phone**: while a focus session or Focus first blocks things, a silent
-  ongoing notification shows the session with a live countdown and a motivational quote that changes every
-  10 minutes (Focus first: its
-  progress and a quote); tapping it opens FocusTrack. It replaces the "Focus session started" notification and
-  stays in the notification bar until the session ends (swiped away, it comes straight back). Android 13+ asks once for permission to show notifications.
-- **Phone navigation** (#78, #79, #80): the menu button is on the left and the FocusTrack logo opens the
-  dashboard; swipe right from the left part of the screen to open the menu, left to close it; tapping the
-  "Focusing" or Focus first banner on the dashboard opens Focus Mode.
-- **Website blocking on the phone** (#84): Settings → Website blocking on this phone. A VPN that only handles
-  DNS look-ups answers "no such site" for sites a focus session, Focus first or a used-up limit blocks, in every
-  browser and app; everything else is looked up as usual and no other traffic goes through it. Android asks once
-  to allow the VPN; it restarts with the blocker. Also: when blocking can't be turned on because Android greys
-  out the switch (APK installs), the card explains "Allow restricted settings" with a button to App info.
-- **Block websites in every browser** (#9): with Administrator mode on, blocked sites (limits reached, focus
-  sessions, Focus first) are also listed in Windows' hosts file, so they can't open in any browser, private
-  windows and browsers without the extension included; removed when nothing is blocked or FocusTrack stops.
-  Without Administrator mode, a browser without the extension is closed while a focus session blocks sites.
-  Settings shows which running browsers lack the extension and has a switch for it.
-  When a site gets blocked, FocusTrack also ends open connections to it, so a tab already showing it stops
-  working within about a minute instead of until the browser reconnects.
 - **Focus first** (Focus Mode): every day, distracting apps and websites stay blocked until you've done a set
   amount of productive work (time in productive categories, on any of your devices); then the rest of the day is
   yours. Choose the time (30 minutes to 6 hours), the blocking profile and weekdays only. A morning reminder says
   how much is left, the dashboard shows the progress, and the phone blocks too. Turning it off, loosening it or
   skipping a day takes "I want to stop". The setting syncs to all devices (new `setting` record; the sync server
   must be updated to accept it). Database schema v12.
+- **Block websites in every browser** (#9): with Administrator mode on, blocked sites (limits reached, focus
+  sessions, Focus first) are also listed in Windows' hosts file, so they can't open in any browser, private
+  windows and browsers without the extension included; removed when nothing is blocked or FocusTrack stops.
+  Without Administrator mode, a browser without the extension is closed while a focus session blocks sites.
+  Settings shows which running browsers lack the extension and has a switch for it. When a site gets blocked,
+  FocusTrack also ends open connections to it, so a tab already showing it stops working within about a minute.
+- **Website blocking on the phone** (#84): Settings → Website blocking on this phone. A VPN that only handles
+  DNS look-ups answers "no such site" for sites a focus session, Focus first or a used-up limit blocks, in every
+  browser and app; everything else is looked up as usual and no other traffic goes through it. Android asks once
+  to allow the VPN; it restarts with the blocker. When Android greys out the blocking switch (APK installs), the
+  card explains "Allow restricted settings" with a button to App info.
+- **"Focus is on" notification on the phone**: while a focus session or Focus first blocks things, a silent
+  notification shows the session with a live countdown and a motivational quote that changes every 10 minutes
+  (Focus first: its progress and a quote). It stays until the session ends (swiped away, it comes straight back)
+  and replaces the "Focus session started" notification; tapping it opens FocusTrack. Android 13+ asks once for
+  permission to show notifications.
+- **Phone navigation** (#78, #79, #80): the menu button is on the left and the FocusTrack logo opens the
+  dashboard; swipe right from the left part of the screen to open the menu, left to close it; tapping the
+  "Focusing" or Focus first banner on the dashboard opens Focus Mode.
 - Dashboard and Reports: an app or website used on several devices shows how much time each device had: its
   bar is split by device (one colour per device) with the time per device under it (#63).
+- **Crash log**: if FocusTrack hits an unexpected error, what went wrong and where is written to `crash.log` in its
+  data folder (`%APPDATA%\com.focustrack.app`) before it closes, so crashes can be traced.
+
+### Fixed
+- **FocusTrack sometimes didn't start at sign-in** with Administrator mode on. Its start-up task used Windows'
+  defaults: it didn't start on battery, was stopped when the charger was unplugged, was ended after 3 days and ran
+  at below-normal priority. The task is now created without those limits, and the administrator copy replaces an
+  older task by itself. If the administrator copy can't start, FocusTrack runs without administrator rights
+  instead of not at all, and Settings → Administrator mode offers **Repair** (one Windows permission prompt).
+- Apps typed into a blocking profile (e.g. discord.exe) are blocked even if FocusTrack hasn't seen them yet,
+  such as a game installed later or a portable app; before, they were silently skipped.
+- Reports no longer scrolls sideways in a medium-sized window (the activity heatmap scrolls inside its card).
+- Development test profiles (`FOCUSTRACK_PROFILE`) can no longer change Windows' start-up entries or the
+  administrator task.
 
 ## [1.2.2] - 2026-11-24
 
@@ -203,6 +206,7 @@ First public release.
 ### Known issues
 - See [docs/AUDIT-1.0.0.md](docs/AUDIT-1.0.0.md) and the issue tracker.
 
+[1.2.3]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.3
 [1.2.2]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.2
 [1.2.1]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.1
 [1.2.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.0
