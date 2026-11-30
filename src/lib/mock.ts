@@ -136,7 +136,9 @@ let notes: Note[] = [
 ];
 let nextNoteId = 4;
 
-let phoneBlocking = false;
+let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
+// Preview a stopped blocker with ?blocker=stopped
+const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
 let mockSites = false;
 let mockFirst: FocusFirstConfig = { enabled: false, mins: 120, profile: null, weekdaysOnly: false, skippedDay: null };
 let mockFirstProfile = 1;
@@ -648,6 +650,10 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return null;
       case "ensure_phone_notifications":
         return null;
+      case "phone_blocking_status":
+        return { enabled: phoneBlocking, running: phoneBlocking && !mockBlockerStopped, canRepair: false, xiaomi: true };
+      case "repair_phone_blocking":
+        return false;
       case "phone_site_blocking":
         return { enabled: mockSites, running: mockSites };
       case "set_phone_site_blocking":

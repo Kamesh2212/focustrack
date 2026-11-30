@@ -48,10 +48,28 @@ struct Granted {
     granted: bool,
 }
 
+/// FocusTrack's app blocker on the phone (#69).
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockingStatus {
+    /// Switched on in Settings > Accessibility.
+    pub enabled: bool,
+    /// Actually running: Android stops it when it kills FocusTrack (on Xiaomi,
+    /// swiping FocusTrack away in Recents) and leaves the switch on.
+    #[serde(default)]
+    pub running: bool,
+    /// FocusTrack may restart it itself (WRITE_SECURE_SETTINGS, granted over USB).
+    #[serde(default)]
+    pub can_repair: bool,
+    /// A Xiaomi / Redmi / POCO phone: needs Autostart and no battery restrictions.
+    #[serde(default)]
+    pub xiaomi: bool,
+}
+
 #[cfg(target_os = "android")]
 #[derive(Deserialize)]
-struct Enabled {
-    enabled: bool,
+struct Running {
+    running: bool,
 }
 
 /// Website blocking on the phone (#84).
@@ -105,11 +123,28 @@ impl<R: Runtime> Usage<R> {
 
     /// Whether FocusTrack's app blocker (an accessibility service) is on.
     pub fn blocking_enabled(&self) -> Result<bool, String> {
+        self.blocking_status().map(|s| s.enabled)
+    }
+
+    /// The app blocker: switched on, running, can FocusTrack restart it.
+    pub fn blocking_status(&self) -> Result<BlockingStatus, String> {
         #[cfg(target_os = "android")]
         return self
             .handle
-            .run_mobile_plugin::<Enabled>("blockingStatus", serde_json::json!({}))
-            .map(|e| e.enabled)
+            .run_mobile_plugin::<BlockingStatus>("blockingStatus", serde_json::json!({}))
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Ok(BlockingStatus::default())
+    }
+
+    /// Restarts a blocker Android stopped (only where FocusTrack may). Returns
+    /// whether it runs now.
+    pub fn repair_blocking(&self) -> Result<bool, String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<Running>("repairBlocking", serde_json::json!({}))
+            .map(|r| r.running)
             .map_err(|e| e.to_string());
         #[cfg(not(target_os = "android"))]
         Ok(false)

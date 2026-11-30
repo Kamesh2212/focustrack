@@ -155,7 +155,7 @@ export function NotesPanel({ notebook, notebooks = [] }: { notebook?: string; no
   return (
     <div>
       <ErrorNote error={error} />
-      <div className="grid gap-4 md:grid-cols-[240px_1fr]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[240px_1fr]">
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex gap-2">
             <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1 dark:border-slate-700">

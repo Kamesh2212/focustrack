@@ -2,8 +2,12 @@ package com.focustrack.usage
 
 import android.accessibilityservice.AccessibilityService
 import android.content.pm.PackageManager
+import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.view.KeyEvent
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 import java.util.concurrent.atomic.AtomicBoolean
@@ -23,6 +27,9 @@ class BlockerService : AccessibilityService() {
     private val refreshing = AtomicBoolean(false)
     private val warned = HashSet<String>()
     private val recheck = Runnable { check() }
+    /** The block screen, drawn over everything by this service (no extra permission needed). */
+    private var overlay: BlockScreen? = null
+    private var overlayPkg: String? = null
     // The "focus is on" notification follows the plan, which FocusTrack rewrites
     // when a session starts or ends.
     private val notice = object : Runnable {
@@ -38,6 +45,7 @@ class BlockerService : AccessibilityService() {
         essentialsAt = System.currentTimeMillis()
         // Website blocking (#84) comes back with the blocker, e.g. after a restart.
         SiteFilterVpn.startIfWanted(this)
+        BlockerWatch.clear(this)
         handler.post(notice)
     }
 
@@ -59,6 +67,7 @@ class BlockerService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        hideOverlay()
         handler.removeCallbacks(recheck)
         handler.removeCallbacks(notice)
         FocusNotice.cancel(this)
@@ -82,7 +91,7 @@ class BlockerService : AccessibilityService() {
             Blocker.Decision.Allow
         }
         when (d) {
-            is Blocker.Decision.Block -> Blocker.showBlock(this, d, pkg)
+            is Blocker.Decision.Block -> block(d, pkg)
             is Blocker.Decision.Warn -> {
                 val key = "${d.limitId}:${java.text.SimpleDateFormat("yyyy-MM-dd").format(java.util.Date())}"
                 if (warned.add(key)) Toast.makeText(this, d.message, Toast.LENGTH_LONG).show()
@@ -91,6 +100,77 @@ class BlockerService : AccessibilityService() {
             is Blocker.Decision.Later -> handler.postDelayed(recheck, d.ms)
             Blocker.Decision.Allow -> {}
         }
+    }
+
+    /**
+     * Leaves the blocked app (to the home screen) and shows the block screen
+     * over it. The service draws it itself: some phones (Xiaomi) don't let an
+     * app open its own screens from the background, so [BlockActivity] there
+     * never appears; it's only the fallback.
+     */
+    private fun block(d: Blocker.Decision.Block, pkg: String) {
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        if (!showOverlay(d, pkg)) Blocker.showBlock(this, d, pkg)
+    }
+
+    private fun showOverlay(d: Blocker.Decision.Block, pkg: String): Boolean = try {
+        val screen = overlay ?: BlockScreen(this, "OK", onClose = { hideOverlay() }, onExtend = { addTime(it) }).also { s ->
+            s.root.isFocusableInTouchMode = true
+            s.root.setOnKeyListener { _, code, e ->
+                if (code == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) hideOverlay()
+                code == KeyEvent.KEYCODE_BACK
+            }
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.OPAQUE,
+            )
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(s.root, lp)
+
+            s.root.requestFocus()
+            overlay = s
+        }
+        overlayPkg = pkg
+        screen.show(d.title, d.message, d.quote, d.limitId, d.canExtend)
+        true
+    } catch (e: Exception) {
+        Log.w("FocusTrack", "block overlay failed", e)
+        overlay = null
+        false
+    }
+
+    private fun hideOverlay() {
+        val s = overlay ?: return
+        overlay = null
+        try {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(s.root)
+        } catch (e: Exception) {
+        }
+    }
+
+    /** "+15 minutes" on the overlay: adds the time, then reopens the app (where allowed). */
+    private fun addTime(limitId: Long) {
+        val pkg = overlayPkg
+        Thread {
+            val error = Blocker.extendNow(this, limitId)
+            handler.post {
+                if (error.isEmpty()) {
+                    hideOverlay()
+                    Toast.makeText(this, "15 more minutes", Toast.LENGTH_SHORT).show()
+                    pkg?.let { p ->
+                        try {
+                            packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        } catch (e: Exception) {
+                        }
+                    }
+                } else {
+                    overlay?.extendFailed()
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     /**

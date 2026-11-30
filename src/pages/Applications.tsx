@@ -136,30 +136,36 @@ export default function Applications() {
         {list.length === 0 ? (
           <Empty>{apps.loading ? "Loading…" : "No application usage in this period."}</Empty>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div>
+            {/* Phones: name with its category under it, and time; no sideways scrolling. */}
+            <table className="w-full table-fixed text-sm sm:table-auto">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
                   <th className="py-2 pr-3 font-medium">Application</th>
-                  <th className="py-2 pr-3 font-medium">Category</th>
-                  <th className="w-[28%] py-2 pr-3 font-medium">Share</th>
-                  <th className="py-2 pr-3 text-right font-medium">Sessions</th>
-                  <th className="py-2 text-right font-medium">Time</th>
+                  <th className="hidden py-2 pr-3 font-medium sm:table-cell">Category</th>
+                  <th className="hidden w-[28%] py-2 pr-3 font-medium sm:table-cell">Share</th>
+                  <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">Sessions</th>
+                  <th className="w-20 py-2 text-right font-medium sm:w-auto">Time</th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((a) => (
                   <tr key={a.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
-                    <td className="max-w-[260px] py-2.5 pr-3">
-                      <div className="flex items-center gap-3">
+                    <td className="py-2.5 pr-3 sm:max-w-[260px]">
+                      <div className="flex min-w-0 items-center gap-3">
                         <AppBadge name={a.name} color={a.color} size={30} />
                         <NameCell app={a} onSaved={apps.reload} />
                       </div>
+                      {cats.data && (
+                        <div className="mt-1.5 pl-[42px] sm:hidden">
+                          <CategorySelect app={a} categories={cats.data} onChange={apps.reload} />
+                        </div>
+                      )}
                     </td>
-                    <td className="py-2.5 pr-3">
+                    <td className="hidden py-2.5 pr-3 sm:table-cell">
                       {cats.data && <CategorySelect app={a} categories={cats.data} onChange={apps.reload} />}
                     </td>
-                    <td className="py-2.5 pr-3">
+                    <td className="hidden py-2.5 pr-3 sm:table-cell">
                       <div className="flex items-center gap-2">
                         <Bar value={a.secs} max={max} color={a.color} />
                         <span className="tabular w-10 text-right text-xs text-slate-500">
@@ -167,8 +173,8 @@ export default function Applications() {
                         </span>
                       </div>
                     </td>
-                    <td className="tabular py-2.5 pr-3 text-right text-slate-500">{a.sessions}</td>
-                    <td className="tabular py-2.5 text-right font-medium">{fmtDuration(a.secs)}</td>
+                    <td className="tabular hidden py-2.5 pr-3 text-right text-slate-500 sm:table-cell">{a.sessions}</td>
+                    <td className="tabular py-2.5 text-right align-top font-medium sm:align-middle">{fmtDuration(a.secs)}</td>
                   </tr>
                 ))}
               </tbody>

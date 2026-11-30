@@ -52,7 +52,7 @@ function Resources() {
     >
       <ErrorNote error={error} />
       {adding && (
-        <div className="mb-3 grid gap-2 text-sm sm:grid-cols-[1fr_1.5fr_0.8fr_auto]">
+        <div className="mb-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-[1fr_1.5fr_0.8fr_auto]">
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Name" className={field} />
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={field} />
           <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject (optional)" className={field} />
@@ -65,7 +65,7 @@ function Resources() {
       {!data?.length ? (
         <Empty>No saved links yet.</Empty>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {data.map((r) => (
             <li key={r.id} className="group flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
               <button onClick={() => api.openUrl(r.url).catch((e) => setError(String(e)))} className="flex min-w-0 flex-1 items-center gap-2 text-left">
@@ -150,7 +150,7 @@ export default function Study() {
         <NotesPanel notebook={notesSubject} />
       </Card>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Resources />
         <Card title="Study history">
           <SessionHistory items={data?.history ?? []} />

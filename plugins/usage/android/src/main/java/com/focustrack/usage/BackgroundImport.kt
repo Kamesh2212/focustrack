@@ -58,5 +58,14 @@ class BackgroundImport(ctx: Context, params: WorkerParameters) : Worker(ctx, par
         }
     }
 
-    override fun doWork(): Result = if (runNow(applicationContext)) Result.success() else Result.retry()
+    override fun doWork(): Result {
+        val ok = runNow(applicationContext)
+        // Android may have stopped the blocker (it does when it kills FocusTrack).
+        try {
+            BlockerWatch.check(applicationContext)
+        } catch (e: Exception) {
+            Log.w(TAG, "blocker check failed", e)
+        }
+        return if (ok) Result.success() else Result.retry()
+    }
 }

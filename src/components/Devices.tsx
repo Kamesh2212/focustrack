@@ -191,16 +191,17 @@ export function DeviceComparison({ devices, onPick }: { devices: DeviceStats[]; 
           </li>
         )}
       </ul>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div>
+        {/* Phones: device, total and daily average; the rest under the name. No sideways scrolling. */}
+        <table className="w-full table-fixed text-sm sm:table-auto">
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
               <th className="py-2 pr-3 font-medium">Device</th>
-              <th className="py-2 pr-3 text-right font-medium">Total</th>
-              <th className="py-2 pr-3 text-right font-medium">Daily avg</th>
-              <th className="py-2 pr-3 text-right font-medium">Weekday / weekend</th>
-              <th className="w-[22%] py-2 pr-3 font-medium">Productive vs distracting</th>
-              <th className="py-2 font-medium">Mostly</th>
+              <th className="w-[4.5rem] py-2 pr-3 text-right font-medium sm:w-auto">Total</th>
+              <th className="w-[4.5rem] py-2 pr-0 text-right font-medium sm:w-auto sm:pr-3">Daily avg</th>
+              <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">Weekday / weekend</th>
+              <th className="hidden w-[22%] py-2 pr-3 font-medium sm:table-cell">Productive vs distracting</th>
+              <th className="hidden py-2 font-medium sm:table-cell">Mostly</th>
             </tr>
           </thead>
           <tbody>
@@ -214,25 +215,32 @@ export function DeviceComparison({ devices, onPick }: { devices: DeviceStats[]; 
                   title={onPick ? `Show the report for ${d.name}` : undefined}
                 >
                   <td className="py-2.5 pr-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-400">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 text-slate-400">
                         <PlatformIcon platform={d.platform} />
                       </span>
-                      <span className="whitespace-nowrap font-medium">{d.name}</span>
+                      <span className="truncate font-medium sm:whitespace-nowrap">{d.name}</span>
+                    </div>
+                    <div className="mt-1.5 sm:hidden">
+                      <div className="flex h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div className="bg-emerald-500" style={{ width: `${(d.productiveSecs / both) * 100}%` }} />
+                        <div className="bg-rose-400" style={{ width: `${(d.distractingSecs / both) * 100}%` }} />
+                      </div>
+                      <div className="mt-1 truncate text-xs text-slate-500">{[d.topCategory, d.topApp].filter(Boolean).join(" · ") || "—"}</div>
                     </div>
                   </td>
                   <td className="tabular whitespace-nowrap py-2.5 pr-3 text-right font-medium">{fmtDuration(d.activeSecs)}</td>
-                  <td className="tabular whitespace-nowrap py-2.5 pr-3 text-right">{fmtDuration(d.dailyAvgSecs)}</td>
-                  <td className="tabular whitespace-nowrap py-2.5 pr-3 text-right text-slate-500">
+                  <td className="tabular whitespace-nowrap py-2.5 pr-0 text-right sm:pr-3">{fmtDuration(d.dailyAvgSecs)}</td>
+                  <td className="tabular hidden whitespace-nowrap py-2.5 pr-3 text-right text-slate-500 sm:table-cell">
                     {fmtDuration(d.weekdayAvgSecs)} / {fmtDuration(d.weekendAvgSecs)}
                   </td>
-                  <td className="py-2.5 pr-3">
+                  <td className="hidden py-2.5 pr-3 sm:table-cell">
                     <div className="flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" title={`Productive ${fmtDuration(d.productiveSecs)} · distracting ${fmtDuration(d.distractingSecs)}`}>
                       <div className="bg-emerald-500" style={{ width: `${(d.productiveSecs / both) * 100}%` }} />
                       <div className="bg-rose-400" style={{ width: `${(d.distractingSecs / both) * 100}%` }} />
                     </div>
                   </td>
-                  <td className="py-2.5 text-xs text-slate-500">{[d.topCategory, d.topApp].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className="hidden py-2.5 text-xs text-slate-500 sm:table-cell">{[d.topCategory, d.topApp].filter(Boolean).join(" · ") || "—"}</td>
                 </tr>
               );
             })}

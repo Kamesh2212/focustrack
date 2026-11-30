@@ -14,7 +14,7 @@ export default function Notes() {
   return (
     <>
       <PageHeader title="Notes" subtitle="Notebooks for subjects, projects and quick thoughts. Changes save automatically." />
-      <div className="grid gap-4 lg:grid-cols-[200px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[200px_1fr]">
         <Card className="h-fit">
           <ul className="space-y-0.5 text-sm">
             {[{ name: null as string | null, label: "All notes", count: total }, ...books.map((b) => ({ name: b.name, label: b.name, count: b.count }))].map((b) => (

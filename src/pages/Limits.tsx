@@ -99,7 +99,7 @@ function LimitEditor({
   return (
     <Card title={editing ? "Edit limit" : "New daily limit"} className="mb-4 border-indigo-200 dark:border-indigo-900">
       <ErrorNote error={error} />
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="space-y-3">
           {!editing && (
             <Segmented<TargetType>
