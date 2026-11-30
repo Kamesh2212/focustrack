@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { UpdatesCard } from "../components/Updates";
+import { PairBrowsers } from "../components/Pairing";
 import { Bell, ShieldAlert, ShieldCheck } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { useLoad } from "../lib/hooks";
@@ -244,10 +245,11 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
             </div>
           </Row>
           {!browser.data?.browsers.some((b) => b.connected) && (
-            <div className="pt-3">
+            <div className="pb-3">
               <InstallSteps />
             </div>
           )}
+          <PairBrowsers />
           {browser.data && browser.data.unprotected.length > 0 && (
             <p className="pt-2 text-xs text-amber-700 dark:text-amber-400">
               Running without the extension: {browser.data.unprotected.map(browserLabel).join(", ")}. Blocked sites stay open there

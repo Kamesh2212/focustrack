@@ -362,3 +362,27 @@ textarea {
 .focus-banner .big {
   margin: 2px 0;
 }
+
+/* Pairing (#16) */
+.code-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 8px 10px;
+  font: 600 20px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.3em;
+  text-align: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+}
+.steps {
+  margin: 4px 0 4px 18px;
+  padding: 0;
+}
+.error {
+  color: #e11d48;
+  min-height: 1em;
+}

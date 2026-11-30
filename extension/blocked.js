@@ -21,8 +21,9 @@ if (reason === "focus") {
 // avoids repeats; nothing is shown when it's off, unreachable or has none.
 (async () => {
   try {
+    const { pairToken } = await chrome.storage.local.get("pairToken");
     const res = await fetch("http://127.0.0.1:17865/v1/quote", {
-      headers: { "X-FocusTrack": "1" },
+      headers: { "X-FocusTrack": "1", ...(pairToken ? { "X-FocusTrack-Token": pairToken } : {}) },
       signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) return;

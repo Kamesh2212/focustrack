@@ -1331,6 +1331,63 @@ pub fn get_focus_events(state: State<'_, AppState>) -> CmdResult<Vec<crate::focu
     crate::focus::events(&conn, &from).map_err(err)
 }
 
+/// Pairing the browser extension (#16).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingStatus {
+    /// The open code, while it's valid.
+    pub code: Option<String>,
+    pub expires_in_secs: Option<i64>,
+    pub browsers: Vec<crate::pairing::PairedBrowser>,
+    /// An unpaired extension tried to connect in the last 10 minutes.
+    pub unpaired_recently: bool,
+}
+
+#[tauri::command]
+pub fn pairing_status(state: State<'_, AppState>) -> CmdResult<PairingStatus> {
+    let now = crate::pairing::now();
+    let (code, expires_in_secs) = state
+        .shared
+        .pairing
+        .lock()
+        .ok()
+        .and_then(|p| {
+            p.as_ref()
+                .filter(|p| p.expires > now)
+                .map(|p| (p.code.clone(), (p.expires - now).num_seconds()))
+        })
+        .map_or((None, None), |(c, s)| (Some(c), Some(s)));
+    let unpaired_recently = state
+        .shared
+        .unpaired_seen
+        .lock()
+        .ok()
+        .and_then(|s| *s)
+        .is_some_and(|t| (now - t).num_minutes() < 10);
+    let conn = conn!(state);
+    Ok(PairingStatus {
+        code,
+        expires_in_secs,
+        browsers: crate::pairing::list(&conn),
+        unpaired_recently,
+    })
+}
+
+/// Opens a pairing: a 6-digit code for the extension, valid for 5 minutes.
+#[tauri::command]
+pub fn start_pairing(state: State<'_, AppState>) -> CmdResult<PairingStatus> {
+    if let Ok(mut p) = state.shared.pairing.lock() {
+        *p = Some(crate::pairing::start(crate::pairing::now()));
+    }
+    pairing_status(state)
+}
+
+#[tauri::command]
+pub fn unpair_browser(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::pairing::remove(&conn, &id).map_err(err)
+}
+
 #[tauri::command]
 pub fn show_main_window(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {

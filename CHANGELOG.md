@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **App groups** (#6): one limit for several apps and websites together (for example "Social": Instagram, Reddit
+  and x.com). Usage of all members counts toward the limit, and all of them are blocked when it runs out, on every
+  device that syncs.
+- **Quitting during focus takes a deliberate step** (#10): quitting FocusTrack from the tray during a focus
+  session, or while Focus first is blocking, asks first (strict sessions wait out a countdown and need a typed
+  phrase). Quitting, and FocusTrack being closed some other way, is listed under Interruptions in Focus Mode.
+
+### Changed
+- **Pair the browser extension once** (#16): FocusTrack now only answers browsers that paired with a code, so
+  other extensions and programs on the computer can't read your usage or send fake activity. After updating,
+  update the extension too (reload it from the `extension` folder), then open Settings → Website tracking →
+  Pair a browser and type the code into the extension. Until then the extension shows "Not paired" and websites
+  aren't tracked or blocked by it (Administrator-mode blocking keeps working).
+
+### Fixed
+- Chart tooltips no longer stay on screen after a tap on touch screens.
+- Clearer message when a device was signed out because it was removed or the account was deleted.
+- Exported files now include the time in their names, so two exports on one day don't overwrite each other.
+
 ## [1.3.0] - 2026-11-30
 
 **Multi-device.** One account for your Windows PCs and Android phone, end-to-end encrypted. This is the first

@@ -10,7 +10,10 @@
 //!   * `Host` must be 127.0.0.1/localhost (blocks DNS rebinding);
 //!   * an `Origin` header, if present, must be an extension origin;
 //!   * heartbeats need an `X-FocusTrack` header, which forces a CORS preflight
-//!     that ordinary web pages cannot pass.
+//!     that ordinary web pages cannot pass;
+//!   * every data request needs a paired browser's token (`X-FocusTrack-Token`,
+//!     #16), so other extensions and local programs can't use the API. A
+//!     browser pairs once with a code from Settings (`/v1/pair`).
 
 use crate::tracker::Shared;
 use chrono::{Local, NaiveDateTime, Timelike};
@@ -199,7 +202,7 @@ fn with_cors<R: std::io::Read>(
                     "Access-Control-Allow-Methods: GET, POST, OPTIONS",
                 ))
                 .with_header(header_line(
-                    "Access-Control-Allow-Headers: Content-Type, X-FocusTrack",
+                    "Access-Control-Allow-Headers: Content-Type, X-FocusTrack, X-FocusTrack-Token",
                 ))
                 .with_header(header_line("Access-Control-Allow-Private-Network: true"))
                 .with_header(header_line("Access-Control-Max-Age: 600"));
@@ -234,6 +237,29 @@ fn now() -> NaiveDateTime {
     t.with_nanosecond(0).unwrap_or(t)
 }
 
+/// A paired browser's request (#16)? Otherwise the status and body to answer
+/// (401 "not paired"), and the attempt is noted so the app can offer to pair.
+fn authorised(
+    req: &Request,
+    conn: Option<&rusqlite::Connection>,
+    shared: &Shared,
+) -> Result<(), (u16, &'static str)> {
+    if header(req, "X-FocusTrack").is_none() {
+        return Err((403, r#"{"error":"missing header"}"#));
+    }
+    let token = header(req, "X-FocusTrack-Token");
+    if conn
+        .and_then(|c| crate::pairing::check(c, token.as_deref()))
+        .is_some()
+    {
+        return Ok(());
+    }
+    if let Ok(mut seen) = shared.unpaired_seen.lock() {
+        *seen = Some(now());
+    }
+    Err((401, r#"{"error":"not paired"}"#))
+}
+
 fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>) {
     let origin = header(&req, "Origin");
     let origin_ok = origin_allowed(origin.as_deref());
@@ -263,17 +289,15 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
                 "app": "focustrack",
                 "version": env!("CARGO_PKG_VERSION"),
                 "tracking": shared.website_tracking.load(Ordering::SeqCst),
+                // Extensions must pair before anything else works (#16).
+                "pairing": true,
             });
             let _ = req.respond(json_response(&cors, 200, body.to_string()));
         }
         (Method::Get, "/v1/summary") => {
             // Usage data: extension-only (the header forces a CORS preflight for web pages).
-            if header(&req, "X-FocusTrack").is_none() {
-                let _ = req.respond(json_response(
-                    &cors,
-                    403,
-                    r#"{"error":"missing header"}"#.into(),
-                ));
+            if let Err((code, body)) = authorised(&req, conn, shared) {
+                let _ = req.respond(json_response(&cors, code, body.into()));
                 return;
             }
             let body = conn
@@ -303,8 +327,8 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
             shared.show_requested.store(true, Ordering::SeqCst);
             let _ = req.respond(json_response(&cors, 200, r#"{"ok":true}"#.into()));
         }
-        // A motivational quote for the blocked page (#49); null when turned off.
-        (Method::Get, "/v1/quote") => {
+        // Pairing (#16): the code from FocusTrack → Settings gets a token, once.
+        (Method::Post, "/v1/pair") => {
             if header(&req, "X-FocusTrack").is_none() {
                 let _ = req.respond(json_response(
                     &cors,
@@ -313,17 +337,72 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
                 ));
                 return;
             }
+            let mut body = String::new();
+            if req
+                .as_reader()
+                .take(4 * 1024)
+                .read_to_string(&mut body)
+                .is_err()
+            {
+                let _ = req.respond(json_response(&cors, 400, r#"{"error":"bad body"}"#.into()));
+                return;
+            }
+            #[derive(Deserialize)]
+            struct Pair {
+                code: String,
+                browser: String,
+            }
+            let Ok(p) = serde_json::from_str::<Pair>(&body) else {
+                let _ = req.respond(json_response(&cors, 400, r#"{"error":"bad json"}"#.into()));
+                return;
+            };
+            let browser = if BROWSERS.contains(&p.browser.as_str()) {
+                p.browser
+            } else {
+                "browser".into()
+            };
+            let result = match (conn, shared.pairing.lock()) {
+                (Some(c), Ok(mut open)) => {
+                    crate::pairing::claim(c, &mut open, &p.code, &browser, now())
+                }
+                _ => Err(crate::pairing::ClaimError::NoPairing),
+            };
+            let _ = match result {
+                Ok(token) => req.respond(json_response(
+                    &cors,
+                    200,
+                    serde_json::json!({ "token": token }).to_string(),
+                )),
+                Err(crate::pairing::ClaimError::WrongCode) => req.respond(json_response(
+                    &cors,
+                    403,
+                    r#"{"error":"wrong code"}"#.into(),
+                )),
+                Err(crate::pairing::ClaimError::TooManyTries) => req.respond(json_response(
+                    &cors,
+                    429,
+                    r#"{"error":"too many tries"}"#.into(),
+                )),
+                Err(crate::pairing::ClaimError::NoPairing) => req.respond(json_response(
+                    &cors,
+                    409,
+                    r#"{"error":"no pairing open"}"#.into(),
+                )),
+            };
+        }
+        // A motivational quote for the blocked page (#49); null when turned off.
+        (Method::Get, "/v1/quote") => {
+            if let Err((code, body)) = authorised(&req, conn, shared) {
+                let _ = req.respond(json_response(&cors, code, body.into()));
+                return;
+            }
             let body =
                 serde_json::to_string(&crate::quotes::pick(240)).unwrap_or_else(|_| "null".into());
             let _ = req.respond(json_response(&cors, 200, body));
         }
         (Method::Post, "/v1/goals/toggle") | (Method::Post, "/v1/notes") => {
-            if header(&req, "X-FocusTrack").is_none() {
-                let _ = req.respond(json_response(
-                    &cors,
-                    403,
-                    r#"{"error":"missing header"}"#.into(),
-                ));
+            if let Err((code, body)) = authorised(&req, conn, shared) {
+                let _ = req.respond(json_response(&cors, code, body.into()));
                 return;
             }
             let mut body = String::new();
@@ -394,12 +473,8 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
             };
         }
         (Method::Post, "/v1/heartbeat") => {
-            if header(&req, "X-FocusTrack").is_none() {
-                let _ = req.respond(json_response(
-                    &cors,
-                    403,
-                    r#"{"error":"missing header"}"#.into(),
-                ));
+            if let Err((code, body)) = authorised(&req, conn, shared) {
+                let _ = req.respond(json_response(&cors, code, body.into()));
                 return;
             }
             let mut body = String::new();
@@ -517,10 +592,11 @@ mod tests {
         use std::io::Write;
         let server = Server::http("127.0.0.1:0").unwrap();
         let port = server.server_addr().to_ip().unwrap().port();
+        let shared = Arc::new(Shared::new(false, 300));
+        let server_shared = shared.clone();
         thread::spawn(move || {
-            let shared = Shared::new(false, 300);
             let conn = crate::db::open_in_memory().unwrap();
-            serve(&server, &shared, Some(&conn));
+            serve(&server, &server_shared, Some(&conn));
         });
         let send = |raw: &str| -> String {
             let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -535,17 +611,53 @@ mod tests {
                 "GET /v1/summary HTTP/1.1\r\n{host}\r\n{origin}{extra}Connection: close\r\n\r\n"
             ))
         };
+        let pair = |code: &str| {
+            let body = format!(r#"{{"code":"{code}","browser":"chrome"}}"#);
+            send(&format!(
+                "POST /v1/pair HTTP/1.1\r\n{host}\r\nOrigin: chrome-extension://abc\r\nX-FocusTrack: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            ))
+        };
 
-        // Firefox: opaque origin with the header -> allowed.
-        assert!(get("Origin: null\r\n", "X-FocusTrack: 1\r\n").starts_with("HTTP/1.1 200"));
+        // #16: an extension that hasn't paired gets "not paired", and the app notices.
+        let r = get("Origin: chrome-extension://abc\r\n", "X-FocusTrack: 1\r\n");
+        assert!(
+            r.starts_with("HTTP/1.1 401") && r.contains("not paired"),
+            "{r}"
+        );
+        assert!(shared.unpaired_seen.lock().unwrap().is_some());
+        // No pairing open in Settings: no token.
+        assert!(pair("123456").starts_with("HTTP/1.1 409"));
+        // Settings opens a pairing; a wrong code is refused, the right one gets a token.
+        let code = {
+            let p = crate::pairing::start(crate::pairing::now());
+            let c = p.code.clone();
+            *shared.pairing.lock().unwrap() = Some(p);
+            c
+        };
+        let wrong = if code == "000000" { "000001" } else { "000000" };
+        assert!(pair(wrong).starts_with("HTTP/1.1 403"));
+        let r = pair(&code);
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        let token = r.split("\"token\":\"").nth(1).unwrap()[..64].to_string();
+        assert!(pair(&code).starts_with("HTTP/1.1 409"), "a code works once");
+        let tok = format!("X-FocusTrack: 1\r\nX-FocusTrack-Token: {token}\r\n");
+        let wrong_tok = format!(
+            "X-FocusTrack: 1\r\nX-FocusTrack-Token: {}\r\n",
+            "0".repeat(64)
+        );
+        assert!(get("Origin: chrome-extension://abc\r\n", &wrong_tok).starts_with("HTTP/1.1 401"));
+
+        // Firefox: opaque origin with the header and token -> allowed.
+        assert!(get("Origin: null\r\n", &tok).starts_with("HTTP/1.1 200"));
         // Chrome/Firefox extension origin -> allowed, and CORS echoes the origin.
-        let r = get("Origin: moz-extension://abc\r\n", "X-FocusTrack: 1\r\n");
+        let r = get("Origin: moz-extension://abc\r\n", &tok);
         assert!(r.starts_with("HTTP/1.1 200"), "{r}");
         assert!(
             r.contains("Access-Control-Allow-Origin: moz-extension://abc"),
             "{r}"
         );
-        // Preflight from an extension gets CORS approval…
+        // Preflight from an extension gets CORS approval (the token header included)…
         let pre = |origin: &str| {
             send(&format!(
                 "OPTIONS /v1/summary HTTP/1.1\r\n{host}\r\nOrigin: {origin}\r\nAccess-Control-Request-Method: GET\r\nAccess-Control-Request-Headers: x-focustrack\r\nConnection: close\r\n\r\n"
@@ -553,33 +665,41 @@ mod tests {
         };
         let ok = pre("chrome-extension://abc");
         assert!(
-            ok.contains("Access-Control-Allow-Headers: Content-Type, X-FocusTrack"),
+            ok.contains(
+                "Access-Control-Allow-Headers: Content-Type, X-FocusTrack, X-FocusTrack-Token"
+            ),
             "{ok}"
         );
         // …but web pages don't, so browsers never send their real request.
         assert!(!pre("https://evil.example").contains("Access-Control-Allow-Origin"));
         assert!(!pre("null").contains("Access-Control-Allow-Origin"));
-        // Direct web-page requests and missing headers are refused.
-        assert!(
-            get("Origin: https://evil.example\r\n", "X-FocusTrack: 1\r\n")
-                .starts_with("HTTP/1.1 403")
-        );
+        // Direct web-page requests and missing headers are refused, token or not.
+        assert!(get("Origin: https://evil.example\r\n", &tok).starts_with("HTTP/1.1 403"));
         assert!(get("Origin: null\r\n", "").starts_with("HTTP/1.1 403"));
-        let rebinding = send("GET /v1/summary HTTP/1.1\r\nHost: evil.example:17865\r\nX-FocusTrack: 1\r\nConnection: close\r\n\r\n");
+        let rebinding = send(&format!("GET /v1/summary HTTP/1.1\r\nHost: evil.example:17865\r\n{tok}Connection: close\r\n\r\n"));
         assert!(rebinding.starts_with("HTTP/1.1 403"));
 
-        // The blocked page's quote (#49): extension only, with text and author.
+        // The blocked page's quote (#49): a paired extension only, with text and author.
         let quote = |extra: &str| {
             send(&format!(
                 "GET /v1/quote HTTP/1.1\r\n{host}\r\nOrigin: chrome-extension://abc\r\n{extra}Connection: close\r\n\r\n"
             ))
         };
-        let q = quote("X-FocusTrack: 1\r\n");
+        let q = quote(&tok);
         assert!(
             q.starts_with("HTTP/1.1 200") && q.contains("\"author\""),
             "{q}"
         );
         assert!(quote("").starts_with("HTTP/1.1 403"));
+        assert!(quote("X-FocusTrack: 1\r\n").starts_with("HTTP/1.1 401"));
+        // Status stays open (the extension checks whether the app runs), and says pairing is needed.
+        let st = send(&format!(
+            "GET /v1/status HTTP/1.1\r\n{host}\r\nConnection: close\r\n\r\n"
+        ));
+        assert!(
+            st.starts_with("HTTP/1.1 200") && st.contains("\"pairing\":true"),
+            "{st}"
+        );
     }
 
     #[test]

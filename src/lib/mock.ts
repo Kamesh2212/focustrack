@@ -137,6 +137,8 @@ let notes: Note[] = [
 let nextNoteId = 4;
 
 let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
+let mockPairCode: string | null = null;
+let mockPaired = [{ id: "a1b2c3d4e5f6", browser: "chrome", paired: "2026-11-30 09:12" }];
 // Preview a stopped blocker with ?blocker=stopped
 const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
 let mockSites = false;
@@ -618,6 +620,14 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return null;
       case "open_url":
         window.open(String(a.url), "_blank", "noopener");
+        return null;
+      case "pairing_status":
+        return { code: mockPairCode, expiresInSecs: mockPairCode ? 240 : null, browsers: mockPaired, unpairedRecently: true };
+      case "start_pairing":
+        mockPairCode = "482913";
+        return { code: mockPairCode, expiresInSecs: 300, browsers: mockPaired, unpairedRecently: true };
+      case "unpair_browser":
+        mockPaired = mockPaired.filter((b) => b.id !== a.id);
         return null;
       case "quit_status":
         return null;

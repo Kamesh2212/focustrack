@@ -25,6 +25,7 @@ mod insights;
 mod installed;
 mod limits;
 mod notes;
+mod pairing;
 mod phone;
 mod platform;
 mod popup;
@@ -378,6 +379,9 @@ pub fn run() {
             commands::phone_site_blocking,
             commands::check_update,
             commands::install_update,
+            commands::pairing_status,
+            commands::start_pairing,
+            commands::unpair_browser,
             commands::quit_status,
             commands::request_quit,
             commands::confirm_quit,

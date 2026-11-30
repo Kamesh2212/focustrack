@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { api } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
+import { UnpairedNotice } from "../components/Pairing";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration, rangeFor, type RangeKey } from "../lib/format";
 import type { Category, SiteUsage } from "../lib/types";
@@ -78,6 +79,7 @@ export default function Websites() {
         </p>
       ) : (
         <div className="mb-4">
+          <UnpairedNotice />
           <ExtensionStatus status={browser.data} />
         </div>
       )}

@@ -27,6 +27,9 @@ base64 = "0.22"
 tauri-plugin-focustrack-usage = { path = "../plugins/usage" }
 # Update check on phones (latest.json); computers use the updater plugin.
 ureq = { version = "2", features = ["json"] }
+# Pairing the browser extension (#16): random tokens, stored hashed.
+rand = "0.8"
+sha2 = "0.10"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # In-app updates (#20): signed update manifests from GitHub Releases.

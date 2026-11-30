@@ -99,6 +99,10 @@ pub struct Shared {
     pub hosts: Mutex<HostsState>,
     pub website_tracking: AtomicBool,
     pub server_running: AtomicBool,
+    /// An open pairing for the browser extension (#16).
+    pub pairing: Mutex<Option<crate::pairing::Pairing>>,
+    /// When an unpaired extension last tried to connect (#16).
+    pub unpaired_seen: Mutex<Option<NaiveDateTime>>,
     pub notifications_enabled: AtomicBool,
     pub break_reminder_mins: AtomicU64,
 }
@@ -130,6 +134,8 @@ impl Shared {
             hosts: Mutex::new(HostsState::default()),
             website_tracking: AtomicBool::new(true),
             server_running: AtomicBool::new(false),
+            pairing: Mutex::new(None),
+            unpaired_seen: Mutex::new(None),
             notifications_enabled: AtomicBool::new(true),
             break_reminder_mins: AtomicU64::new(0),
         }

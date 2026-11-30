@@ -6,6 +6,31 @@ const HEADERS = { "X-FocusTrack": "1" };
 
 const HOST = { origins: ["http://127.0.0.1:17865/*"] };
 
+// Pairing (#16): FocusTrack only answers browsers that paired with a code from
+// its Settings. The token stays in this extension's own storage.
+const TOKEN_KEY = "pairToken";
+
+export async function getToken() {
+  try {
+    return (await chrome.storage.local.get(TOKEN_KEY))[TOKEN_KEY] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function authHeaders() {
+  const token = await getToken();
+  return token ? { ...HEADERS, "X-FocusTrack-Token": token } : HEADERS;
+}
+
+/** The app answered "not paired" (or forgot this browser). */
+export class NotPaired extends Error {
+  constructor() {
+    super("not paired");
+    this.notPaired = true;
+  }
+}
+
 /** fetch with a timeout and short, user-readable errors. */
 async function call(path, init = {}) {
   let res;
@@ -14,14 +39,88 @@ async function call(path, init = {}) {
   } catch (e) {
     throw new Error(e?.name === "TimeoutError" ? "timed out" : "can't reach 127.0.0.1:17865");
   }
+  if (res.status === 401) throw new NotPaired();
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
-export const fetchSummary = () => call("/summary", { headers: HEADERS });
+export const fetchSummary = async () => call("/summary", { headers: await authHeaders() });
 
-const post = (path, body) =>
-  call(path, { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const post = async (path, body) =>
+  call(path, { method: "POST", headers: { ...(await authHeaders()), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export function browserFamily() {
+  const ua = navigator.userAgent;
+  if (/Firefox\//.test(ua)) return "firefox";
+  const brands = (navigator.userAgentData?.brands ?? []).map((b) => b.brand);
+  if (brands.some((b) => /Edge/.test(b)) || /Edg\//.test(ua)) return "edge";
+  if (brands.includes("Brave") || navigator.brave) return "brave";
+  if (brands.some((b) => /Opera/.test(b)) || /OPR\//.test(ua)) return "opera";
+  if (brands.some((b) => /Vivaldi/.test(b))) return "vivaldi";
+  return "chrome";
+}
+
+/** Pairs this browser with the code FocusTrack shows. Throws a readable reason. */
+export async function pair(code) {
+  let res;
+  try {
+    res = await fetch(`${BASE}/pair`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ code: code.trim(), browser: browserFamily() }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    throw new Error("Can't reach FocusTrack. Make sure it's running.");
+  }
+  if (res.status === 403) throw new Error("That code isn't right. Check it in FocusTrack and try again.");
+  if (res.status === 409) throw new Error("The code has expired or none is open. In FocusTrack, choose Pair a browser again.");
+  if (res.status === 429) throw new Error("Too many tries. In FocusTrack, choose Pair a browser again.");
+  if (!res.ok) throw new Error(`FocusTrack couldn't pair (HTTP ${res.status}).`);
+  const { token } = await res.json();
+  await chrome.storage.local.set({ [TOKEN_KEY]: token });
+  await chrome.runtime.sendMessage({ type: "refresh" }).catch(() => {});
+}
+
+/** The "pair this browser" form, shown until the browser is paired. */
+export function renderPairing(root, onPaired) {
+  const input = el("input", {
+    type: "text",
+    inputmode: "numeric",
+    maxlength: "6",
+    placeholder: "123456",
+    "aria-label": "Pairing code",
+    class: "code-input",
+  });
+  const error = el("p", { class: "small error", role: "alert" });
+  const btn = el("button", { type: "button", class: "btn wide" }, "Pair");
+  const go = async () => {
+    error.textContent = "";
+    btn.disabled = true;
+    try {
+      await pair(input.value);
+      onPaired();
+    } catch (e) {
+      error.textContent = e.message;
+      btn.disabled = false;
+    }
+  };
+  btn.addEventListener("click", go);
+  input.addEventListener("keydown", (ev) => ev.key === "Enter" && go());
+  root.replaceChildren(
+    el("p", {}, "Pair this browser with FocusTrack, once:"),
+    el(
+      "ol",
+      { class: "small steps" },
+      el("li", {}, "In FocusTrack, open Settings → Browser extension → Pair a browser."),
+      el("li", {}, "Type the 6-digit code here."),
+    ),
+    input,
+    btn,
+    error,
+  );
+  input.focus();
+}
 
 /** Whether the browser lets the extension talk to the app (Firefox can withhold this). */
 export async function hasHostAccess() {

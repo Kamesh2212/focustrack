@@ -75,20 +75,45 @@ async function safeEnforce(tab, state) {
   }
 }
 
+/** Pairing (#16): the token this browser got from FocusTrack, if it paired. */
+async function token() {
+  try {
+    return (await chrome.storage.local.get("pairToken")).pairToken ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** "!" on the toolbar icon while this browser isn't paired. */
+function badge(text) {
+  try {
+    chrome.action?.setBadgeText({ text });
+    if (text) chrome.action?.setBadgeBackgroundColor({ color: "#e11d48" });
+  } catch {
+    /* no badge API */
+  }
+}
+
 /** One request to the app, with a timeout. Throws a short, user-readable reason on failure. */
 async function send(s) {
   let res;
+  const t = await token();
   try {
     res = await fetch(API, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-FocusTrack": "1" },
+      headers: { "Content-Type": "application/json", "X-FocusTrack": "1", ...(t ? { "X-FocusTrack-Token": t } : {}) },
       body: JSON.stringify({ browser: BROWSER, domain: s.domain, focused: s.focused }),
       signal: AbortSignal.timeout(5000),
     });
   } catch (e) {
     throw new Error(e?.name === "TimeoutError" ? "timed out" : "can't reach 127.0.0.1:17865");
   }
+  if (res.status === 401) {
+    badge("!");
+    throw new Error("not paired");
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  badge("");
   return res.json();
 }
 

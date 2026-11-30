@@ -33,7 +33,9 @@ FocusTrack is a local, offline-first app.
   history, delete history (all, before a date, or one device's) from the server and every device, or delete
   the account and everything in it.
 - **Extension API:** accepts requests only from browser-extension origins with an `X-FocusTrack` header and a
-  local `Host`, so ordinary websites can't use it (including through DNS rebinding).
+  local `Host`, so ordinary websites can't use it (including through DNS rebinding). Each browser pairs once
+  with a 6-digit code shown in Settings (valid 5 minutes, 5 tries) and then sends a random token with every
+  request; FocusTrack stores only a SHA-256 hash of each token. Paired browsers can be removed in Settings.
 - **What's collected:** foreground app, active website domain (with the extension), timings and idle state.
   Never keystrokes, screenshots, window titles, full URLs or page content. Private windows aren't reported.
 - **Blocking** closes apps with `WM_CLOSE` and then `TerminateProcess`; it never touches Windows components,
@@ -50,8 +52,8 @@ FocusTrack is a local, offline-first app.
 
 ## Known limitations (1.3.0)
 
-- Any installed browser extension, or any local process, can call the local API (read today's usage
-  summary, send heartbeats, add notes, tick goals). Pairing the extension with a token is planned (#16).
+- A program already running as you can still read FocusTrack's database directly, or the pairing code off
+  the screen; pairing protects against other browser extensions and casual local access, not malware.
 - On a shared PC, only the first signed-in user's FocusTrack can use the extension port.
 - Installers are not code-signed with a certificate, so Windows SmartScreen warns on first install; verify
   downloads against `SHA256SUMS.txt`. Updates installed from inside the app are signature-checked.

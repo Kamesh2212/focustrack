@@ -677,9 +677,20 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
             let mut first_reached = HashMap::new();
             let mut day = String::new();
             let mut watch = crate::clock::Watch::default();
+            let mut told_unpaired = false;
             loop {
                 if shared.shutdown.load(Ordering::SeqCst) {
                     break;
+                }
+                // #16: an extension from before pairing stops working until it's
+                // paired; say so once per run instead of leaving it silent.
+                if !told_unpaired && shared.unpaired_seen.lock().is_ok_and(|s| s.is_some()) {
+                    told_unpaired = true;
+                    notify(
+                        &app,
+                        "Pair your browser with FocusTrack",
+                        "The browser extension now needs pairing (once) to track and block websites. Open Settings \u{2192} Website tracking \u{2192} Pair a browser.",
+                    );
                 }
                 if let Some(secs) = watch.observe(chrono::Utc::now(), crate::platform::uptime_ms())
                 {

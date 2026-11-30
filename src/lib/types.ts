@@ -229,6 +229,15 @@ export interface Settings {
 }
 
 /** Multi-device sync status (Settings → Account & Sync). */
+/** Pairing the browser extension (#16). */
+export interface PairingStatus {
+  code: string | null;
+  expiresInSecs: number | null;
+  browsers: { id: string; browser: string; paired: string }[];
+  /** An unpaired extension tried to connect in the last 10 minutes. */
+  unpairedRecently: boolean;
+}
+
 /** What quitting FocusTrack would interrupt (#10). */
 export interface QuitGuardInfo {
   kind: "session" | "focus_first";

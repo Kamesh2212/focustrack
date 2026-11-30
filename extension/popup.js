@@ -1,4 +1,4 @@
-import { WIDGETS, el, fetchSummary, hasHostAccess, loadLayout, requestHostAccess } from "./usage.js";
+import { WIDGETS, el, fetchSummary, hasHostAccess, loadLayout, renderPairing, requestHostAccess } from "./usage.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -21,6 +21,11 @@ async function renderProblem(error) {
       }
     });
     root.append(el("p", { class: "muted" }, "Your browser hasn't allowed this extension to talk to the FocusTrack app on this computer."), btn);
+    return;
+  }
+  if (error === "not paired") {
+    setStatus("warn", "Not paired");
+    renderPairing(root, render);
     return;
   }
   setStatus("off", "Can't reach the app");

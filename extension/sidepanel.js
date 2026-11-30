@@ -1,4 +1,4 @@
-import { WIDGETS, el, fetchSummary, hasHostAccess, loadLayout, requestHostAccess, saveLayout } from "./usage.js";
+import { WIDGETS, el, fetchSummary, hasHostAccess, loadLayout, renderPairing, requestHostAccess, saveLayout } from "./usage.js";
 
 const $ = (id) => document.getElementById(id);
 let layout = [];
@@ -108,11 +108,19 @@ async function refresh() {
     summary = await fetchSummary();
     $("offline").hidden = true;
   } catch (e) {
+    summary = null;
+    if (e.notPaired) {
+      // Pairing (#16): the form replaces the "can't reach" message.
+      $("offline").hidden = true;
+      $("pairing").hidden = false;
+      renderPairing($("pairing"), refresh);
+      return;
+    }
     $("offline-detail").textContent = `Details: ${e.message}`;
     $("grant").hidden = await hasHostAccess();
-    summary = null;
     $("offline").hidden = false;
   }
+  $("pairing").hidden = true;
   renderWidgets();
 }
 
