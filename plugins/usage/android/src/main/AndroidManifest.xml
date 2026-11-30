@@ -7,6 +7,13 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Optional, never granted by default: lets FocusTrack restart its own app
+         blocking after Android stops it (Xiaomi does when FocusTrack is swiped away).
+         Only over USB: adb shell pm grant com.focustrack.app android.permission.WRITE_SECURE_SETTINGS -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- App names for apps people open from the launcher (not every package). -->
     <queries>
         <intent>

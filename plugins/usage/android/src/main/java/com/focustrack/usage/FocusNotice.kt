@@ -21,7 +21,6 @@ import java.util.Date
 object FocusNotice {
     private const val CHANNEL = "focustrack_focus_on"
     private const val ID = 4201
-    private const val QUOTE_MS = 10 * 60_000L
 
     /** What's shown now (to skip re-posting the same thing, and to respect a swipe-away). */
     private var shown: String? = null
@@ -48,7 +47,7 @@ object FocusNotice {
         // its progress note and the quote.
         val timer = f.note == null
         // A new quote every 10 minutes.
-        val quote = if (f.quotes.isEmpty()) null else f.quotes[((now / QUOTE_MS) % f.quotes.size).toInt()]
+        val quote = Blocker.quoteNow(f, now)
         val key = "${f.label}|${f.until}|${f.note}|$quote"
         // Swiped away (Android 14+ allows that even for ongoing ones): put it back.
         if (key == shown && isShowing(nm)) return

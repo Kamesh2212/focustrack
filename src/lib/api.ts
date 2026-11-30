@@ -122,6 +122,10 @@ export const api = {
   phoneUsageAccess: () => call<boolean>("phone_usage_access"),
   /** Phones: whether app blocking is on, and the settings screen to turn it on (#69). */
   phoneBlocking: () => call<boolean>("phone_blocking"),
+  /** Phones: the app blocker switched on, actually running, and whether FocusTrack may restart it. */
+  phoneBlockingStatus: () =>
+    call<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean }>("phone_blocking_status"),
+  repairPhoneBlocking: () => call<boolean>("repair_phone_blocking"),
   openPhoneBlocking: () => call<void>("open_phone_blocking"),
   openAppInfo: () => call<void>("open_app_info"),
   /** Phones: asks for notification permission once (the "focus is on" notification). */

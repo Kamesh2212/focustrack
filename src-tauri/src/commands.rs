@@ -1152,7 +1152,8 @@ pub async fn start_focus(
     #[cfg(target_os = "android")]
     let own_notice = {
         use tauri_plugin_focustrack_usage::UsageExt;
-        app.usage().blocking_enabled().unwrap_or(false)
+        // Only if the blocker really runs: a stopped one shows nothing.
+        app.usage().blocking_status().is_ok_and(|s| s.running)
     };
     #[cfg(not(target_os = "android"))]
     let own_notice = false;
@@ -1655,6 +1656,23 @@ pub fn open_usage_access(app: AppHandle) -> CmdResult<()> {
 pub fn phone_blocking(app: AppHandle) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
     app.usage().blocking_enabled()
+}
+
+/// Phones: the app blocker switched on, running (Android stops it when it
+/// kills FocusTrack), and whether FocusTrack may restart it.
+#[tauri::command]
+pub fn phone_blocking_status(
+    app: AppHandle,
+) -> CmdResult<tauri_plugin_focustrack_usage::BlockingStatus> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().blocking_status()
+}
+
+/// Phones: restarts an app blocker Android stopped. Async: takes a moment.
+#[tauri::command]
+pub async fn repair_phone_blocking(app: AppHandle) -> CmdResult<bool> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().repair_blocking()
 }
 
 /// Phones: asks for Android's notification permission (13+) once, for the

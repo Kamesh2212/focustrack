@@ -1,10 +1,15 @@
 package com.focustrack.usage
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.telecom.TelecomManager
 import org.json.JSONObject
 import java.io.File
@@ -56,7 +61,14 @@ object Blocker {
         object Allow : Decision()
         /** Check again after this long (a limit or session is running out). */
         class Later(val ms: Long) : Decision()
-        class Block(val title: String, val message: String, val limitId: Long, val canExtend: Boolean) : Decision()
+        class Block(
+            val title: String,
+            val message: String,
+            val limitId: Long,
+            val canExtend: Boolean,
+            /** A motivational quote (focus blocks). */
+            val quote: String? = null,
+        ) : Decision()
         class Warn(val message: String, val limitId: Long, val inMs: Long) : Decision()
     }
 
@@ -216,6 +228,7 @@ object Blocker {
                     f.note ?: "\"${f.label}\" is on until ${clock(f.until)}. $label opens again when it ends.",
                     -1,
                     false,
+                    quoteNow(f, now),
                 )
             }
             next = minOf(next, f.until - now)
@@ -257,21 +270,92 @@ object Blocker {
         }
     }
 
+    /** The session's quote for now: the next one every 10 minutes. */
+    fun quoteNow(f: FocusRule, now: Long): String? =
+        if (f.quotes.isEmpty()) null else f.quotes[((now / (10 * 60_000L)) % f.quotes.size).toInt()]
+
+    /** Adds 15 minutes to a limit today (Rust). Returns "" or why it couldn't. Not on the main thread. */
+    fun extendNow(ctx: Context, limitId: Long): String {
+        val dir = dataDir(ctx) ?: return "FocusTrack couldn't add the time"
+        if (limitId < 0) return "FocusTrack couldn't add the time"
+        return try {
+            System.loadLibrary("focustrack_lib")
+            extend(dir, limitId)
+        } catch (e: Throwable) {
+            "FocusTrack couldn't add the time"
+        }
+    }
+
     fun showBlock(ctx: Context, d: Decision.Block, pkg: String) {
         val i = Intent(ctx, BlockActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("title", d.title)
             .putExtra("message", d.message)
+            .putExtra("quote", d.quote)
             .putExtra("limitId", d.limitId)
             .putExtra("canExtend", d.canExtend)
             .putExtra("package", pkg)
         ctx.startActivity(i)
     }
 
-    fun enabled(ctx: Context): Boolean {
-        val list = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+    private fun isMe(ctx: Context, entry: String): Boolean {
         val me = "${ctx.packageName}/${BlockerService::class.java.name}"
         val short = "${ctx.packageName}/.${BlockerService::class.java.simpleName}"
-        return list.split(':').any { it.equals(me, true) || it.equals(short, true) }
+        return entry.equals(me, true) || entry.equals(short, true)
     }
+
+    /** The blocker is switched on in Settings > Accessibility. */
+    fun enabled(ctx: Context): Boolean {
+        val list = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        return list.split(':').any { isMe(ctx, it) }
+    }
+
+    /**
+     * The blocker is actually running. Switched on isn't enough: when Android
+     * kills FocusTrack (swiped away from Recents on Xiaomi, or low memory), it
+     * counts the blocker as crashed and doesn't start it again by itself, while
+     * the switch stays on. Android lists only running (bound) services here.
+     */
+    fun running(ctx: Context): Boolean {
+        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
+        return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any {
+            val s = it.resolveInfo?.serviceInfo ?: return@any false
+            s.packageName == ctx.packageName && s.name == BlockerService::class.java.name
+        }
+    }
+
+    /**
+     * FocusTrack may switch its own blocker off and on again (to restart it):
+     * only with "WRITE_SECURE_SETTINGS", which Android gives only over USB
+     * (`adb shell pm grant com.focustrack.app android.permission.WRITE_SECURE_SETTINGS`).
+     */
+    fun canRepair(ctx: Context): Boolean =
+        ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Restarts a blocker Android stopped: takes it out of the list of switched-on
+     * accessibility services and puts it back; other apps' services aren't
+     * touched. Blocks for about two seconds. False if not allowed or not needed.
+     */
+    @Synchronized
+    fun repair(ctx: Context): Boolean {
+        if (!canRepair(ctx) || !enabled(ctx) || running(ctx)) return false
+        return try {
+            val cr = ctx.contentResolver
+            val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            val others = (Settings.Secure.getString(cr, key) ?: "").split(':').filter { it.isNotBlank() && !isMe(ctx, it) }
+            val me = ComponentName(ctx, BlockerService::class.java).flattenToString()
+            Settings.Secure.putString(cr, key, others.joinToString(":"))
+            Thread.sleep(1500)
+            Settings.Secure.putString(cr, key, (others + me).joinToString(":"))
+            Thread.sleep(500)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Xiaomi, Redmi and POCO phones (MIUI / HyperOS): extra steps keep the blocker alive. */
+    fun xiaomi(): Boolean =
+        listOf(Build.MANUFACTURER, Build.BRAND).any { it.equals("xiaomi", true) || it.equals("redmi", true) || it.equals("poco", true) }
 }

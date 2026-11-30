@@ -38,6 +38,9 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
         super.load(webView)
         SiteFilterVpn.startIfWanted(activity)
+        // Android may have stopped the blocker while FocusTrack was closed.
+        val ctx = activity.applicationContext
+        Thread { BlockerWatch.check(ctx) }.start()
         ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val density = v.resources.displayMetrics.density
@@ -132,12 +135,31 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
-    /** Whether FocusTrack's blocker (an accessibility service) is turned on (#69). */
+    /**
+     * FocusTrack's blocker (an accessibility service, #69): switched on, actually
+     * running (Android stops it when it kills FocusTrack), whether FocusTrack may
+     * restart it itself, and whether this is a Xiaomi phone (extra setup).
+     */
     @Command
     fun blockingStatus(invoke: Invoke) {
         val ret = JSObject()
         ret.put("enabled", Blocker.enabled(activity))
+        ret.put("running", Blocker.running(activity))
+        ret.put("canRepair", Blocker.canRepair(activity))
+        ret.put("xiaomi", Blocker.xiaomi())
         invoke.resolve(ret)
+    }
+
+    /** Restarts a blocker Android stopped (where FocusTrack may); resolves with whether it runs now. */
+    @Command
+    fun repairBlocking(invoke: Invoke) {
+        val ctx = activity.applicationContext
+        Thread {
+            Blocker.repair(ctx)
+            val ret = JSObject()
+            ret.put("running", Blocker.running(ctx))
+            invoke.resolve(ret)
+        }.start()
     }
 
     @Command

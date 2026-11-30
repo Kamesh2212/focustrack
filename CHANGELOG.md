@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **App blocking didn't work on Xiaomi phones.** FocusTrack decided to block the app, but MIUI refused to show the
+  block screen from the background, so the app just opened. The blocker now leaves the blocked app (to the home
+  screen) and draws the block screen itself, with a quote during focus: no extra permission needed.
+- **App blocking stopped silently.** When Android kills FocusTrack (on Xiaomi, swiping it away in Recents; any
+  phone when memory runs low), it leaves the blocker's switch on but never starts it again. FocusTrack now checks
+  whether the blocker really runs: Settings says "App blocking has stopped" with the fix, a notification warns
+  when FocusTrack opens or its background job runs, and on Xiaomi Settings explains how to keep it running.
+  Advanced: with a permission given over USB, FocusTrack restarts it itself (see docs/ANDROID.md).
 - **No more sideways scrolling on phones.** Focus Mode and Websites were wider than the screen, and the Applications,
   Websites and device-comparison tables and the activity heatmap scrolled sideways inside their cards. Pages now
   fit the screen: on narrow screens the tables show each item with its category under it and the time beside it

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, Smartphone } from "lucide-react";
+import { ShieldAlert, ShieldCheck, Smartphone } from "lucide-react";
 import { api } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
 import { Button, Card } from "./ui";
@@ -70,7 +70,11 @@ export function PhoneAccessBanner() {
 export function PhoneBlockingCard() {
   const p = usePlatform();
   const phone = p === "android";
-  const [on, setOn] = useState<boolean | null>(null);
+  const [st, setSt] = useState<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean } | null>(null);
+  const on = st?.enabled ?? null;
+  // Switched on but not running: Android stopped it (it does when it kills FocusTrack).
+  const stopped = !!st?.enabled && !st.running;
+  const [repairing, setRepairing] = useState(false);
   const [asking, setAsking] = useState(false);
   // Sent to the settings once and it's still off: the switch was probably greyed out (#84).
   const [tried, setTried] = useState(false);
@@ -79,13 +83,13 @@ export function PhoneBlockingCard() {
     if (!phone) return;
     const check = () =>
       api
-        .phoneBlocking()
+        .phoneBlockingStatus()
         .then((v) => {
-          setOn(v);
+          setSt(v);
           // Blocking is on: the "focus is on" notification needs Android's permission.
-          if (v) api.ensurePhoneNotifications().catch(() => {});
+          if (v.enabled) api.ensurePhoneNotifications().catch(() => {});
         })
-        .catch(() => setOn(false));
+        .catch(() => setSt(null));
     check();
     const onVisible = () => document.visibilityState === "visible" && check();
     document.addEventListener("visibilitychange", onVisible);
@@ -98,7 +102,9 @@ export function PhoneBlockingCard() {
       <div className="text-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="max-w-xl">
-            <div className="font-medium">{on ? "App blocking is on" : "App blocking is off"}</div>
+            <div className={stopped ? "font-medium text-rose-600 dark:text-rose-400" : "font-medium"}>
+              {stopped ? "App blocking has stopped" : on ? "App blocking is on" : "App blocking is off"}
+            </div>
             <div className="mt-0.5 text-xs text-slate-500">
               Blocks apps when their daily limit is used up, and the apps your focus session blocks. The phone app,
               emergency calls and Settings are never blocked.
@@ -108,6 +114,58 @@ export function PhoneBlockingCard() {
             <Button onClick={() => (on ? api.openPhoneBlocking().catch(() => {}) : setAsking(true))}>{on ? "Manage" : "Turn on"}</Button>
           )}
         </div>
+        {stopped && (
+          <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-950 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
+            <div className="mb-1 flex items-center gap-1.5 font-medium">
+              <ShieldAlert size={14} /> Apps aren&apos;t being blocked right now
+            </div>
+            <p>
+              Android stopped FocusTrack&apos;s blocker
+              {st?.xiaomi ? " (on Xiaomi, swiping FocusTrack away in Recents does that)" : ""} and left its switch on.{" "}
+              {st?.canRepair ? (
+                "FocusTrack can restart it."
+              ) : (
+                <>
+                  To start it again, open <b>FocusTrack app blocking</b>, turn it <b>off</b>, then <b>on</b>.
+                </>
+              )}
+            </p>
+            <div className="mt-2">
+              <Button
+                variant="primary"
+                disabled={repairing}
+                onClick={async () => {
+                  if (st?.canRepair) {
+                    setRepairing(true);
+                    await api.repairPhoneBlocking().catch(() => false);
+                    setRepairing(false);
+                    api.phoneBlockingStatus().then(setSt).catch(() => {});
+                  } else {
+                    api.openPhoneBlocking().catch(() => {});
+                  }
+                }}
+              >
+                {st?.canRepair ? (repairing ? "Restarting…" : "Restart it") : "Open settings"}
+              </Button>
+            </div>
+          </div>
+        )}
+        {on && st?.xiaomi && (
+          <div className="mt-3 rounded-lg border border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <div className="mb-1 font-medium text-slate-800 dark:text-slate-100">Keep it running on Xiaomi</div>
+            <ul className="ml-4 list-disc space-y-0.5">
+              <li>
+                In <b>App info</b>: turn on <b>Autostart</b>, and set <b>Battery saver</b> to <b>No restrictions</b>.
+              </li>
+              <li>
+                In <b>Recents</b>: press and hold FocusTrack and tap the <b>lock</b>, so swiping apps away doesn&apos;t stop it.
+              </li>
+            </ul>
+            <div className="mt-2">
+              <Button onClick={() => api.openAppInfo().catch(() => {})}>Open App info</Button>
+            </div>
+          </div>
+        )}
         {!on && !asking && tried && (
           <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
             <div className="mb-1 font-medium">Switch greyed out, or nothing happened?</div>
