@@ -27,7 +27,14 @@
         </intent>
     </queries>
 
-    <application>
+    <!-- No backups or phone-to-phone copies of FocusTrack's data: they would carry
+         the sync keys off this phone and clone its device identity (see
+         res/xml/focustrack_no_backup.xml). -->
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/focustrack_no_backup"
+        tools:targetApi="31">
         <!-- Blocking (#69): Android tells this service which app comes to the
              front (package name only, never window contents); FocusTrack then
              shows its block screen over apps that are over their limit or blocked

@@ -202,8 +202,11 @@ struct EmailQuery {
 
 async fn auth_params(
     State(st): State<Shared>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Query(q): Query<EmailQuery>,
 ) -> ApiResult<AuthParams> {
+    rate_limit(&st, client_ip(&st, &headers, peer))?;
     let email = normalise_email(&q.email)?;
     let secret = st.secret.clone();
     let real = db(&st, {
@@ -217,15 +220,24 @@ async fn auth_params(
             kdf: a.kdf,
         },
         // Unknown email: a stable, fake answer so accounts can't be discovered.
-        None => {
-            use base64::Engine;
-            let h = store::sha256_hex(&format!("{secret}:{email}"));
-            AuthParams {
-                salt: base64::engine::general_purpose::STANDARD.encode(&h.as_bytes()[..16]),
-                kdf: KdfParams::standard(),
-            }
-        }
+        // Raw hash bytes, so it looks like a real (random) salt.
+        None => AuthParams {
+            salt: store::fake_salt(&secret, &email),
+            kdf: KdfParams::standard(),
+        },
     }))
+}
+
+/// After repeated wrong passwords, every password check waits (sign-in,
+/// password change, account deletion), not only sign-in.
+fn locked(acc: &store::AccountRow) -> Option<ApiError> {
+    (acc.locked_until > store::now()).then(|| {
+        let mins = (acc.locked_until - store::now() + 59) / 60;
+        ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("Too many wrong passwords. Try again in {mins} minute(s)."),
+        )
+    })
 }
 
 fn session(
@@ -328,12 +340,8 @@ async fn signin(
                 "Wrong email or password",
             )));
         };
-        if acc.locked_until > store::now() {
-            let mins = (acc.locked_until - store::now() + 59) / 60;
-            return Ok(Err(ApiError::new(
-                StatusCode::TOO_MANY_REQUESTS,
-                format!("Too many wrong passwords. Try again in {mins} minute(s)."),
-            )));
+        if let Some(e) = locked(&acc) {
+            return Ok(Err(e));
         }
         if !store::same(&acc.auth_hash, &store::sha256_hex(&req.auth_key)) {
             store::login_failed(c, &acc.id)?;
@@ -394,6 +402,9 @@ async fn change_password(
         let Some(acc) = store::account_by_id(c, &account)? else {
             return Ok(Err(ApiError::unauthorized()));
         };
+        if let Some(e) = locked(&acc) {
+            return Ok(Err(e));
+        }
         if !store::same(&acc.auth_hash, &store::sha256_hex(&req.auth_key)) {
             store::login_failed(c, &acc.id)?;
             return Ok(Err(ApiError::new(
@@ -587,6 +598,9 @@ async fn delete_account(
         let Some(acc) = store::account_by_id(c, &account)? else {
             return Ok(Err(ApiError::unauthorized()));
         };
+        if let Some(e) = locked(&acc) {
+            return Ok(Err(e));
+        }
         if !store::same(&acc.auth_hash, &store::sha256_hex(&req.auth_key)) {
             store::login_failed(c, &acc.id)?;
             return Ok(Err(ApiError::new(

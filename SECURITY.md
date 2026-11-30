@@ -27,7 +27,9 @@ FocusTrack is a local, offline-first app.
   device (XChaCha20-Poly1305) with an account key that the server never sees; your password unlocks that key
   on each device (Argon2id) and is never sent. The server stores ciphertext plus the metadata it needs:
   record IDs, kinds, which device wrote them, the calendar day, and your email. Device sign-in secrets are
-  kept with Windows DPAPI (on Android, in the app's private storage; the Android Keystore is planned). Sync uses https, except to this computer or your home network (a self-hosted
+  kept with Windows DPAPI (on Android, in the app's private storage, excluded from backups and phone-to-phone
+  transfers; the Android Keystore is planned). Devices refuse weak key-derivation settings from a server, so a
+  malicious server can't make your password cheap to guess. Sync uses https, except to this computer or your home network (a self-hosted
   server). Design: [docs/SYNC-DESIGN.md](docs/SYNC-DESIGN.md).
 - **Your synced data** (Settings → Account & Sync): export it (decrypted JSON), set how long the server keeps
   history, delete history (all, before a date, or one device's) from the server and every device, or delete
@@ -58,3 +60,5 @@ FocusTrack is a local, offline-first app.
 - Installers are not code-signed with a certificate, so Windows SmartScreen warns on first install; verify
   downloads against `SHA256SUMS.txt`. Updates installed from inside the app are signature-checked.
 - The local database isn't encrypted at rest (#19).
+- Sync accounts aren't email-verified, and refresh tokens last until a device is removed. Full review:
+  [docs/SECURITY-REVIEW-1.4.md](docs/SECURITY-REVIEW-1.4.md).

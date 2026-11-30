@@ -499,9 +499,29 @@ fn duplicate_signup_and_weak_settings_are_refused() {
 }
 
 #[test]
+fn unknown_emails_get_a_salt_that_looks_real() {
+    use base64::Engine;
+    let base = start();
+    let real = signup(&base, "real@example.com", "pw-one-two-three");
+    let _ = real;
+    let c = Client::new(&base);
+    let decode = |email: &str| {
+        let p = c.auth_params(email).unwrap();
+        base64::engine::general_purpose::STANDARD
+            .decode(p.salt)
+            .unwrap()
+    };
+    let fake = decode("nobody@example.com");
+    assert_eq!(fake.len(), decode("real@example.com").len());
+    assert_eq!(fake, decode("nobody@example.com"), "stable");
+    // Not just hex characters, which would give unknown emails away.
+    assert!(!fake.iter().all(|b| b.is_ascii_hexdigit()));
+}
+
+#[test]
 fn repeated_wrong_passwords_lock_the_account_for_a_while() {
     let base = start();
-    signup(&base, "l@example.com", "pw-one-two-three");
+    let dev = signup(&base, "l@example.com", "pw-one-two-three");
     let mut c = Client::new(&base);
     let mut statuses = Vec::new();
     for _ in 0..6 {
@@ -520,6 +540,18 @@ fn repeated_wrong_passwords_lock_the_account_for_a_while() {
         "l@example.com",
         "pw-one-two-three",
         device("windows"),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(e.status(), Some(429));
+    // The lock covers every password check, so a signed-in device can't be used
+    // to keep guessing through a password change.
+    let e = client::change_password(
+        &dev.client,
+        "l@example.com",
+        "wrong",
+        "new-password-123",
+        &dev.key,
     )
     .err()
     .unwrap();

@@ -63,6 +63,8 @@ jni = "0.21"
 [dev-dependencies]
 # Sync tests run the real sync server in-process.
 focustrack-server = { path = "../server" }
+# Tests sign up with cheap key-derivation settings (never in shipped builds).
+focustrack-sync-proto = { path = "../crates/sync-proto", features = ["client", "weak-kdf-for-tests"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net"] }
 
 [profile.release]

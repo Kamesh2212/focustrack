@@ -2186,7 +2186,7 @@ pub fn delete_account(
     call(handle, conn, |c| c.account()).map_err(|e| e.to_string())?;
     let mut c = client_for(conn).map_err(|e| e.to_string())?;
     c.set_access_token(handle.access.lock().ok().and_then(|a| a.clone()));
-    let params = c.auth_params(&email).map_err(|e| e.to_string())?;
+    let params = client::checked_params(&c, &email).map_err(|e| e.to_string())?;
     let master =
         focustrack_sync_proto::crypto::MasterKey::derive(password, &params.salt, &params.kdf)
             .map_err(|e| e.to_string())?;

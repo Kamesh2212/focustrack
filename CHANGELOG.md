@@ -21,6 +21,15 @@ All notable changes to this project are documented here. The format follows
   Pair a browser and type the code into the extension. Until then the extension shows "Not paired" and websites
   aren't tracked or blocked by it (Administrator-mode blocking keeps working).
 
+### Security
+- Devices refuse weak password-protection settings from a sync server, so a malicious server can't make your
+  password quick to guess. Changing your password also upgrades older, cheaper settings.
+- The sync server no longer gives away which emails have accounts, and the lock after repeated wrong passwords
+  also covers password changes and account deletion (server update).
+- Android: FocusTrack's data, including the sync keys, is no longer included in phone backups or copied to a new
+  phone; sign in on the new phone instead.
+- Review notes: [docs/SECURITY-REVIEW-1.4.md](docs/SECURITY-REVIEW-1.4.md).
+
 ### Fixed
 - Chart tooltips no longer stay on screen after a tap on touch screens.
 - Clearer message when a device was signed out because it was removed or the account was deleted.

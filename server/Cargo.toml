@@ -20,4 +20,4 @@ base64 = "0.22"
 subtle = "2"
 
 [dev-dependencies]
-focustrack-sync-proto = { path = "../crates/sync-proto", features = ["client"] }
+focustrack-sync-proto = { path = "../crates/sync-proto", features = ["client", "weak-kdf-for-tests"] }
