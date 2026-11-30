@@ -1,4 +1,4 @@
-import { Lightbulb, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertCircle, CheckCircle2, Lightbulb } from "lucide-react";
 import type { Insight } from "../lib/types";
 import { Empty, cx } from "./ui";
 
@@ -7,7 +7,8 @@ export function InsightList({ insights }: { insights: Insight[] }) {
   return (
     <ul className="space-y-2.5">
       {insights.map((i) => {
-        const Icon = i.tone === "good" ? TrendingUp : i.tone === "warn" ? TrendingDown : Lightbulb;
+        // Not arrows: "usage went up" is bad news for a distracting app and good news for a productive one.
+        const Icon = i.tone === "good" ? CheckCircle2 : i.tone === "warn" ? AlertCircle : Lightbulb;
         return (
           <li key={i.text} className="flex gap-3 text-sm">
             <span

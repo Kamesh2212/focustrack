@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type {
+import type { UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -111,6 +111,10 @@ export const api = {
   addResource: (title: string, url: string, subject: string | null) => call<void>("add_resource", { title, url, subject }),
   deleteResource: (id: number) => call<void>("delete_resource", { id }),
   openUrl: (url: string) => call<void>("open_url", { url }),
+  /** A newer FocusTrack, or null when up to date (#20). */
+  checkUpdate: () => call<UpdateInfo | null>("check_update"),
+  /** Computers: download, verify, install and restart. */
+  installUpdate: () => call<void>("install_update"),
   studyTime: () => call<[number, number]>("get_study_time"),
   adminMode: () => call<AdminMode>("get_admin_mode"),
   showMainWindow: () => call<void>("show_main_window"),

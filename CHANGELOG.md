@@ -6,19 +6,64 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-30
+
+**Multi-device.** One account for your Windows PCs and Android phone, end-to-end encrypted. This is the first
+full release since 1.1.0 and includes everything from the 1.2.x pre-releases.
+
+### Added
+- **Multi-device sync** (Settings → Account & Sync): sign in on each device to combine your screen time. Sync is
+  optional and end-to-end encrypted: devices encrypt every record before upload, and your password never leaves
+  your devices. Works offline and catches up later.
+- **All Devices dashboard and reports**: combined and per-device screen time, "unique" time (two devices at once
+  counted once), filters for all devices, computers, phones or one device, per-device bars, and a device
+  comparison.
+- **The same app or website across devices** is recognised as one (Firefox on Windows and Android, YouTube the
+  site and the app).
+- **Cross-device limits, focus and goals**: a limit can count usage on all your devices; a focus session can run
+  on several devices at once; goals count every device and notify once.
+- **Device management**: rename devices, pause tracking or sync on another device, remove a device, delete its
+  data.
+- **Your synced data**: export it (decrypted), choose how long the server keeps history, delete history or the
+  whole account.
+- **Android app**: screen time (also in the background), app blocking, and website blocking in every browser
+  and app through a local DNS filter (no other traffic goes through it). A "focus is on" notification shows the
+  countdown and a motivational quote. On Xiaomi phones the app explains how to keep blocking running, and warns
+  if Android stops it.
+- **Focus first**: every day, distracting apps and websites stay blocked until you've done your productive time
+  (on any of your devices); loosening or skipping it takes "I want to stop".
+- **Block websites in every browser** with Administrator mode (the hosts file), private windows and browsers
+  without the extension included.
+- **Updates in the app** (#20): FocusTrack checks for new versions twice a day and installs them in one click
+  (Settings → Updates). Only updates signed with FocusTrack's release key are installed. Phones are offered the
+  new APK.
+- **Motivational quotes** on the block screen and with blocked-app notifications (can be turned off).
+- **Sync server** (`focustrack-server`) to run on your own computer or server; see docs/DEPLOY.md.
+
+### Changed
+- **Security**: the app window has a Content-Security-Policy (#18): only FocusTrack's own code runs in it and it
+  loads nothing from the internet.
+- The menu says "Synced, end-to-end encrypted" when sync is on, instead of "All data stays on this PC".
+- Phones: pages fit the screen without sideways scrolling; tables stack each item's details.
+
 ### Fixed
-- **App blocking didn't work on Xiaomi phones.** FocusTrack decided to block the app, but MIUI refused to show the
-  block screen from the background, so the app just opened. The blocker now leaves the blocked app (to the home
-  screen) and draws the block screen itself, with a quote during focus: no extra permission needed.
-- **App blocking stopped silently.** When Android kills FocusTrack (on Xiaomi, swiping it away in Recents; any
-  phone when memory runs low), it leaves the blocker's switch on but never starts it again. FocusTrack now checks
-  whether the blocker really runs: Settings says "App blocking has stopped" with the fix, a notification warns
-  when FocusTrack opens or its background job runs, and on Xiaomi Settings explains how to keep it running.
-  Advanced: with a permission given over USB, FocusTrack restarts it itself (see docs/ANDROID.md).
-- **No more sideways scrolling on phones.** Focus Mode and Websites were wider than the screen, and the Applications,
-  Websites and device-comparison tables and the activity heatmap scrolled sideways inside their cards. Pages now
-  fit the screen: on narrow screens the tables show each item with its category under it and the time beside it
-  (share and session counts appear on wider screens), and the heatmap's cells shrink to fit.
+- **FocusTrack sometimes didn't start at sign-in** with Administrator mode on (its start-up task didn't run on
+  battery, stopped when unplugged and ended after 3 days). Fixed, and an old task is replaced automatically or
+  with one click (Settings → Administrator mode → Repair). If the administrator copy can't start, FocusTrack now
+  runs without administrator rights instead of not at all.
+- **Crash log**: an unexpected error is written to `crash.log` in the data folder before FocusTrack closes.
+- **Phone app blocking** didn't work on Xiaomi phones, and could stop silently when Android closed FocusTrack.
+- Apps typed into a blocking profile are blocked even if FocusTrack hasn't seen them yet.
+- A device's version in the device list updates after an upgrade.
+- Deleting a note asks first; renaming an app works on touch screens; clearer "vs yesterday" wording and insight
+  icons; Android's permission screens aren't counted as app use.
+
+### Upgrading
+- **From 1.1 or a 1.2 pre-release**: install `FocusTrack_1.3.0_x64-setup.exe` over the old version (quit
+  FocusTrack from the tray icon first). Your data stays. From 1.3.0 on, updates install from inside the app.
+- **With Administrator mode on**: if Settings → Administrator mode says "needs a repair", choose Repair once.
+- **Android**: install the APK over the old one; check Settings → App blocking afterwards.
+- **Sync server**: if you run your own, update it to this version (it accepts the new shared settings).
 
 ## [1.2.3] - 2026-11-30
 
@@ -220,6 +265,7 @@ First public release.
 ### Known issues
 - See [docs/AUDIT-1.0.0.md](docs/AUDIT-1.0.0.md) and the issue tracker.
 
+[1.3.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.3.0
 [1.2.3]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.3
 [1.2.2]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.2
 [1.2.1]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.1

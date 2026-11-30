@@ -51,6 +51,10 @@ jobs:
           cargo test --locked
 
       - name: Build installers
+        # Signs the update (#20): the app only installs updates signed with this key.
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build
 
       - name: Package release assets
@@ -64,6 +68,24 @@ jobs:
           $msi = Get-ChildItem "$bundle/msi/*.msi" | Select-Object -First 1
           Copy-Item $setup.FullName "$out/FocusTrack_${v}_x64-setup.exe"
           Copy-Item $msi.FullName "$out/FocusTrack_${v}_x64.msi"
+
+          # In-app updates (#20): latest.json, read by FocusTrack from the newest release.
+          # Computers install the signed setup.exe; phones are offered the APK (attached to the release).
+          $sig = Get-Content -Raw "$($setup.FullName).sig"
+          if (-not $sig) { throw "No update signature: is TAURI_SIGNING_PRIVATE_KEY set?" }
+          $base = "https://github.com/${{ github.repository }}/releases/download/$env:TAG"
+          $setupUrl = "$base/FocusTrack_${v}_x64-setup.exe"
+          $manifest = [ordered]@{
+            version = $v
+            notes = "FocusTrack $v: https://github.com/${{ github.repository }}/releases/tag/$env:TAG"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64" = @{ signature = $sig.Trim(); url = $setupUrl }
+              "windows-x86_64-nsis" = @{ signature = $sig.Trim(); url = $setupUrl }
+              "android-aarch64" = @{ signature = ""; url = "$base/FocusTrack-$v-android-arm64.apk" }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM "$out/latest.json"
 
           # Browser extension on its own
           Compress-Archive -Path extension/* -DestinationPath "$out/FocusTrack-extension-$v.zip"

@@ -1866,7 +1866,8 @@ pub fn sign_out(handle: &SyncHandle, conn: &Connection) -> Result<(), String> {
 /// What this device publishes about itself; the device record is re-sent when it changes.
 fn device_signature(conn: &Connection) -> String {
     format!(
-        "{}|{}|{}",
+        "{}|{}|{}|{}",
+        env!("CARGO_PKG_VERSION"),
         device_name(conn),
         setting(conn, "paused").as_deref() == Some("1"),
         setting(conn, "sync_error").unwrap_or_default()

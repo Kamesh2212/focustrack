@@ -15,7 +15,12 @@ use tauri_plugin_focustrack_usage::{kind, UsageEvent};
 /// How far back the first import looks.
 const FIRST_IMPORT_DAYS: i64 = 7;
 /// Ignored: the notification shade and similar system surfaces.
-const IGNORED: &[&str] = &["com.android.systemui"];
+const IGNORED: &[&str] = &[
+    "com.android.systemui",
+    // "Allow … to …?" dialogs open over the app that asked.
+    "com.google.android.permissioncontroller",
+    "com.android.permissioncontroller",
+];
 
 /// An app in the foreground from `start` to `end` (Unix milliseconds).
 #[derive(Debug, Clone, PartialEq)]
@@ -448,7 +453,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 mode: p.mode.clone(),
                 packages,
                 note: Some(format!(
-                    "Focus first: do {} more productive work (on any of your devices) and it opens.",
+                    "Do {} more productive work (on any of your devices) and it opens.",
                     crate::focusfirst::fmt_left(st.target_secs - st.productive_secs)
                 )),
             }

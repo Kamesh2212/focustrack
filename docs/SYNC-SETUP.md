@@ -1,4 +1,4 @@
-# Setting up sync on your phone and computers (preview)
+# Setting up sync on your phone and computers
 
 FocusTrack syncs through its sync server at **https://sync.140-238-91-202.sslip.io**, which the apps use by
 default. Your devices encrypt everything before uploading, so the server only ever stores scrambled data. (How

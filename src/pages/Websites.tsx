@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { api } from "../lib/api";
+import { isPhone, usePlatform } from "../lib/platform";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration, rangeFor, type RangeKey } from "../lib/format";
 import type { Category, SiteUsage } from "../lib/types";
@@ -40,6 +41,7 @@ export default function Websites() {
   const sites = useLoad(() => api.websites(from, to, several ? device : undefined), [from, to, several, device], 10000);
   const cats = useLoad(() => api.categories(), []);
   const browser = useBrowserStatus();
+  const phone = isPhone(usePlatform());
 
   const q = query.trim().toLowerCase();
   const list = (sites.data ?? []).filter(
@@ -69,9 +71,16 @@ export default function Websites() {
         }
       />
       <ErrorNote error={sites.error ?? cats.error} />
-      <div className="mb-4">
-        <ExtensionStatus status={browser.data} />
-      </div>
+      {phone ? (
+        <p className="mb-4 text-sm text-slate-500">
+          Phones don&apos;t tell apps which websites you visit, so website time comes from your computers (with the FocusTrack
+          browser extension). This phone can still block websites: Settings → Website blocking on this phone.
+        </p>
+      ) : (
+        <div className="mb-4">
+          <ExtensionStatus status={browser.data} />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

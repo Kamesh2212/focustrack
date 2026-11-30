@@ -619,6 +619,13 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "open_url":
         window.open(String(a.url), "_blank", "noopener");
         return null;
+      case "check_update":
+        // Preview the update banner with ?update=1
+        return new URLSearchParams(window.location.search).has("update")
+          ? { current: "1.3.0", version: "1.3.1", notes: null, downloadUrl: null }
+          : null;
+      case "install_update":
+        return null;
       case "get_platform":
         // Preview the phone app with ?platform=android
         return new URLSearchParams(window.location.search).get("platform") ?? "windows";

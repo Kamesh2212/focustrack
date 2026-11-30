@@ -4,7 +4,7 @@
 
 # FocusTrack
 
-**Screen time, focus and digital wellbeing for Windows — private, local and open source.**
+**Screen time, focus and digital wellbeing for Windows and Android — private, end-to-end encrypted and open source.**
 
 [![CI](https://github.com/Kamesh2212/focustrack/actions/workflows/ci.yml/badge.svg)](https://github.com/Kamesh2212/focustrack/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Kamesh2212/focustrack)](https://github.com/Kamesh2212/focustrack/releases/latest)
@@ -12,13 +12,14 @@
 
 </div>
 
-FocusTrack shows where your time goes on your PC and helps you take it back: daily and weekly reports,
-limits that actually block distracting apps and websites, focus and study sessions, goals, and notes.
-It's built for anyone who wants to cut back on social media, gaming or streaming, and get more of the
+FocusTrack shows where your time goes on your PC and phone and helps you take it back: daily and weekly
+reports, limits that actually block distracting apps and websites, focus and study sessions, goals, and
+notes. It's built for anyone who wants to cut back on social media, gaming or streaming, and get more of the
 work that matters done.
 
-Everything stays on your computer. FocusTrack never records keystrokes, screenshots, window contents,
-passwords, full URLs or page content.
+Without an account, everything stays on your device. With one, your devices sync **end-to-end encrypted**:
+combined screen time, and limits, focus sessions and goals that follow you from PC to phone. FocusTrack never
+records keystrokes, screenshots, window contents, passwords, full URLs or page content.
 
 ## Features
 
@@ -40,7 +41,16 @@ passwords, full URLs or page content.
   page stays untouched.
 - **Insights** in plain language: biggest changes this week, busiest hours, focus streaks.
 - **Focus music** (rain, ocean, noise — generated, no downloads) and a **pop-up timer** while you focus.
-- **Administrator mode** to block games that run as administrator, such as Genshin Impact.
+- **Administrator mode** to block games that run as administrator, such as Genshin Impact, and to block
+  websites in every browser (through the hosts file), private windows included.
+- **Focus first**: distracting apps and sites stay blocked each day until you've done your productive time.
+- **Multi-device**: one account for your PCs and Android phone. Combined and per-device screen time, the same
+  app or site recognised across devices, limits that count across devices, focus sessions and goals on every
+  device, and device management. Sync is optional and end-to-end encrypted.
+- **Android app**: screen time, app blocking, website blocking (a local DNS filter, no traffic leaves the
+  phone through it), a "focus is on" notification with a countdown and quotes.
+- **Updates in the app**: FocusTrack checks for new versions and installs them (only updates signed with
+  FocusTrack's release key).
 
 ## Install
 
@@ -56,10 +66,16 @@ passwords, full URLs or page content.
 4. In FocusTrack → **Settings**, turn on **Start with Windows** so tracking never misses a day.
 
 Requires Windows 10 or 11 (WebView2 is included in Windows 11 and installed automatically on Windows 10).
+After that, FocusTrack updates itself: it shows when a new version is available (Settings → Updates).
+
+**Android** (8.0 or newer): download **`FocusTrack-<version>-android-arm64.apk`** from the same release and
+open it to install. Then follow [docs/SYNC-SETUP.md](docs/SYNC-SETUP.md) to sign in with the same account as
+your PC. On Xiaomi phones, see Settings → App blocking for the extra steps that keep blocking running.
 
 ## Privacy
 
-- Data lives in a local SQLite database: `%APPDATA%\com.focustrack.app\focustrack.db`.
+- Data lives in a local SQLite database: `%APPDATA%\com.focustrack.app\focustrack.db` (on Android, in the
+  app's private storage).
 - The browser extension sends only the active tab's **domain** to FocusTrack on `127.0.0.1`, never to the
   internet. Private windows are never reported.
 - Pause tracking, delete old data, or clear everything from **Settings**.
@@ -94,9 +110,11 @@ for the MSVC linker. Set a short build directory, e.g. `CARGO_TARGET_DIR=C:\ft-t
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the app is put together.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to report issues, pick work, branch and open pull requests.
-- [docs/ROADMAP.md](docs/ROADMAP.md): what's next, including multi-device sync.
-- [docs/SYNC-DESIGN.md](docs/SYNC-DESIGN.md): design for multi-device sync (draft).
-- [docs/ANDROID.md](docs/ANDROID.md): the Android app (preview): how it differs and how to build it.
+- [docs/ROADMAP.md](docs/ROADMAP.md): what's next.
+- [docs/SYNC-DESIGN.md](docs/SYNC-DESIGN.md): how multi-device sync works (architecture, encryption, data model).
+- [docs/SYNC-SETUP.md](docs/SYNC-SETUP.md): setting up sync on your phone and computers.
+- [docs/ANDROID.md](docs/ANDROID.md): the Android app: how it differs and how to build it.
+- [docs/DEPLOY.md](docs/DEPLOY.md): running your own sync server.
 - [docs/AUDIT-1.0.0.md](docs/AUDIT-1.0.0.md): test results and known issues for 1.0.0.
 - [docs/SRS.md](docs/SRS.md): the original requirements.
 - [CHANGELOG.md](CHANGELOG.md).

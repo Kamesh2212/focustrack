@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AppWindow, Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
+import { isPhone, usePlatform } from "../lib/platform";
 import { useLoad } from "../lib/hooks";
 import { addDays, fmtDuration, today } from "../lib/format";
 import type { LimitAction, LimitReach, LimitStatus } from "../lib/types";
@@ -21,7 +22,7 @@ interface Draft {
 
 const ACTIONS: { value: LimitAction; label: string; short: string; appDesc: string; siteDesc: string }[] = [
   { value: "notify", label: "Notify only", short: "notifies", appDesc: "Warn me at the warning level and when I reach the limit.", siteDesc: "Warn me at the warning level and when I reach the limit." },
-  { value: "warn_then_block", label: "Warn, then block", short: "warns, then blocks", appDesc: "Warn me first; at the limit, give me 1 minute to save, then close the app for the rest of the day.", siteDesc: "Warn me first; at the limit, give me 1 minute, then block the site in my browser." },
+  { value: "warn_then_block", label: "Warn, then block", short: "warns, then blocks", appDesc: "Warn me first; at the limit, give me 1 minute to save, then close the app for the rest of the day.", siteDesc: "Warn me first; at the limit, give me 1 minute, then block the site." },
   { value: "block", label: "Block at the limit", short: "blocks", appDesc: "Close the app as soon as the limit is reached and keep it closed today.", siteDesc: "Block the site as soon as the limit is reached." },
 ];
 
@@ -360,7 +361,9 @@ export default function Limits() {
   const [editor, setEditor] = useState<{ draft: Draft; key: number } | null>(null);
   const limits = data ?? [];
 
-  const openNew = () => setEditor({ draft: emptyDraft(), key: Date.now() });
+  const phone = isPhone(usePlatform());
+  // Phones can't see websites (only block them): apps first.
+  const openNew = () => setEditor({ draft: emptyDraft(phone ? "app" : "website"), key: Date.now() });
   const openEdit = (l: LimitStatus) =>
     setEditor({
       key: Date.now(),
@@ -414,9 +417,10 @@ export default function Limits() {
         )}
       </Card>
       <p className="mt-3 text-xs text-slate-500">
-        Blocked apps are asked to close first (so you can save), then closed if they're still open; they're closed again if reopened. Websites are
-        blocked by the FocusTrack browser extension. Windows tools, File Explorer and Task Manager are never blocked. How many "+15 min" extensions you
-        get per day is set in Settings.
+        {phone
+          ? "A blocked app shows FocusTrack's block screen and goes to the home screen; websites are blocked by Website blocking on this phone. The phone app, emergency calls and Settings are never blocked. "
+          : "Blocked apps are asked to close first (so you can save), then closed if they're still open; they're closed again if reopened. Websites are blocked by the FocusTrack browser extension. Windows tools, File Explorer and Task Manager are never blocked. "}
+        How many &quot;+15 min&quot; extensions you get per day is set in Settings.
       </p>
     </>
   );

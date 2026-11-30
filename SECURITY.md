@@ -10,9 +10,10 @@ affected. We aim to reply within a week and will credit you in the release notes
 
 | Version | Supported |
 |---|---|
-| 1.2.x | ✅ |
+| 1.3.x | ✅ |
+| 1.2.x (pre-releases) | ❌ update to 1.3 |
 | 1.1.x | ✅ |
-| 1.0.x | ✅ |
+| 1.0.x | ❌ update to 1.3 |
 
 ## Security model
 
@@ -22,11 +23,11 @@ FocusTrack is a local, offline-first app.
   account. It is not encrypted.
 - **Network:** no telemetry. The only listener is the extension API on `127.0.0.1:17865`. Without an
   account FocusTrack never connects to the internet.
-- **Multi-device sync (optional, preview):** off until you sign in. Devices encrypt every record on the
+- **Multi-device sync (optional):** off until you sign in. Devices encrypt every record on the
   device (XChaCha20-Poly1305) with an account key that the server never sees; your password unlocks that key
   on each device (Argon2id) and is never sent. The server stores ciphertext plus the metadata it needs:
   record IDs, kinds, which device wrote them, the calendar day, and your email. Device sign-in secrets are
-  kept with Windows DPAPI. Sync uses https, except to this computer or your home network (a self-hosted
+  kept with Windows DPAPI (on Android, in the app's private storage; the Android Keystore is planned). Sync uses https, except to this computer or your home network (a self-hosted
   server). Design: [docs/SYNC-DESIGN.md](docs/SYNC-DESIGN.md).
 - **Your synced data** (Settings → Account & Sync): export it (decrypted JSON), set how long the server keeps
   history, delete history (all, before a date, or one device's) from the server and every device, or delete
@@ -36,14 +37,22 @@ FocusTrack is a local, offline-first app.
 - **What's collected:** foreground app, active website domain (with the extension), timings and idle state.
   Never keystrokes, screenshots, window titles, full URLs or page content. Private windows aren't reported.
 - **Blocking** closes apps with `WM_CLOSE` and then `TerminateProcess`; it never touches Windows components,
-  Explorer, Task Manager, terminals or FocusTrack.
+  Explorer, Task Manager, terminals or FocusTrack. With Administrator mode, blocked sites are also written to a
+  marked section of the hosts file, which is cleared when FocusTrack stops or is uninstalled.
+- **App window:** a Content-Security-Policy allows only FocusTrack's own scripts; the window loads nothing
+  from the internet (sync and updates run in the Rust side).
+- **Updates:** FocusTrack installs an update only if it's signed with FocusTrack's release key (minisign;
+  the public key is built into the app). The update information comes from the newest GitHub release over
+  https.
+- **Android:** app blocking uses an accessibility service that only reads which app is in front (never screen
+  content); website blocking is a local VPN that handles DNS look-ups only. Optionally (granted over USB), the
+  app may hold `WRITE_SECURE_SETTINGS` to restart its own blocker; it only ever changes its own entry.
 
-## Known limitations (1.0.0)
-
-See [docs/AUDIT-1.0.0.md](docs/AUDIT-1.0.0.md) §3. In short:
+## Known limitations (1.3.0)
 
 - Any installed browser extension, or any local process, can call the local API (read today's usage
-  summary, send heartbeats, add notes, tick goals). Pairing the extension with a token is planned.
+  summary, send heartbeats, add notes, tick goals). Pairing the extension with a token is planned (#16).
 - On a shared PC, only the first signed-in user's FocusTrack can use the extension port.
-- No Content-Security-Policy in the app webview yet.
-- Installers are not code-signed; verify downloads against `SHA256SUMS.txt` in the release.
+- Installers are not code-signed with a certificate, so Windows SmartScreen warns on first install; verify
+  downloads against `SHA256SUMS.txt`. Updates installed from inside the app are signature-checked.
+- The local database isn't encrypted at rest (#19).
