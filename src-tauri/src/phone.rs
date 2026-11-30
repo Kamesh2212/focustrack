@@ -368,11 +368,18 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         if !l.enabled || l.action == "notify" {
             continue;
         }
-        // A website limit used up (on any device, for limits across devices).
-        if l.target_type == "website" && l.used_secs >= l.daily_limit_secs + l.extra_secs {
-            sites.push(l.key.to_ascii_lowercase());
+        // A used-up limit's websites (its own and its group's, #6), on any device
+        // for limits across devices.
+        if l.used_secs >= l.daily_limit_secs + l.extra_secs {
+            sites.extend(l.site_keys());
         }
-        let packages: Vec<String> = if l.target_type == "app" {
+        let group_apps: Vec<String> = l
+            .members
+            .iter()
+            .filter(|m| m.is_app() && is_package(&m.key))
+            .map(|m| m.key.clone())
+            .collect();
+        let mut packages: Vec<String> = if l.target_type == "app" {
             if is_package(&l.key) {
                 vec![l.key.to_ascii_lowercase()]
             } else {
@@ -387,10 +394,15 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         } else {
             Vec::new()
         };
+        for p in group_apps {
+            if !packages.contains(&p) {
+                packages.push(p);
+            }
+        }
         if !packages.is_empty() {
             limits.push(LimitBlock {
                 id: l.id,
-                name: l.name.clone(),
+                name: l.display_name().to_string(),
                 packages,
                 allowed_secs: l.daily_limit_secs + l.extra_secs,
                 used_secs: l.used_secs,

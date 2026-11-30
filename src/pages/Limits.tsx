@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { AppWindow, Globe, Pencil, Plus, Trash2 } from "lucide-react";
+import { AppWindow, Globe, Layers, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
 import { useLoad } from "../lib/hooks";
 import { addDays, fmtDuration, today } from "../lib/format";
-import type { LimitAction, LimitReach, LimitStatus } from "../lib/types";
+import type { LimitAction, LimitMember, LimitReach, LimitStatus } from "../lib/types";
 import { AppBadge, Button, Card, Empty, ErrorNote, PageHeader, Segmented, Toggle, cx } from "../components/ui";
 
 type TargetType = "app" | "website";
@@ -18,6 +18,26 @@ interface Draft {
   action: LimitAction;
   enabled: boolean;
   reach: LimitReach;
+  /** App groups (#6). */
+  label: string;
+  members: LimitMember[];
+}
+
+/** What someone typed: an exe, an Android package (com.example.app) or a website. */
+export function memberFromText(text: string): LimitMember | null {
+  const key = text.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+  if (!key || /\s/.test(key)) return null;
+  if (key.endsWith(".exe")) return { kind: "app", key };
+  if (/^(com|org|net|io|tv|me|app|co|ai|de|uk|in)\.[a-z0-9_]+\.[a-z0-9_.]+$/.test(key) && !/\.(com|org|net|io)$/.test(key)) {
+    return { kind: "app", key };
+  }
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(key)) return { kind: "website", key };
+  return null;
+}
+
+/** "tiktok.com, Discord" */
+function memberLabel(m: LimitMember): string {
+  return m.kind === "app" ? m.key.replace(/\.exe$/, "") : m.key;
 }
 
 const ACTIONS: { value: LimitAction; label: string; short: string; appDesc: string; siteDesc: string }[] = [
@@ -29,7 +49,7 @@ const ACTIONS: { value: LimitAction; label: string; short: string; appDesc: stri
 const PRESETS = [15, 30, 60, 90, 120, 180];
 
 function emptyDraft(targetType: TargetType = "website"): Draft {
-  return { targetType, targetId: null, hours: 1, minutes: 0, warnPct: 80, action: "warn_then_block", enabled: true, reach: "device" };
+  return { targetType, targetId: null, hours: 1, minutes: 0, warnPct: 80, action: "warn_then_block", enabled: true, reach: "device", label: "", members: [] };
 }
 
 function LimitEditor({
@@ -88,6 +108,8 @@ function LimitEditor({
         action: d.action,
         enabled: d.enabled,
         reach: d.reach,
+        label: d.label.trim() || null,
+        members: d.members,
       });
       onDone();
     } catch (e) {
@@ -157,6 +179,15 @@ function LimitEditor({
               </span>
             )}
           </label>
+          <GroupEditor
+            label={d.label}
+            members={d.members}
+            options={[
+              ...(apps.data ?? []).map((a) => ({ kind: "app" as const, key: a.exeName.toLowerCase(), name: a.name })),
+              ...(sites.data ?? []).map((s) => ({ kind: "website" as const, key: s.domain.toLowerCase(), name: s.domain })),
+            ]}
+            onChange={(label, members) => setD({ ...d, label, members })}
+          />
         </div>
 
         <div className="space-y-3">
@@ -259,6 +290,124 @@ function LimitEditor({
   );
 }
 
+/**
+ * App groups (#6): one limit for several apps and websites, such as "Social
+ * media" = Instagram + instagram.com + tiktok.com. They all count toward the
+ * limit and are all blocked when it's used up, on every device it applies to.
+ */
+function GroupEditor({
+  label,
+  members,
+  options,
+  onChange,
+}: {
+  label: string;
+  members: LimitMember[];
+  options: { kind: "app" | "website"; key: string; name: string }[];
+  onChange: (label: string, members: LimitMember[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const field = "rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
+  const has = (m: LimitMember) => members.some((x) => x.kind === m.kind && x.key === m.key);
+  const add = (m: LimitMember | null) => {
+    setError(null);
+    if (!m) return setError("Type an app (discord.exe, com.instagram.android) or a website (tiktok.com).");
+    if (has(m)) return;
+    if (members.length >= 50) return setError("A group can have at most 50 apps and websites.");
+    onChange(label, [...members, m]);
+    setText("");
+  };
+  const choices = options.filter((o) => !has(o));
+  return (
+    <div className="rounded-lg border border-dashed border-slate-300 p-3 text-sm dark:border-slate-700">
+      <div className="mb-1 flex items-center gap-1.5 font-medium">
+        <Layers size={14} className="text-indigo-500" /> Group (optional)
+      </div>
+      <p className="mb-2 text-xs text-slate-500">
+        Add more apps and websites to share this limit: time on all of them adds up, and all of them are blocked when it&apos;s used up.
+      </p>
+      <input
+        value={label}
+        onChange={(e) => onChange(e.target.value, members)}
+        placeholder="Group name, e.g. Social media"
+        maxLength={60}
+        className={cx(field, "mb-2 w-full")}
+        aria-label="Group name"
+      />
+      {members.length > 0 && (
+        <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="In this group">
+          {members.map((m) => (
+            <li
+              key={`${m.kind}:${m.key}`}
+              className="flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pl-2 pr-1 text-xs text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
+            >
+              {m.kind === "app" ? <AppWindow size={11} /> : <Globe size={11} />}
+              {memberLabel(m)}
+              <button
+                type="button"
+                onClick={() => onChange(label, members.filter((x) => x !== m))}
+                className="rounded-full p-0.5 hover:bg-indigo-100 dark:hover:bg-indigo-900"
+                aria-label={`Remove ${memberLabel(m)} from the group`}
+              >
+                <X size={11} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {choices.length > 0 && (
+          <select
+            value=""
+            onChange={(e) => {
+              const o = choices.find((c) => `${c.kind}:${c.key}` === e.target.value);
+              if (o) add({ kind: o.kind, key: o.key });
+            }}
+            className={cx(field, "w-full")}
+            aria-label="Add an app or website you've used"
+          >
+            <option value="">Add one you&apos;ve used…</option>
+            <optgroup label="Apps">
+              {choices.filter((c) => c.kind === "app").map((c) => (
+                <option key={`app:${c.key}`} value={`app:${c.key}`}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Websites">
+              {choices.filter((c) => c.kind === "website").map((c) => (
+                <option key={`website:${c.key}`} value={`website:${c.key}`}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        )}
+        <div className="flex w-full min-w-0 gap-2">
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add(memberFromText(text));
+              }
+            }}
+            placeholder="or type: tiktok.com, discord.exe"
+            className={cx(field, "min-w-0 flex-1")}
+            aria-label="Add an app or website by name"
+          />
+          <Button onClick={() => add(memberFromText(text))} disabled={!text.trim()}>
+            Add
+          </Button>
+        </div>
+      </div>
+      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
 function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onEdit: () => void; onChange: () => void; onError: (e: string) => void }) {
   const allowed = l.dailyLimitSecs + l.extraSecs;
   const pct = Math.min(100, (l.usedSecs / allowed) * 100);
@@ -267,11 +416,11 @@ function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onEdit: ()
   const Icon = l.targetType === "app" ? AppWindow : Globe;
   return (
     <li className={cx("flex flex-wrap items-center gap-4 py-4", !l.enabled && "opacity-50")}>
-      <AppBadge name={l.name} color={l.color} />
+      <AppBadge name={l.label || l.name} color={l.color} />
       <div className="min-w-[200px] flex-1">
-        <div className="flex items-center gap-2">
-          <span className="font-medium">{l.name}</span>
-          <Icon size={13} className="text-slate-400" />
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{l.label || l.name}</span>
+          {l.members.length > 0 ? <Layers size={13} className="text-indigo-400" /> : <Icon size={13} className="text-slate-400" />}
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             {ACTIONS.find((a) => a.value === l.action)?.short}
           </span>
@@ -297,6 +446,11 @@ function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onEdit: ()
             </span>
           )}
         </div>
+        {l.members.length > 0 && (
+          <div className="mt-1 truncate text-xs text-slate-500" title={[l.name, ...l.members.map(memberLabel)].join(", ")}>
+            {[l.name, ...l.members.map(memberLabel)].join(" · ")}
+          </div>
+        )}
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div
             className={cx("h-full rounded-full", over ? "bg-rose-500" : warn ? "bg-amber-500" : "bg-indigo-500")}
@@ -376,6 +530,8 @@ export default function Limits() {
         action: l.action,
         enabled: l.enabled,
         reach: l.reach,
+        label: l.label ?? "",
+        members: l.members ?? [],
       },
     });
 

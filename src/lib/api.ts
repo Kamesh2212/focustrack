@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { UpdateInfo,
+import type { LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -73,8 +73,10 @@ export const api = {
     action: LimitAction;
     enabled: boolean;
     reach: LimitReach;
+    label?: string | null;
+    members?: LimitMember[];
   }) =>
-    call<void>("set_limit", l),
+    call<void>("set_limit", { ...l, label: l.label ?? null, members: l.members ?? null }),
   overrideLimit: (id: number) => call<void>("override_limit", { id }),
   setOverridesPerDay: (count: number) => call<void>("set_overrides_per_day", { count }),
   setGoalReminder: (time: string) => call<void>("set_goal_reminder", { time }),

@@ -395,7 +395,7 @@ export default function Dashboard() {
                   return (
                     <li key={l.id}>
                       <div className="flex justify-between text-sm">
-                        <span className="truncate">{l.name}</span>
+                        <span className="truncate">{l.label || l.name}</span>
                         <span className={cx("tabular text-xs", over ? "font-medium text-rose-600 dark:text-rose-400" : "text-slate-500")}>
                           {over ? (l.action === "notify" ? "reached" : "blocked") : `${fmtDuration(allowed - l.usedSecs)} left`}
                         </span>

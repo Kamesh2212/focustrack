@@ -16,7 +16,7 @@ pub const DEFAULT_IDLE_THRESHOLD_SECS: u64 = 300;
 
 /// The newest schema version `migrate` produces.
 #[cfg(test)]
-pub const SCHEMA_VERSION: i64 = 12;
+pub const SCHEMA_VERSION: i64 = 13;
 
 pub fn fmt_time(t: NaiveDateTime) -> String {
     t.format(TIME_FMT).to_string()
@@ -329,6 +329,21 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             let _ = conn.execute_batch("ROLLBACK;");
             return Err(e);
         }
+    }
+
+    if version < 13 {
+        // App groups (#6): one limit for several apps and websites. The limit
+        // keeps its own app or site; `members` lists the others (JSON).
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE usage_limits ADD COLUMN label TEXT;
+             ALTER TABLE usage_limits ADD COLUMN members TEXT NOT NULL DEFAULT '[]';
+             PRAGMA user_version = 13;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
     }
 
     // A focus session left open by a crash or shutdown ends where it was last
@@ -1170,6 +1185,7 @@ mod tests {
                  ALTER TABLE websites DROP COLUMN cat_hlc; ALTER TABLE websites DROP COLUMN cat_version;
                  ALTER TABLE websites DROP COLUMN cat_synced;
                  UPDATE block_profiles SET sites = '[\"x.com\"]' WHERE name = 'Work Mode';
+                 ALTER TABLE usage_limits DROP COLUMN label; ALTER TABLE usage_limits DROP COLUMN members;
                  PRAGMA user_version = 8;",
             )
             .unwrap();

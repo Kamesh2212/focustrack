@@ -563,7 +563,8 @@ fn collect_pending(
 
     let mut stmt = conn.prepare(
         "SELECT l.uuid, l.version, l.hlc, l.target_type, a.app_key, a.exe_name, COALESCE(a.exe_path, ''),
-                a.display_name, w.domain, l.daily_limit_secs, l.warn_pct, l.action, l.enabled, l.reach
+                a.display_name, w.domain, l.daily_limit_secs, l.warn_pct, l.action, l.enabled, l.reach,
+                l.label, l.members
          FROM usage_limits l
          LEFT JOIN applications a ON l.target_type = 'app' AND a.id = l.target_id
          LEFT JOIN websites w ON l.target_type = 'website' AND w.id = l.target_id
@@ -577,7 +578,8 @@ fn collect_pending(
             json!({ "targetType": s(r, 3)?, "appKey": s(r, 4)?, "exe": s(r, 5)?, "path": s(r, 6)?,
                     "name": s(r, 7)?, "domain": s(r, 8)?, "dailyLimitSecs": r.get::<_, i64>(9)?,
                     "warnPct": r.get::<_, i64>(10)?, "action": s(r, 11)?, "enabled": r.get::<_, i64>(12)? != 0,
-                    "reach": s(r, 13)? }),
+                    "reach": s(r, 13)?, "label": r.get::<_, Option<String>>(14)?,
+                    "members": serde_json::from_str::<Value>(&s(r, 15)?).unwrap_or_else(|_| json!([])) }),
         ))
     })?;
     for row in rows {
@@ -1206,6 +1208,28 @@ fn apply_one(conn: &Connection, env: &Envelope, b: &Value) -> rusqlite::Result<b
                     if str_of(b, "reach") == "all" { "all" } else { "device" }
                 ],
             )?;
+            // App groups (#6). Records from apps before groups have no `members`:
+            // the group stays as it is.
+            if let Some(m) = b.get("members") {
+                let own = if website {
+                    str_of(b, "domain")
+                } else {
+                    str_of(b, "exe")
+                };
+                let members: Vec<crate::limits::LimitMember> =
+                    serde_json::from_value(m.clone()).unwrap_or_default();
+                let members =
+                    crate::limits::clean_members(&members, Some((own, tt))).unwrap_or_default();
+                conn.execute(
+                    "UPDATE usage_limits SET label = ?1, members = ?2 WHERE uuid = ?3",
+                    params![
+                        opt_str(b, "label")
+                            .filter(|l| !l.trim().is_empty() && l.chars().count() <= 60),
+                        serde_json::to_string(&members).unwrap_or_else(|_| "[]".into()),
+                        env.id
+                    ],
+                )?;
+            }
         }
         kind::GOAL => {
             let goal_kind = str_of(b, "kind");
@@ -2804,6 +2828,41 @@ mod tests {
             .unwrap();
         let la = &crate::limits::current_status(&a.conn, at((11, 0))).unwrap()[0];
         assert_eq!((la.used_secs, la.others_secs), (35 * 60, 0));
+    }
+
+    #[test]
+    fn an_app_group_syncs_with_its_limit() {
+        let (mut a, mut b) = pair();
+        let insta = db::get_or_create_website(&a.conn, "instagram.com", at((8, 0))).unwrap();
+        a.conn
+            .execute(
+                r#"INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, action, reach, label, members)
+                   VALUES ('website', ?1, 1800, 'block', 'all', 'Social media',
+                           '[{"kind":"app","key":"com.instagram.android"},{"kind":"website","key":"tiktok.com"}]')"#,
+                params![insta],
+            )
+            .unwrap();
+        // B (a phone): 20 min in the Instagram app, which is in the group.
+        b.use_app("com.instagram.android", (10, 0), (10, 20));
+        a.sync();
+        b.sync();
+        a.sync();
+        for (name, d) in [("A", &a), ("B", &b)] {
+            let l = &crate::limits::current_status(&d.conn, at((11, 0))).unwrap()[0];
+            assert_eq!(l.display_name(), "Social media", "{name}");
+            assert_eq!(l.members.len(), 2, "{name}: the group synced");
+            assert_eq!(
+                l.used_secs,
+                20 * 60,
+                "{name}: the phone's Instagram app counts"
+            );
+        }
+        // On the phone, the group's app and sites are on the block plan.
+        let plan = crate::phone::block_plan(&b.conn, at((11, 0))).unwrap();
+        assert!(plan.limits[0]
+            .packages
+            .contains(&"com.instagram.android".to_string()));
+        assert_eq!(plan.limits[0].name, "Social media");
     }
 
     fn profile(name: &str, sites: &[&str]) -> crate::profiles::Profile {

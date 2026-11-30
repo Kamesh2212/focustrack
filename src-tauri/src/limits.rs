@@ -15,7 +15,7 @@ use crate::db;
 use crate::tracker::Shared;
 use chrono::{Duration, Local, NaiveDateTime, NaiveTime, Timelike};
 use rusqlite::{params, Connection};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -55,12 +55,117 @@ pub struct LimitStatus {
     pub reach: String,
     /// With `all`: the part of `used_secs` that came from other devices.
     pub others_secs: i64,
+    /// App groups (#6): the group's name, if this limit is a group.
+    pub label: Option<String>,
+    /// The group's other apps and websites; they count toward this limit and
+    /// are blocked with it.
+    pub members: Vec<LimitMember>,
+}
+
+/// An app or website in a limit's group (#6).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitMember {
+    /// `app` | `website`
+    pub kind: String,
+    /// Exe name or Android package (apps), domain (websites); lowercase.
+    pub key: String,
+}
+
+impl LimitMember {
+    pub fn is_app(&self) -> bool {
+        self.kind == "app"
+    }
+}
+
+/// Cleans a group's members: valid kinds and keys only, lowercase, no
+/// duplicates, not the limit's own target, at most 50.
+pub fn clean_members(
+    members: &[LimitMember],
+    own: Option<(&str, &str)>,
+) -> Result<Vec<LimitMember>, String> {
+    let mut out: Vec<LimitMember> = Vec::new();
+    for m in members {
+        let key = m.key.trim().to_ascii_lowercase();
+        let ok = match m.kind.as_str() {
+            "app" => !key.is_empty() && key.len() <= 200 && !key.contains(['/', '\\', ' ', ':']),
+            "website" => {
+                let d = key.trim_start_matches("www.");
+                d.len() <= 253
+                    && d.contains('.')
+                    && d.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                    && !d.starts_with('.')
+                    && !d.ends_with('.')
+            }
+            _ => false,
+        };
+        if !ok {
+            return Err(format!(
+                "\"{}\" isn't an app or website FocusTrack can limit",
+                m.key.trim()
+            ));
+        }
+        let key = if m.kind == "website" {
+            key.trim_start_matches("www.").to_string()
+        } else {
+            key
+        };
+        if own.is_some_and(|(k, t)| t == m.kind && k.eq_ignore_ascii_case(&key)) {
+            continue;
+        }
+        let m = LimitMember {
+            kind: m.kind.clone(),
+            key,
+        };
+        if !out.contains(&m) {
+            out.push(m);
+        }
+    }
+    if out.len() > 50 {
+        return Err("A group can have at most 50 apps and websites".into());
+    }
+    Ok(out)
 }
 
 impl LimitStatus {
     /// How the blocker and tracker recognise this limit's processes.
     pub fn target(&self) -> crate::identity::Target {
         crate::identity::Target::new(&self.name, &self.key, Some(&self.path))
+    }
+
+    /// The name to show: the group's, or the app's or site's.
+    pub fn display_name(&self) -> &str {
+        self.label
+            .as_deref()
+            .filter(|l| !l.trim().is_empty())
+            .unwrap_or(&self.name)
+    }
+
+    /// Every app this limit covers: its own and its group's (#6).
+    pub fn app_targets(&self) -> Vec<crate::identity::Target> {
+        let mut out = Vec::new();
+        if self.target_type == "app" && !self.key.is_empty() {
+            out.push(self.target());
+        }
+        for m in self.members.iter().filter(|m| m.is_app()) {
+            out.push(crate::identity::Target::new(&m.key, &m.key, None));
+        }
+        out
+    }
+
+    /// Every website this limit covers: its own and its group's (#6).
+    pub fn site_keys(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.target_type == "website" && !self.key.is_empty() {
+            out.push(self.key.to_ascii_lowercase());
+        }
+        for m in self.members.iter().filter(|m| !m.is_app()) {
+            if !out.contains(&m.key) {
+                out.push(m.key.clone());
+            }
+        }
+        out
     }
 }
 
@@ -110,7 +215,8 @@ fn limit_status_days(
                 COALESCE(a.exe_name, w.domain, ''),
                 COALESCE(ca.color, cw.color, '#94a3b8'),
                 l.daily_limit_secs, l.warn_pct, l.action, l.enabled,
-                COALESCE(o.extra_secs, 0), COALESCE(o.count, 0), COALESCE(a.exe_path, ''), l.reach
+                COALESCE(o.extra_secs, 0), COALESCE(o.count, 0), COALESCE(a.exe_path, ''), l.reach,
+                l.label, l.members
          FROM usage_limits l
          LEFT JOIN applications a ON l.target_type = 'app' AND a.id = l.target_id
          LEFT JOIN categories ca ON ca.id = a.category_id
@@ -138,6 +244,8 @@ fn limit_status_days(
             scope: None,
             reach: r.get(13)?,
             others_secs: 0,
+            label: r.get(14)?,
+            members: serde_json::from_str(&r.get::<_, String>(15)?).unwrap_or_default(),
         })
     })?;
     let mut out: Vec<LimitStatus> = rows.collect::<Result<_, _>>()?;
@@ -159,6 +267,58 @@ fn limit_status_days(
 /// Seconds counted toward a limit today: this device's usage, or every
 /// synced device's (`all`, #70).
 fn used_secs(
+    conn: &Connection,
+    l: &LimitStatus,
+    day: &str,
+    also: &str,
+    all: bool,
+) -> rusqlite::Result<i64> {
+    let own = "(SELECT value FROM user_settings WHERE key = 'device_id')";
+    // The group's other apps and websites count too (#6), except an app the
+    // limit already counts (a site limit across devices counts the site's
+    // phone app: Instagram for instagram.com).
+    let already: Vec<String> = if l.target_type == "website" && all {
+        crate::categories::apps_for_site(&l.key)
+            .into_iter()
+            .map(str::to_string)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut group = 0i64;
+    for m in l
+        .members
+        .iter()
+        .filter(|m| !(m.is_app() && already.contains(&m.key)))
+    {
+        group += if m.is_app() {
+            conn.query_row(
+                &format!(
+                    "SELECT COALESCE(SUM(s.duration_secs), 0) FROM usage_sessions s
+                     JOIN applications a ON a.id = s.app_id
+                     WHERE s.day IN (?1, ?2) AND (?4 OR s.device_id = {own}) AND lower(a.exe_name) = ?3"
+                ),
+                params![day, also, m.key, all],
+                |r| r.get::<_, i64>(0),
+            )?
+        } else {
+            conn.query_row(
+                &format!(
+                    "SELECT COALESCE(SUM(s.duration_secs), 0) FROM website_sessions s
+                     JOIN websites w ON w.id = s.website_id
+                     WHERE s.day IN (?1, ?2) AND (?4 OR s.device_id = {own})
+                       AND (w.domain = ?3 OR w.domain LIKE '%.' || ?3)"
+                ),
+                params![day, also, m.key, all],
+                |r| r.get::<_, i64>(0),
+            )?
+        };
+    }
+    Ok(group + own_target_secs(conn, l, day, also, all)?)
+}
+
+/// Seconds on the limit's own app or website.
+fn own_target_secs(
     conn: &Connection,
     l: &LimitStatus,
     day: &str,
@@ -286,7 +446,9 @@ pub fn limit_notices(limits: &[LimitStatus]) -> Vec<Notice> {
         .iter()
         .filter(|l| l.enabled && l.daily_limit_secs > 0)
     {
-        let kind = if l.target_type == "app" {
+        let kind = if !l.members.is_empty() {
+            "group's apps and sites"
+        } else if l.target_type == "app" {
             "app"
         } else {
             "site"
@@ -294,16 +456,16 @@ pub fn limit_notices(limits: &[LimitStatus]) -> Vec<Notice> {
         if l.exceeded() {
             let (title, body) = match l.action.as_str() {
                 "notify" => (
-                    format!("Daily limit reached: {}", l.name),
-                    format!("You've used your {} limit for {} today.", fmt(l.allowed_secs()), l.name),
+                    format!("Daily limit reached: {}", l.display_name()),
+                    format!("You've used your {} limit for {} today.", fmt(l.allowed_secs()), l.display_name()),
                 ),
                 "warn_then_block" => (
-                    format!("{} closes in 1 minute", l.name),
+                    format!("{} closes in 1 minute", l.display_name()),
                     format!("You've reached your {} limit. Save your work — the {kind} will be blocked until tomorrow.", fmt(l.allowed_secs())),
                 ),
                 _ => (
-                    format!("{} is blocked for today", l.name),
-                    format!("You've reached your {} limit for {}.", fmt(l.allowed_secs()), l.name),
+                    format!("{} is blocked for today", l.display_name()),
+                    format!("You've reached your {} limit for {}.", fmt(l.allowed_secs()), l.display_name()),
                 ),
             };
             out.push(Notice {
@@ -314,7 +476,7 @@ pub fn limit_notices(limits: &[LimitStatus]) -> Vec<Notice> {
         } else if l.warned() {
             out.push(Notice {
                 key: format!("limit:{}:warn", l.id),
-                title: format!("{}% of your {} limit", l.warn_pct, l.name),
+                title: format!("{}% of your {} limit", l.warn_pct, l.display_name()),
                 body: format!(
                     "{} used of {} today — {} left.",
                     fmt(l.used_secs),
@@ -421,18 +583,19 @@ fn check(
     let (day, extra) = crate::clock::limit_days(conn, now)?;
     let limits = limit_status_days(conn, &day, extra.as_deref())?;
 
+    // Groups (#6): every app and site of a limit counts and is blocked with it.
     if let Ok(mut l) = shared.limited.lock() {
         *l = limits
             .iter()
-            .filter(|l| l.enabled && l.target_type == "website" && !l.key.is_empty())
-            .map(|l| l.key.to_ascii_lowercase())
+            .filter(|l| l.enabled)
+            .flat_map(LimitStatus::site_keys)
             .collect();
     }
     if let Ok(mut l) = shared.limited_apps.lock() {
         *l = limits
             .iter()
-            .filter(|l| l.enabled && l.target_type == "app" && !l.key.is_empty())
-            .map(LimitStatus::target)
+            .filter(|l| l.enabled)
+            .flat_map(LimitStatus::app_targets)
             .collect();
     }
 
@@ -441,17 +604,15 @@ fn check(
     if let Ok(mut b) = shared.blocklist.lock() {
         *b = enforced
             .iter()
-            .filter(|(l, from)| l.target_type == "website" && now >= *from)
-            .map(|(l, _)| l.key.clone())
+            .filter(|(_, from)| now >= *from)
+            .flat_map(|(l, _)| l.site_keys())
             .collect();
     }
     if let Ok(mut b) = shared.app_blocks.lock() {
         b.limit = enforced
             .iter()
-            .filter(|(l, _)| {
-                l.target_type == "app" && !blocker::is_protected_name(&l.key.to_ascii_lowercase())
-            })
-            .map(|(l, from)| (l.target(), *from))
+            .flat_map(|(l, from)| l.app_targets().into_iter().map(move |t| (t, *from)))
+            .filter(|(t, _)| !blocker::is_protected_name(&t.exe))
             .collect();
     }
 
@@ -574,6 +735,8 @@ mod tests {
             scope: None,
             reach: "device".into(),
             others_secs: 0,
+            label: None,
+            members: Vec::new(),
         }
     }
 
@@ -791,5 +954,88 @@ mod tests {
             None
         ));
         assert_eq!(ls[1].used_secs, 20 * 60, "youtube.com + m.youtube.com");
+    }
+
+    #[test]
+    fn a_group_counts_and_blocks_all_its_apps_and_sites() {
+        let conn = db::open_in_memory().unwrap();
+        let (discord, _) =
+            db::get_or_create_app(&conn, "Discord.exe", "", || "Discord".into(), at(9, 0)).unwrap();
+        let (steam, _) =
+            db::get_or_create_app(&conn, "steam.exe", "", || "Steam".into(), at(9, 0)).unwrap();
+        let insta = db::get_or_create_website(&conn, "instagram.com", at(9, 0)).unwrap();
+        let tiktok = db::get_or_create_website(&conn, "www.tiktok.com", at(9, 0)).unwrap();
+        for (app, h, mins) in [(discord, 9, 10), (steam, 10, 30)] {
+            let id = db::insert_usage(&conn, app, at(h, 0)).unwrap();
+            db::update_span(&conn, db::SpanKind::Usage, id, at(h, 0), at(h, mins)).unwrap();
+        }
+        for (site, h, mins) in [(insta, 11, 15), (tiktok, 12, 20)] {
+            let id = db::insert_website_session(&conn, site, "chrome", at(h, 0)).unwrap();
+            db::update_span(&conn, db::SpanKind::Website, id, at(h, 0), at(h, mins)).unwrap();
+        }
+        // "Social media": instagram.com + Discord + tiktok.com, 30 minutes. Steam isn't in it.
+        let m = |kind: &str, key: &str| LimitMember {
+            kind: kind.into(),
+            key: key.into(),
+        };
+        let members = clean_members(
+            &[
+                m("app", "Discord.exe"),
+                m("website", "www.TikTok.com"),
+                m("website", "instagram.com"), // the limit's own site: dropped
+                m("app", "discord.exe"),       // duplicate: dropped
+            ],
+            Some(("instagram.com", "website")),
+        )
+        .unwrap();
+        assert_eq!(members.len(), 2);
+        conn.execute(
+            "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, action, label, members)
+             VALUES ('website', ?1, 1800, 'block', 'Social media', ?2)",
+            params![insta, serde_json::to_string(&members).unwrap()],
+        )
+        .unwrap();
+
+        let l = &limit_status(&conn, "2026-11-18").unwrap()[0];
+        assert_eq!(l.display_name(), "Social media");
+        assert_eq!(
+            l.used_secs,
+            (15 + 10 + 20) * 60,
+            "instagram + Discord + tiktok, not Steam"
+        );
+        assert!(l.exceeded());
+        assert_eq!(l.site_keys(), ["instagram.com", "tiktok.com"]);
+        let apps: Vec<String> = l.app_targets().into_iter().map(|t| t.exe).collect();
+        assert_eq!(apps, ["discord.exe"]);
+        assert!(limit_notices(std::slice::from_ref(l))[0]
+            .title
+            .contains("Social media"));
+    }
+
+    #[test]
+    fn group_members_are_checked() {
+        let bad = |kind: &str, key: &str| {
+            clean_members(
+                &[LimitMember {
+                    kind: kind.into(),
+                    key: key.into(),
+                }],
+                None,
+            )
+            .is_err()
+        };
+        assert!(bad("website", "not a domain"));
+        assert!(bad("website", "localhost"));
+        assert!(bad("app", r"C:\games\x.exe"));
+        assert!(bad("folder", "x"));
+        assert!(!bad("app", "com.instagram.android"));
+        assert!(!bad("website", "news.ycombinator.com"));
+        let many: Vec<LimitMember> = (0..51)
+            .map(|i| LimitMember {
+                kind: "website".into(),
+                key: format!("site{i}.com"),
+            })
+            .collect();
+        assert!(clean_members(&many, None).is_err());
     }
 }

@@ -939,8 +939,17 @@ pub fn set_limit(
     action: String,
     enabled: bool,
     reach: Option<String>,
+    label: Option<String>,
+    members: Option<Vec<crate::limits::LimitMember>>,
 ) -> CmdResult<()> {
     let reach = reach.unwrap_or_else(|| "device".into());
+    // App groups (#6): a name and the group's other apps and websites.
+    let label = label
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty());
+    if label.as_ref().is_some_and(|l| l.chars().count() > 60) {
+        return Err("A group name can be at most 60 characters".into());
+    }
     if reach != "device" && reach != "all" {
         return Err("A limit applies to this device or all devices".into());
     }
@@ -957,14 +966,29 @@ pub fn set_limit(
         return Err("Warning must be between 10% and 99%".into());
     }
     let conn = conn!(state);
+    let own_key: String = conn
+        .query_row(
+            "SELECT COALESCE((SELECT exe_name FROM applications WHERE ?1 = 'app' AND id = ?2),
+                             (SELECT domain FROM websites WHERE ?1 = 'website' AND id = ?2), '')",
+            params![target_type, target_id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    // Not given (an older caller): the group stays as it is.
+    let members = members
+        .map(|m| crate::limits::clean_members(&m, Some((own_key.as_str(), target_type.as_str()))))
+        .transpose()?
+        .map(|m| serde_json::to_string(&m).unwrap_or_else(|_| "[]".into()));
     conn.execute(
-        "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, warn_pct, block, action, enabled, reach)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, warn_pct, block, action, enabled, reach,
+             label, members)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, COALESCE(?10, '[]'))
          ON CONFLICT(target_type, target_id) DO UPDATE SET
            daily_limit_secs = excluded.daily_limit_secs, warn_pct = excluded.warn_pct,
            block = excluded.block, action = excluded.action, enabled = excluded.enabled,
-           reach = excluded.reach",
-        params![target_type, target_id, daily_limit_secs, warn_pct, action != "notify", action, enabled, reach],
+           reach = excluded.reach, label = excluded.label,
+           members = COALESCE(?10, usage_limits.members)",
+        params![target_type, target_id, daily_limit_secs, warn_pct, action != "notify", action, enabled, reach, label, members],
     )
     .map_err(err)?;
     let id: i64 = conn
@@ -996,12 +1020,21 @@ pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
         )
         .map_err(err)?;
     if let Some(k) = key {
+        // The limit's own app or site and its group's (#6).
+        let group = limits::current_status(&conn, Local::now().naive_local())
+            .ok()
+            .and_then(|all| all.into_iter().find(|l| l.id == id));
+        let mut apps: Vec<String> = vec![k.to_ascii_lowercase()];
+        let mut sites: Vec<String> = vec![k.to_ascii_lowercase()];
+        if let Some(l) = group {
+            apps.extend(l.app_targets().into_iter().map(|t| t.exe));
+            sites.extend(l.site_keys());
+        }
         if let Ok(mut b) = state.shared.app_blocks.lock() {
-            let k = k.to_ascii_lowercase();
-            b.limit.retain(|(t, _)| t.exe != k);
+            b.limit.retain(|(t, _)| !apps.contains(&t.exe));
         }
         if let Ok(mut b) = state.shared.blocklist.lock() {
-            b.retain(|d| *d != k);
+            b.retain(|d| !sites.contains(d));
         }
     }
     Ok(())

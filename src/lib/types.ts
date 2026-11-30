@@ -78,6 +78,16 @@ export interface LimitStatus {
   reach: LimitReach;
   /** With reach "all": the part of usedSecs from other devices. */
   othersSecs: number;
+  /** App groups (#6): the group's name. */
+  label: string | null;
+  /** The group's other apps and websites: they count toward this limit and are blocked with it. */
+  members: LimitMember[];
+}
+
+/** An app (exe or Android package) or website in a limit's group. */
+export interface LimitMember {
+  kind: "app" | "website";
+  key: string;
 }
 
 export type LimitReach = "device" | "all";
