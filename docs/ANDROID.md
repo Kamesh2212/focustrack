@@ -1,4 +1,4 @@
-# FocusTrack for Android (preview)
+# FocusTrack for Android
 
 The Android app is the same Tauri app as Windows: the same screens, database, analytics and end-to-end-encrypted
 sync. What differs:
