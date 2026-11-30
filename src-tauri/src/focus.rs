@@ -540,7 +540,7 @@ fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
             ),
             p.clone(),
         )),
-        None => first.map(|p| ("Focus first".to_string(), p)),
+        None => first,
     };
     let (sites, allow_sites, apps) = match chosen.as_ref().map(|(l, p)| (l.clone(), p)) {
         Some((label, p)) => {
@@ -575,21 +575,16 @@ fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
     }
 }
 
-/// Focus first (see `focusfirst.rs`): works out whether it blocks now and
-/// updates the blocker. Returns the status and whether blocking changed.
+/// Blocking without a session: a schedule (#31) or Focus first (see
+/// `focusfirst.rs`). Works out what blocks now and updates the blocker.
+/// Returns Focus first's status and whether blocking changed.
 pub fn refresh_focus_first(
     conn: &Connection,
     shared: &Shared,
     at: NaiveDateTime,
 ) -> rusqlite::Result<(crate::focusfirst::Status, bool)> {
     let st = crate::focusfirst::status(conn, at)?;
-    let preview = if st.blocking {
-        st.profile_id
-            .and_then(|id| preview(conn, id).ok())
-            .map(|(_, p)| p)
-    } else {
-        None
-    };
+    let preview = crate::schedules::standing(conn, at)?.map(|s| (s.label, s.preview));
     let changed = {
         let Ok(mut f) = shared.focus_first.lock() else {
             return Ok((st, false));
@@ -1214,6 +1209,27 @@ pub fn streak(conn: &Connection, today: chrono::NaiveDate) -> rusqlite::Result<i
     Ok(count)
 }
 
+/// "Bedtime is on until 07:00", once each time a schedule starts blocking (#31).
+fn schedule_notice(app: &tauri::AppHandle, conn: &Connection, shared: &Shared) {
+    if !shared.notifications_enabled.load(Ordering::SeqCst) || status(shared).is_some() {
+        return;
+    }
+    let Ok(Some(a)) = crate::schedules::active(conn, now()) else {
+        return;
+    };
+    if db::mark_notified(conn, &format!("schedule:{}", a.id), &a.until).unwrap_or(false) {
+        notify(
+            app,
+            &format!("{} is on", a.name),
+            &format!(
+                "{} blocks distracting apps and sites until {}.",
+                a.profile_name,
+                a.until.get(11..16).unwrap_or("")
+            ),
+        );
+    }
+}
+
 /// The morning reminder (once a day, on this device) and "you earned it"
 /// (once a day, on one device).
 fn focus_first_notices(
@@ -1294,7 +1310,10 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 }
                 if ticks % 10 == 1 {
                     match refresh_focus_first(&conn, &shared, now()) {
-                        Ok((st, _)) => focus_first_notices(&app, &conn, &shared, &st),
+                        Ok((st, _)) => {
+                            schedule_notice(&app, &conn, &shared);
+                            focus_first_notices(&app, &conn, &shared, &st)
+                        }
                         Err(e) => eprintln!("[focus] Focus first check failed: {e}"),
                     }
                 }

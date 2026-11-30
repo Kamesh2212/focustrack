@@ -32,6 +32,7 @@ mod popup;
 mod profile;
 mod profiles;
 mod quotes;
+mod schedules;
 mod sync;
 mod tracker;
 mod update;
@@ -297,6 +298,8 @@ pub fn run() {
             commands::rename_app,
             commands::get_report,
             commands::get_monthly,
+            commands::get_schedules,
+            commands::set_schedules,
             commands::get_history,
             commands::export_csv,
             commands::get_settings,

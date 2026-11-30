@@ -8,6 +8,7 @@ import { GoalManager } from "../components/Goals";
 import { ActiveSession, FOCUS_PRESETS, ProfileManager, SessionStarter } from "../components/Session";
 import { FocusMusicCard } from "../components/FocusMusic";
 import { FocusFirstCard } from "../components/FocusFirst";
+import { SchedulesCard } from "../components/Schedules";
 import { InterruptionsCard } from "../components/QuitGuard";
 
 export function SessionHistory({ items }: { items: FocusRecord[] }) {
@@ -72,6 +73,9 @@ export default function Focus() {
 
       <div className="mt-4">
         <FocusFirstCard />
+        <div className="mt-4">
+          <SchedulesCard />
+        </div>
       </div>
 
       <div className="mt-4">

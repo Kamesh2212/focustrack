@@ -438,11 +438,13 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         }
         None => None,
     };
-    // No session blocking (none, or one without a profile): Focus first, until
-    // the day's productive time is done.
+    // No session blocking (none, or one without a profile): a schedule (#31),
+    // or Focus first until the day's productive time is done.
+    let standing = crate::schedules::standing(conn, now)?;
     let focus = match session {
         Some(f) => Some(f),
-        None => crate::focusfirst::blocks(conn, now)?.map(|(st, p)| {
+        None => standing.as_ref().map(|s| {
+            let p = &s.preview;
             let apps = if p.mode == "allow_only" {
                 &p.allowed_apps
             } else {
@@ -455,19 +457,13 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 .collect();
             packages.sort();
             packages.dedup();
-            let midnight = (now.date() + chrono::Duration::days(1))
-                .and_hms_opt(0, 0, 0)
-                .unwrap_or(now);
             FocusBlock {
-                quotes: crate::quotes::for_seed(&format!("focus first|{}", ms(midnight)), 12),
-                label: "Focus first".into(),
-                until: ms(midnight),
+                quotes: crate::quotes::for_seed(&format!("{}|{}", s.name, ms(s.until)), 12),
+                label: s.name.clone(),
+                until: ms(s.until),
                 mode: p.mode.clone(),
                 packages,
-                note: Some(format!(
-                    "Do {} more productive work (on any of your devices) and it opens.",
-                    crate::focusfirst::fmt_left(st.target_secs - st.productive_secs)
-                )),
+                note: s.note.clone(),
             }
         }),
     };
@@ -483,14 +479,14 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     let counted_until = db::get_setting(conn, "phone_usage_since")?
         .and_then(|v| v.parse().ok())
         .unwrap_or(day_start);
-    // The sites the session's (or Focus first's) profile blocks.
+    // The sites the session's (or a schedule's, or Focus first's) profile blocks.
     let session_profile = match crate::focus::blocking_session(conn, now)? {
         Some((_, _, Some(id))) => crate::focus::preview(conn, id).ok().map(|(_, p)| p),
         _ => None,
     };
     let preview = match session_profile {
         Some(p) => Some(p),
-        None => crate::focusfirst::blocks(conn, now)?.map(|(_, p)| p),
+        None => standing.map(|s| s.preview),
     };
     if let Some(p) = preview.filter(|p| p.mode != "allow_only") {
         sites.extend(p.blocked_sites);

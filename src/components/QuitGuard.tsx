@@ -72,6 +72,11 @@ export function QuitDialog() {
               <b>{guard.label}</b> is blocking distracting apps and websites. Quitting lifts all blocking now and ends the
               session early.
             </>
+          ) : guard.kind === "schedule" ? (
+            <>
+              Your <b>{guard.label}</b> schedule is blocking distracting apps and websites. Quitting lifts it until FocusTrack
+              runs again.
+            </>
           ) : (
             <>
               <b>Focus first</b> is blocking distracting apps and websites until you&apos;ve done your productive time. Quitting

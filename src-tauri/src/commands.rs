@@ -1302,16 +1302,39 @@ pub fn quit_guard(app: &AppHandle) -> Option<QuitGuard> {
         }
     }
     let conn = state.db.lock().ok()?;
-    crate::focusfirst::blocks(&conn, now)
+    crate::schedules::standing(&conn, now)
         .ok()
         .flatten()
-        .map(|_| QuitGuard {
-            kind: "focus_first".into(),
-            label: "Focus first".into(),
+        .map(|s| QuitGuard {
+            kind: s.kind.into(),
+            label: s.name,
             rule: "confirm".into(),
             wait_secs: None,
             phrase: crate::focus::STOP_PHRASE.into(),
         })
+}
+
+// ------------------------------------------------------------ schedules (#31)
+
+#[tauri::command]
+pub fn get_schedules(state: State<'_, AppState>) -> CmdResult<crate::schedules::Status> {
+    let conn = conn!(state);
+    crate::schedules::status(&conn, Local::now().naive_local()).map_err(err)
+}
+
+/// Saves the schedules; changing one that's blocking now takes the stop phrase.
+#[tauri::command]
+pub fn set_schedules(
+    state: State<'_, AppState>,
+    schedules: Vec<crate::schedules::Schedule>,
+    phrase: Option<String>,
+) -> CmdResult<crate::schedules::Status> {
+    let conn = conn!(state);
+    let now = Local::now().naive_local();
+    let st = crate::schedules::set(&conn, schedules, phrase.as_deref(), now)?;
+    crate::focus::refresh_focus_first(&conn, &state.shared, now).map_err(err)?;
+    state.sync.wake();
+    Ok(st)
 }
 
 #[tauri::command]

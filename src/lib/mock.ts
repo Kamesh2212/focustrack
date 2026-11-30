@@ -1,7 +1,7 @@
 // Sample data so the UI can be developed in a normal browser (`npm run dev`)
 // without the Rust backend. Never used inside the desktop app.
 
-import type {
+import type { ScheduleStatus, Schedule,
   AppUsage,
   Category,
   CategoryUsage,
@@ -138,6 +138,25 @@ let nextNoteId = 4;
 
 let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
 let mockPairCode: string | null = null;
+const STUDY_UUID = "0193f3a0-0000-7000-8000-000000000001";
+let mockSchedules: Schedule[] = [
+  { id: "s1", name: "Bedtime", start: "22:30", end: "07:00", days: [true, true, true, true, true, true, true], profile: STUDY_UUID, enabled: true },
+];
+/** A schedule is "on" in the preview when its hours include now. */
+function scheduleStatus(): ScheduleStatus {
+  const now = new Date();
+  const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const on = mockSchedules.find((s) => s.enabled && (s.start < s.end ? s.start <= hm && hm < s.end : hm >= s.start || hm < s.end));
+  const day = now.toISOString().slice(0, 10);
+  return {
+    schedules: mockSchedules.map((s) => ({ ...s })),
+    active: on ? { id: on.id, name: on.name, until: `${day} ${on.end}:00`, profileId: 1, profileName: "Study Mode" } : null,
+    profiles: [
+      { uuid: STUDY_UUID, name: "Study Mode" },
+      { uuid: "0193f3a0-0000-7000-8000-000000000002", name: "Work Mode" },
+    ],
+  };
+}
 let mockPaired = [{ id: "a1b2c3d4e5f6", browser: "chrome", paired: "2026-11-30 09:12" }];
 // Preview a stopped blocker with ?blocker=stopped
 const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
@@ -472,6 +491,18 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return appsFor(a.from, a.to);
       case "get_categories":
         return CATEGORIES;
+      case "get_schedules":
+        return scheduleStatus();
+      case "set_schedules": {
+        const list = (a.schedules as Schedule[]).map((x) => ({ ...x, id: x.id || `s${Math.random().toString(16).slice(2, 10)}` }));
+        const on = scheduleStatus().active;
+        const changed = on && !list.some((x) => JSON.stringify(x) === JSON.stringify(mockSchedules.find((y) => y.id === on.id)));
+        if (changed && String(a.phrase ?? "").trim().toLowerCase() !== "i want to stop") {
+          throw new Error(`${on.name} is blocking now. Type "I want to stop" to change it`);
+        }
+        mockSchedules = list;
+        return scheduleStatus();
+      }
       case "get_monthly": {
         // Seven months, the newest one partly done.
         const now = new Date();

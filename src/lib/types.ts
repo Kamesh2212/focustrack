@@ -258,7 +258,7 @@ export interface PairingStatus {
 
 /** What quitting FocusTrack would interrupt (#10). */
 export interface QuitGuardInfo {
-  kind: "session" | "focus_first";
+  kind: "session" | "focus_first" | "schedule";
   label: string;
   rule: "allow" | "confirm" | "strict";
   /** Strict: seconds left after asking, or null before asking. */
@@ -386,6 +386,27 @@ export interface FocusFirstConfig {
   profile: string | null;
   weekdaysOnly: boolean;
   skippedDay: string | null;
+}
+
+/** #31: block with a profile at set times. */
+export interface Schedule {
+  id: string;
+  name: string;
+  /** "HH:MM" */
+  start: string;
+  /** "HH:MM"; earlier than start: ends the next morning. */
+  end: string;
+  /** Seven days, Monday first: the days it starts on. */
+  days: boolean[];
+  /** Blocking profile's record ID. */
+  profile: string | null;
+  enabled: boolean;
+}
+
+export interface ScheduleStatus {
+  schedules: Schedule[];
+  active: { id: string; name: string; until: string; profileId: number; profileName: string } | null;
+  profiles: { uuid: string; name: string }[];
 }
 
 export interface FocusFirstStatus {

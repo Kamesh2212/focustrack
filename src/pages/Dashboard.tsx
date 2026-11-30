@@ -14,6 +14,7 @@ import { InsightList } from "../components/Insights";
 import { DeviceBreakdown, DevicePicker, hasSeveral, useDeviceFilter } from "../components/Devices";
 import { PhoneAccessBanner } from "../components/PhoneAccess";
 import { FocusFirstBanner } from "../components/FocusFirst";
+import { ScheduleBanner } from "../components/Schedules";
 import { isPhone, usePlatform } from "../lib/platform";
 import type { FocusStatus } from "../lib/types";
 
@@ -446,7 +447,14 @@ export default function Dashboard() {
       <ErrorNote error={error} />
       <PhoneAccessBanner />
       {customizing && <Customizer layout={current} onChange={updateLayout} />}
-      {focus.data?.active ? <FocusBanner f={focus.data.active} /> : <FocusFirstBanner />}
+      {focus.data?.active ? (
+        <FocusBanner f={focus.data.active} />
+      ) : (
+        <>
+          <ScheduleBanner />
+          <FocusFirstBanner />
+        </>
+      )}
       {!phone && <LiveBanner live={d.live} />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

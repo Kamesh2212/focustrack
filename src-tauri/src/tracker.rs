@@ -92,7 +92,9 @@ pub struct Shared {
     pub app_blocks: Mutex<crate::blocker::AppBlocks>,
     pub focus: Mutex<Option<crate::focus::ActiveFocus>>,
     /// Focus first is blocking: what its profile blocks (applies when no session runs).
-    pub focus_first: Mutex<Option<crate::profiles::BlockPreview>>,
+    /// Blocking without a focus session (a schedule, #31, or Focus first),
+    /// with its label for the blocker.
+    pub focus_first: Mutex<Option<(String, crate::profiles::BlockPreview)>>,
     /// Block sites in every browser through the hosts file (needs Administrator mode, #9).
     pub system_site_blocking: AtomicBool,
     /// What the hosts-file blocking is doing right now.

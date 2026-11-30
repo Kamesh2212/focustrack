@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
+import type { Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -109,6 +109,10 @@ export const api = {
   previewProfile: (profileId: number) => call<BlockPreview>("preview_profile", { profileId }),
   profiles: () => call<Profile[]>("get_profiles"),
   focusFirst: () => call<FocusFirstStatus>("get_focus_first"),
+  /** #31: schedules (bedtime, school hours). Changing one that's blocking takes the phrase. */
+  schedules: () => call<ScheduleStatus>("get_schedules"),
+  setSchedules: (schedules: Schedule[], phrase?: string) =>
+    call<ScheduleStatus>("set_schedules", { schedules, phrase: phrase ?? null }),
   setFocusFirst: (config: FocusFirstConfig, profileId: number | null, phrase?: string) =>
     call<FocusFirstStatus>("set_focus_first", { config, profileId, phrase: phrase ?? null }),
   skipFocusFirst: (phrase: string) => call<FocusFirstStatus>("skip_focus_first", { phrase }),
