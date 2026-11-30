@@ -17,6 +17,16 @@ export interface DayTotal {
   idleSecs: number;
 }
 
+/** Activity in one calendar month (#30). */
+export interface MonthTotal {
+  /** YYYY-MM */
+  month: string;
+  activeSecs: number;
+  idleSecs: number;
+  /** Days with any active time. */
+  activeDays: number;
+}
+
 export type CategoryKind = "productive" | "neutral" | "distracting";
 
 export interface AppUsage {

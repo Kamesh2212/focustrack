@@ -472,6 +472,21 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return appsFor(a.from, a.to);
       case "get_categories":
         return CATEGORIES;
+      case "get_monthly": {
+        // Seven months, the newest one partly done.
+        const now = new Date();
+        return Array.from({ length: 7 }, (_, i) => {
+          const d = new Date(now.getFullYear(), now.getMonth() - 6 + i, 1);
+          const days = i === 6 ? now.getDate() : 30 - (i % 3);
+          const avg = (4.2 + Math.sin(i) * 1.1) * 3600;
+          return {
+            month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+            activeSecs: Math.round(avg * days),
+            idleSecs: Math.round(avg * days * 0.12),
+            activeDays: days,
+          };
+        });
+      }
       case "get_report": {
         const r = withDevices(report(a.from, a.to), a.device);
         return {

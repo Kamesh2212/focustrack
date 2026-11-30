@@ -296,6 +296,7 @@ pub fn run() {
             commands::set_app_category,
             commands::rename_app,
             commands::get_report,
+            commands::get_monthly,
             commands::get_history,
             commands::export_csv,
             commands::get_settings,

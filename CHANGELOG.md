@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
 - **Quitting during focus takes a deliberate step** (#10): quitting FocusTrack from the tray during a focus
   session, or while Focus first is blocking, asks first (strict sessions wait out a countdown and need a typed
   phrase). Quitting, and FocusTrack being closed some other way, is listed under Interruptions in Focus Mode.
+- **Weekdays and weekends, month by month** (#30): Reports shows your average day for each day of the week
+  (weekends highlighted) and for each of the last 12 months.
 
 ### Changed
 - **Pair the browser extension once** (#16): FocusTrack now only answers browsers that paired with a code, so

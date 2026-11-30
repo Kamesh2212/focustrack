@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
+import type { MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -56,6 +56,8 @@ export const api = {
     call<void>("set_app_category", { appId, categoryId }),
   renameApp: (appId: number, name: string) => call<void>("rename_app", { appId, name }),
   report: (from: string, to: string, device = "all") => call<Report>("get_report", { from, to, device }),
+  /** #30: the last 12 months, oldest first (from the first month with any activity). */
+  monthly: (device = "all") => call<MonthTotal[]>("get_monthly", { device }),
   history: (from: string, to: string, search: string, kind: HistoryKind, limit = 500) =>
     call<SessionRow[]>("get_history", { from, to, search, limit, kind }),
   exportCsv: (from: string, to: string, search: string, kind: HistoryKind) =>

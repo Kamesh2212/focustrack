@@ -3,7 +3,7 @@ import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { dayLabel, fmtDuration, pctChange, rangeFor, today, type RangeKey } from "../lib/format";
 import { Card, DateInput, ErrorNote, PageHeader, RangePicker, Stat } from "../components/ui";
-import { CategoryDonut, DailyChart, Heatmap, HourlyChart, ProductivityChart } from "../components/charts";
+import { CategoryDonut, DailyChart, Heatmap, HourlyChart, MonthlyChart, ProductivityChart, WeekdayChart } from "../components/charts";
 import { InsightList } from "../components/Insights";
 import { AppList } from "../components/AppList";
 import { SiteList } from "../components/SiteList";
@@ -16,10 +16,14 @@ export default function Reports() {
   const [device, setDevice] = useDeviceFilter();
   const { data: r, error } = useLoad(() => api.report(from, to, device), [from, to, device]);
   const insights = useLoad(() => api.insights(), []);
+  const monthly = useLoad(() => api.monthly(device), [device]);
 
   const change = r ? pctChange(r.activeSecs, r.prevActiveSecs) : null;
   const productivePct = r && r.activeSecs ? Math.round((r.productiveSecs / r.activeSecs) * 100) : 0;
   const multiDay = from !== to;
+  // Weekdays vs weekends needs at least a week to say anything.
+  const fullWeek = r ? r.days.length >= 7 : false;
+  const weekendDiff = r ? pctChange(r.weekendAvgSecs, r.weekdayAvgSecs) : null;
 
   return (
     <>
@@ -111,6 +115,47 @@ export default function Reports() {
             </Card>
             <Card title="Insights">
               <InsightList insights={insights.data ?? []} />
+            </Card>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card
+              title="Weekdays and weekends"
+              action={
+                fullWeek &&
+                weekendDiff !== null && (
+                  <span className="tabular whitespace-nowrap text-xs text-slate-500" title="Weekend days compared with weekdays">
+                    Weekends {weekendDiff > 0 ? "+" : ""}
+                    {weekendDiff}%
+                  </span>
+                )
+              }
+            >
+              {fullWeek ? (
+                <>
+                  <WeekdayChart days={r.days} />
+                  <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+                    <span>
+                      <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-indigo-500" />
+                      Weekdays {fmtDuration(r.weekdayAvgSecs)} a day
+                    </span>
+                    <span>
+                      <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-amber-500" />
+                      Weekends {fmtDuration(r.weekendAvgSecs)} a day
+                    </span>
+                    <span className="ml-auto">Average of the days you used a device</span>
+                  </div>
+                </>
+              ) : (
+                <p className="py-10 text-center text-sm text-slate-500">Choose 7 days or more to compare days of the week.</p>
+              )}
+            </Card>
+            <Card title="Month by month" action={<span className="whitespace-nowrap text-xs text-slate-500">Average day</span>}>
+              {monthly.data && monthly.data.some((m) => m.activeSecs > 0) ? (
+                <MonthlyChart months={monthly.data} />
+              ) : (
+                <p className="py-10 text-center text-sm text-slate-500">No usage recorded yet.</p>
+              )}
             </Card>
           </div>
 

@@ -337,6 +337,18 @@ pub fn get_report(
     })
 }
 
+/// Activity per month for the last year (Reports, #30).
+#[tauri::command]
+pub fn get_monthly(
+    state: State<'_, AppState>,
+    device: Option<String>,
+) -> CmdResult<Vec<an::MonthTotal>> {
+    let conn = conn!(state);
+    let ids = an::device_filter(&conn, device.as_deref()).map_err(err)?;
+    let _view = db::device_view(&conn, ids.as_deref()).map_err(err)?;
+    an::monthly_totals(&conn, Local::now().date_naive(), 12).map_err(err)
+}
+
 // --------------------------------------------------------------- history
 
 #[derive(Serialize)]

@@ -140,6 +140,54 @@ pub fn daily_totals(
         .collect())
 }
 
+/// Activity in one calendar month (#30).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthTotal {
+    /// `YYYY-MM`
+    pub month: String,
+    pub active_secs: i64,
+    pub idle_secs: i64,
+    /// Days with any active time.
+    pub active_days: i64,
+}
+
+/// The last `months` calendar months up to `today`, oldest first. Months
+/// before the first one with any activity are left out.
+pub fn monthly_totals(
+    conn: &Connection,
+    today: NaiveDate,
+    months: u32,
+) -> rusqlite::Result<Vec<MonthTotal>> {
+    let first_of = |d: NaiveDate| d.with_day(1).unwrap_or(d);
+    let mut starts = vec![first_of(today)];
+    for _ in 1..months.max(1) {
+        let prev = first_of(starts[0] - Duration::days(1));
+        starts.insert(0, prev);
+    }
+    let mut out: Vec<MonthTotal> = starts
+        .iter()
+        .map(|d| MonthTotal {
+            month: d.format("%Y-%m").to_string(),
+            active_secs: 0,
+            idle_secs: 0,
+            active_days: 0,
+        })
+        .collect();
+    for d in daily_totals(conn, starts[0], today)? {
+        if let Some(m) = out.iter_mut().find(|m| d.day.starts_with(&m.month)) {
+            m.active_secs += d.active_secs;
+            m.idle_secs += d.idle_secs;
+            m.active_days += i64::from(d.active_secs > 0);
+        }
+    }
+    let first_used = out
+        .iter()
+        .position(|m| m.active_secs > 0 || m.idle_secs > 0)
+        .unwrap_or(out.len() - 1);
+    Ok(out.split_off(first_used))
+}
+
 /// Every known application with its usage in the range (unused apps get 0).
 pub fn app_usage(conn: &Connection, from: &str, to: &str) -> rusqlite::Result<Vec<AppUsage>> {
     let mut stmt = conn.prepare(&format!(
@@ -837,6 +885,45 @@ mod tests {
             .unwrap()
             .and_hms_opt(h, m, 0)
             .unwrap()
+    }
+
+    #[test]
+    fn months_add_up_and_start_at_the_first_used_one() {
+        use crate::db::{self, SpanKind};
+        let conn = db::open_in_memory().unwrap();
+        let (app, _) =
+            db::get_or_create_app(&conn, "code.exe", "", || "Code".into(), at(1, 9, 0)).unwrap();
+        let used = |when: NaiveDateTime, mins: i64| {
+            let id = db::insert_usage(&conn, app, when).unwrap();
+            db::update_span(&conn, SpanKind::Usage, id, when, when + Duration::minutes(mins))
+                .unwrap();
+        };
+        let oct = |d: u32| {
+            NaiveDate::from_ymd_opt(2026, 10, d)
+                .unwrap()
+                .and_hms_opt(10, 0, 0)
+                .unwrap()
+        };
+        used(oct(3), 60);
+        used(oct(4), 30);
+        used(at(2, 9, 0), 45);
+        let today = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let months = monthly_totals(&conn, today, 12).unwrap();
+        assert_eq!(
+            months
+                .iter()
+                .map(|m| (m.month.as_str(), m.active_secs, m.active_days))
+                .collect::<Vec<_>>(),
+            [("2026-10", 5400, 2), ("2026-11", 2700, 1)],
+            "September and earlier had nothing"
+        );
+        // Across a year boundary, and nothing at all: just this month.
+        let jan = NaiveDate::from_ymd_opt(2027, 1, 15).unwrap();
+        let m = monthly_totals(&conn, jan, 4).unwrap();
+        assert_eq!(m[0].month, "2026-10");
+        assert_eq!(m.len(), 4);
+        let empty = db::open_in_memory().unwrap();
+        assert_eq!(monthly_totals(&empty, jan, 12).unwrap().len(), 1);
     }
 
     #[test]
