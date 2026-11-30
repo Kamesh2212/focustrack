@@ -453,7 +453,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 mode: p.mode.clone(),
                 packages,
                 note: Some(format!(
-                    "Focus first: do {} more productive work (on any of your devices) and it opens.",
+                    "Do {} more productive work (on any of your devices) and it opens.",
                     crate::focusfirst::fmt_left(st.target_secs - st.productive_secs)
                 )),
             }

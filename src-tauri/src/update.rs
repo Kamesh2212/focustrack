@@ -83,12 +83,17 @@ fn phone_entry(
 /// Phones: the update offered by the manifest, if newer. Blocking (network).
 #[cfg_attr(not(mobile), allow(dead_code))]
 pub fn check_phone(current: &str) -> Result<Option<UpdateInfo>, String> {
-    let manifest: serde_json::Value = ureq::get(&endpoint())
+    let manifest: serde_json::Value = match ureq::get(&endpoint())
         .timeout(std::time::Duration::from_secs(20))
         .call()
-        .map_err(|e| format!("Couldn't check for updates: {e}"))?
-        .into_json()
-        .map_err(|e| format!("Couldn't read the update information: {e}"))?;
+    {
+        Ok(r) => r,
+        // The newest release has no update information (older releases): nothing to offer.
+        Err(ureq::Error::Status(404, _)) => return Ok(None),
+        Err(e) => return Err(format!("Couldn't check for updates: {e}")),
+    }
+    .into_json()
+    .map_err(|e| format!("Couldn't read the update information: {e}"))?;
     let target = if cfg!(target_arch = "aarch64") {
         "android-aarch64"
     } else {
@@ -121,10 +126,12 @@ fn updater(app: &tauri::AppHandle) -> Result<tauri_plugin_updater::Updater, Stri
 /// Computers: the update available, checked with Tauri's updater.
 #[cfg(desktop)]
 pub async fn check_desktop(app: &tauri::AppHandle) -> Result<Option<UpdateInfo>, String> {
-    let update = updater(app)?
-        .check()
-        .await
-        .map_err(|e| format!("Couldn't check for updates: {e}"))?;
+    let update = match updater(app)?.check().await {
+        Ok(u) => u,
+        // The newest release has no update information (older releases): nothing to offer.
+        Err(tauri_plugin_updater::Error::ReleaseNotFound) => None,
+        Err(e) => return Err(format!("Couldn't check for updates: {e}")),
+    };
     Ok(update.map(|u| UpdateInfo {
         current: u.current_version.clone(),
         version: u.version.clone(),

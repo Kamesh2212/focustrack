@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FilePlus2, Link2, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
+import { isPhone, usePlatform } from "../lib/platform";
 import { useLoad } from "../lib/hooks";
 import { dayLabel, clock } from "../lib/format";
 import type { Note } from "../lib/types";
@@ -233,6 +234,7 @@ export function NotesPanel({ notebook, notebooks = [] }: { notebook?: string; no
 
 /** One-line quick note for the dashboard. */
 export function QuickNote() {
+  const phone = isPhone(usePlatform());
   const [text, setText] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const save = async () => {
@@ -256,7 +258,7 @@ export function QuickNote() {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save();
         }}
         rows={3}
-        placeholder="Jot something down… (Ctrl+Enter to save)"
+        placeholder={phone ? "Jot something down…" : "Jot something down… (Ctrl+Enter to save)"}
         className="w-full resize-none rounded-lg border border-slate-200 bg-white p-2.5 text-sm outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-900"
         aria-label="Quick note"
       />

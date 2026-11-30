@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, RefreshCw, X } from "lucide-react";
 import { api, isTauri } from "../lib/api";
+import { isPhone, usePlatform } from "../lib/platform";
 import type { UpdateInfo } from "../lib/types";
 import { Button, Card, cx } from "./ui";
 
@@ -92,6 +93,7 @@ export function UpdateBanner() {
 
 /** Settings: the version, and checking for updates by hand. */
 export function UpdatesCard() {
+  const phone = isPhone(usePlatform());
   const [state, setState] = useState<"idle" | "checking" | "latest" | "available">("idle");
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,9 +124,9 @@ export function UpdatesCard() {
             )}
           </div>
           <div className="mt-0.5 text-xs text-slate-500">
-            {update?.downloadUrl
-              ? "The new version downloads in your browser; Android asks you to confirm the install."
-              : "Updates are checked twice a day. Only updates signed by FocusTrack are installed; FocusTrack closes and opens again."}
+            {phone || update?.downloadUrl
+              ? "Checked twice a day. A new version downloads in your browser, and Android asks you to confirm the install."
+              : "Checked twice a day. Only updates signed by FocusTrack are installed; FocusTrack closes and opens again."}
           </div>
           {error && <div className={cx("mt-1 text-xs text-rose-600 dark:text-rose-400")}>{error}</div>}
         </div>
