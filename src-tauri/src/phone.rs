@@ -15,7 +15,12 @@ use tauri_plugin_focustrack_usage::{kind, UsageEvent};
 /// How far back the first import looks.
 const FIRST_IMPORT_DAYS: i64 = 7;
 /// Ignored: the notification shade and similar system surfaces.
-const IGNORED: &[&str] = &["com.android.systemui"];
+const IGNORED: &[&str] = &[
+    "com.android.systemui",
+    // "Allow … to …?" dialogs open over the app that asked.
+    "com.google.android.permissioncontroller",
+    "com.android.permissioncontroller",
+];
 
 /// An app in the foreground from `start` to `end` (Unix milliseconds).
 #[derive(Debug, Clone, PartialEq)]

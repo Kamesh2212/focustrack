@@ -17,6 +17,7 @@ function Editor({ note, notebooks, fixedNotebook, onSaved, onDelete }: {
   onDelete: () => void;
 }) {
   const [title, setTitle] = useState(note.title);
+  const [confirming, setConfirming] = useState(false);
   const [body, setBody] = useState(note.body);
   const [notebook, setNotebook] = useState(note.notebook);
   const [state, setState] = useState<SaveState>("saved");
@@ -72,16 +73,33 @@ function Editor({ note, notebooks, fixedNotebook, onSaved, onDelete }: {
         <span className={cx("shrink-0 text-xs", state === "error" ? "text-rose-600" : "text-slate-400")}>
           {state === "saving" ? "Saving…" : state === "unsaved" ? "Editing" : state === "error" ? "Couldn't save" : "Saved"}
         </span>
-        <button
-          onClick={() => {
-            // Drop unsaved edits of a note that is being deleted.
-            if (timer.current) window.clearTimeout(timer.current);
-            timer.current = null;
-            onDelete();
-          }}
-          className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950" aria-label="Delete note">
-          <Trash2 size={15} />
-        </button>
+        {confirming ? (
+          <span className="flex shrink-0 items-center gap-1 text-xs">
+            Delete this note?
+            <button
+              onClick={() => {
+                // Drop unsaved edits of a note that is being deleted.
+                if (timer.current) window.clearTimeout(timer.current);
+                timer.current = null;
+                onDelete();
+              }}
+              className="rounded px-2 py-1 font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950"
+            >
+              Delete
+            </button>
+            <button onClick={() => setConfirming(false)} className="rounded px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800">
+              Keep
+            </button>
+          </span>
+        ) : (
+          <button
+            onClick={() => setConfirming(true)}
+            className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950"
+            aria-label="Delete note"
+          >
+            <Trash2 size={15} />
+          </button>
+        )}
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">
         {!fixedNotebook && (

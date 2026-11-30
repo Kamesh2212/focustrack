@@ -266,7 +266,13 @@ export default function Dashboard() {
             <Stat
               label="Screen time"
               value={fmtDuration(d.screenSecs)}
-              hint={change === null ? "No data for yesterday" : `${change > 0 ? "▲" : change < 0 ? "▼" : ""} ${Math.abs(change)}% active vs yesterday`}
+              hint={
+                change === null
+                  ? "No data for yesterday"
+                  : change === 0
+                    ? "Same as yesterday"
+                    : `${change > 0 ? "▲" : "▼"} ${Math.abs(change)}% ${change > 0 ? "more" : "less"} than yesterday`
+              }
               tone={change === null ? "default" : change > 0 ? "bad" : "good"}
             />
             <Stat

@@ -54,7 +54,7 @@ function NameCell({ app, onSaved }: { app: AppUsage; onSaved: () => void }) {
           setName(app.name);
           setEditing(true);
         }}
-        className="rounded p-1 text-slate-400 opacity-0 hover:bg-slate-100 group-hover:opacity-100 dark:hover:bg-slate-800"
+        className="rounded p-1 text-slate-400 opacity-0 hover:bg-slate-100 group-hover:opacity-100 focus:opacity-100 dark:hover:bg-slate-800 [@media(hover:none)]:opacity-100"
         aria-label={`Rename ${app.name}`}
       >
         <Pencil size={13} />

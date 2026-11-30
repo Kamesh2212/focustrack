@@ -18,6 +18,7 @@ import { api, isTauri } from "./lib/api";
 import type { Theme } from "./lib/types";
 import { cx } from "./components/ui";
 import { isPhone, usePlatform } from "./lib/platform";
+import { UpdateBanner } from "./components/Updates";
 import Dashboard from "./pages/Dashboard";
 import Applications from "./pages/Applications";
 import Reports from "./pages/Reports";
@@ -75,6 +76,14 @@ export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
   const [menuOpen, setMenuOpen] = useState(false);
   const phone = isPhone(usePlatform());
+  // The footer says where data lives: only on this device, or synced.
+  const [synced, setSynced] = useState(false);
+  useEffect(() => {
+    const load = () => api.syncStatus().then((st) => setSynced(Boolean(st.signedIn && st.enabled))).catch(() => {});
+    load();
+    const t = setInterval(load, 60000);
+    return () => clearInterval(t);
+  }, []);
   useMusicController();
 
   // Keep clear of the phone's status and navigation bars.
@@ -146,7 +155,15 @@ export default function App() {
       <span className="text-lg font-semibold tracking-tight">FocusTrack</span>
     </div>
   );
-  const footer = `v${__APP_VERSION__} · ${isTauri ? (phone ? "All data stays on this phone" : "All data stays on this PC") : "Browser preview (sample data)"}`;
+  const footer = `v${__APP_VERSION__} · ${
+    !isTauri
+      ? "Browser preview (sample data)"
+      : synced
+        ? "Synced, end-to-end encrypted"
+        : phone
+          ? "All data stays on this phone"
+          : "All data stays on this PC"
+  }`;
   // Phones (#80): a swipe right that starts in the left part of the screen opens
   // the menu; a swipe to the left closes it. Starting from the very edge is
   // Android's own Back gesture, so the app never sees those.
@@ -208,6 +225,7 @@ export default function App() {
       </nav>
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-6xl px-4 pt-5 pb-[max(1.25rem,var(--ft-inset-bottom,0px))] md:px-8 md:py-7">
+          <UpdateBanner />
           {page === "dashboard" && <Dashboard />}
           {page === "applications" && <Applications />}
           {page === "reports" && <Reports />}

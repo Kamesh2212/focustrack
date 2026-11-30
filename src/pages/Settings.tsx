@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { UpdatesCard } from "../components/Updates";
 import { Bell, ShieldAlert, ShieldCheck } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { useLoad } from "../lib/hooks";
@@ -286,6 +287,8 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
           )}
         </Card>
         )}
+
+        <UpdatesCard />
 
         <Card title="Appearance">
           <Row title="Theme">

@@ -25,6 +25,12 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 focustrack-sync-proto = { path = "../crates/sync-proto", features = ["client"] }
 base64 = "0.22"
 tauri-plugin-focustrack-usage = { path = "../plugins/usage" }
+# Update check on phones (latest.json); computers use the updater plugin.
+ureq = { version = "2", features = ["json"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# In-app updates (#20): signed update manifests from GitHub Releases.
+tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"

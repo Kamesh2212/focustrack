@@ -1695,6 +1695,48 @@ pub async fn ensure_phone_notifications(app: AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
+/// Is a newer FocusTrack available? (#20) None when up to date.
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> CmdResult<Option<crate::update::UpdateInfo>> {
+    #[cfg(desktop)]
+    return crate::update::check_desktop(&app).await;
+    #[cfg(mobile)]
+    {
+        let current = app.package_info().version.to_string();
+        tauri::async_runtime::spawn_blocking(move || crate::update::check_phone(&current))
+            .await
+            .map_err(err)?
+    }
+}
+
+/// Computers: downloads the update (signature checked), closes FocusTrack and
+/// installs it; FocusTrack opens again afterwards. Phones download the APK
+/// from the link `check_update` gives instead.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> CmdResult<()> {
+    not_in_test_profile()?;
+    #[cfg(desktop)]
+    return crate::update::install_desktop(&app).await;
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        Err("On phones, download the new version from the link".into())
+    }
+}
+
+/// Development builds only: downloads and verifies an update without
+/// installing it (tests the signing chain). Refuses in release builds.
+#[tauri::command]
+pub async fn debug_verify_update(app: AppHandle) -> CmdResult<usize> {
+    #[cfg(all(desktop, debug_assertions))]
+    return crate::update::verify_download(&app).await;
+    #[cfg(not(all(desktop, debug_assertions)))]
+    {
+        let _ = app;
+        Err("Only in development builds".into())
+    }
+}
+
 /// Phones: website blocking through the DNS-filter VPN (#84).
 #[tauri::command]
 pub fn phone_site_blocking(

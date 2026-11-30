@@ -174,6 +174,7 @@ export function Button({
       onClick={onClick}
       disabled={disabled}
       title={title}
+      aria-label={title}
       className={cx(
         "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50",
         variant === "primary" && "bg-indigo-600 text-white hover:bg-indigo-700",

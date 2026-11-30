@@ -33,6 +33,7 @@ mod profiles;
 mod quotes;
 mod sync;
 mod tracker;
+mod update;
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -65,6 +66,13 @@ fn show_main(app: &AppHandle) {
 
 /// Lets the tracker close its open session before the process exits.
 pub(crate) fn quit(app: &AppHandle) {
+    prepare_exit(app);
+    app.exit(0);
+}
+
+/// Everything a clean exit does before the process ends (also before an update
+/// installs): stop tracking, close the open session, clear the hosts file.
+pub(crate) fn prepare_exit(app: &AppHandle) {
     let shared = app.state::<AppState>().shared.clone();
     shared.shutdown.store(true, Ordering::SeqCst);
     // Don't leave sites blocked in the hosts file after FocusTrack stops (#9).
@@ -77,7 +85,6 @@ pub(crate) fn quit(app: &AppHandle) {
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    app.exit(0);
 }
 
 #[cfg(desktop)]
@@ -158,6 +165,7 @@ pub fn run() {
                 show_main(app)
             }));
         }
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
         builder = builder.plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
@@ -343,6 +351,9 @@ pub fn run() {
             commands::open_phone_blocking,
             commands::open_app_info,
             commands::phone_site_blocking,
+            commands::check_update,
+            commands::install_update,
+            commands::debug_verify_update,
             commands::phone_blocking_status,
             commands::repair_phone_blocking,
             commands::ensure_phone_notifications,

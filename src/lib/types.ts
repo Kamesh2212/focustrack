@@ -219,6 +219,15 @@ export interface Settings {
 }
 
 /** Multi-device sync status (Settings → Account & Sync). */
+/** A newer FocusTrack (#20). */
+export interface UpdateInfo {
+  current: string;
+  version: string;
+  notes: string | null;
+  /** Phones: the APK to download. Computers install in the app. */
+  downloadUrl: string | null;
+}
+
 export interface SyncStatus {
   signedIn: boolean;
   enabled: boolean;
