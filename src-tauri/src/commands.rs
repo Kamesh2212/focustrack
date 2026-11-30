@@ -1836,7 +1836,8 @@ pub async fn sync_export(app: AppHandle, state: State<'_, AppState>) -> CmdResul
         .unwrap_or_else(|_| state.data_dir.clone());
     let file = dir.join(format!(
         "FocusTrack-export-{}.json",
-        Local::now().format("%Y-%m-%d-%H%M")
+        // Seconds too: two exports in the same minute don't overwrite each other.
+        Local::now().format("%Y-%m-%d-%H%M%S")
     ));
     let out = file.clone();
     with_sync(&state, move |h, c| crate::sync::export(h, c, &out)).await?;

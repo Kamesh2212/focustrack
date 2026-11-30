@@ -19,6 +19,7 @@ import type { Theme } from "./lib/types";
 import { cx } from "./components/ui";
 import { isPhone, usePlatform } from "./lib/platform";
 import { UpdateBanner } from "./components/Updates";
+import { useTouchTooltipReset } from "./components/charts";
 import Dashboard from "./pages/Dashboard";
 import Applications from "./pages/Applications";
 import Reports from "./pages/Reports";
@@ -76,6 +77,7 @@ export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
   const [menuOpen, setMenuOpen] = useState(false);
   const phone = isPhone(usePlatform());
+  useTouchTooltipReset();
   // The footer says where data lives: only on this device, or synced.
   const [synced, setSynced] = useState(false);
   useEffect(() => {

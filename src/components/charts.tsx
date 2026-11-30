@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   Bar,
   BarChart,
@@ -215,4 +216,30 @@ export function ProductivityChart({ days, height = 220 }: { days: DayKinds[]; he
       </BarChart>
     </ResponsiveContainer>
   );
+}
+
+/**
+ * Touch screens: a chart's tooltip stays up after the finger lifts (there's no
+ * "mouse leave" on touch). Hide every chart tooltip shortly after a touch ends.
+ */
+export function useTouchTooltipReset() {
+  useEffect(() => {
+    let timer: number | undefined;
+    const onTouchEnd = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        for (const w of document.querySelectorAll(".recharts-wrapper")) {
+          for (const el of [w, w.querySelector("svg")]) {
+            el?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
+            el?.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false, relatedTarget: document.body }));
+          }
+        }
+      }, 2500);
+    };
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener("touchend", onTouchEnd);
+      window.clearTimeout(timer);
+    };
+  }, []);
 }

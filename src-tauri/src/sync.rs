@@ -1427,7 +1427,7 @@ impl std::fmt::Display for SyncError {
             SyncError::NotSignedIn => write!(f, "Not signed in"),
             SyncError::Revoked => write!(
                 f,
-                "This device was removed from your account or signed out elsewhere. Sign in again to keep syncing."
+                "This device was signed out: it was removed from your account, or the account was deleted. Sign in again to keep syncing."
             ),
             SyncError::Client(e) => write!(f, "{e}"),
             SyncError::Db(e) => write!(f, "database error: {e}"),
