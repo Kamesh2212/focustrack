@@ -705,7 +705,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         sync.deviceName = String(a.name);
         return null;
       case "get_admin_mode":
-        return { elevated: false, enabled: false, needsAdmin: ["Genshin Impact"] };
+        return { elevated: false, enabled: false, needsAdmin: ["Genshin Impact"], needsRepair: false };
       case "enable_admin_mode":
       case "disable_admin_mode":
         return null;

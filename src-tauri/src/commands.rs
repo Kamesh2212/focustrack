@@ -608,6 +608,7 @@ pub fn set_idle_threshold(state: State<'_, AppState>, secs: u64) -> CmdResult<()
 pub fn set_autostart(app: AppHandle, enabled: bool) -> CmdResult<()> {
     #[cfg(desktop)]
     {
+        not_in_test_profile()?;
         let launcher = app.autolaunch();
         let result = if enabled {
             launcher.enable()
@@ -1456,13 +1457,19 @@ pub struct AdminMode {
     pub enabled: bool,
     /// Apps FocusTrack tried to close but couldn't (they run as administrator).
     pub needs_admin: Vec<String>,
+    /// The start-up task needs replacing (an older version's, which Windows
+    /// holds back on battery, or another copy's).
+    pub needs_repair: bool,
 }
 
 #[tauri::command]
 pub async fn get_admin_mode(state: State<'_, AppState>) -> CmdResult<AdminMode> {
-    let enabled = tauri::async_runtime::spawn_blocking(crate::admin::task_installed)
-        .await
-        .map_err(err)?;
+    let (enabled, outdated) = tauri::async_runtime::spawn_blocking(|| {
+        let on = crate::admin::task_installed();
+        (on, on && crate::admin::task_outdated())
+    })
+    .await
+    .map_err(err)?;
     let mut needs: Vec<String> = state
         .shared
         .needs_admin
@@ -1470,17 +1477,31 @@ pub async fn get_admin_mode(state: State<'_, AppState>) -> CmdResult<AdminMode> 
         .map(|s| s.iter().cloned().collect())
         .unwrap_or_default();
     needs.sort();
+    let elevated = crate::platform::is_elevated();
     Ok(AdminMode {
-        elevated: crate::platform::is_elevated(),
+        elevated,
         enabled,
         needs_admin: needs,
+        needs_repair: enabled && !elevated && (outdated || crate::admin::held_back()),
     })
 }
 
+/// Test profiles (`FOCUSTRACK_PROFILE`) run a development build: they must not
+/// point Windows' start-up entries or the administrator task at it.
+fn not_in_test_profile() -> CmdResult<()> {
+    match crate::profile::name() {
+        Some(p) => Err(format!(
+            "Not available in the test profile \"{p}\": it would change how the installed FocusTrack starts"
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Shows the Windows administrator prompt, sets up the start-up task and
-/// restarts FocusTrack with administrator rights.
+/// restarts FocusTrack with administrator rights. Also repairs an old task.
 #[tauri::command]
 pub async fn enable_admin_mode(app: AppHandle) -> CmdResult<()> {
+    not_in_test_profile()?;
     tauri::async_runtime::spawn_blocking(crate::admin::enable)
         .await
         .map_err(err)??;
@@ -1494,6 +1515,7 @@ pub async fn enable_admin_mode(app: AppHandle) -> CmdResult<()> {
 
 #[tauri::command]
 pub async fn disable_admin_mode(app: AppHandle) -> CmdResult<()> {
+    not_in_test_profile()?;
     tauri::async_runtime::spawn_blocking(crate::admin::disable)
         .await
         .map_err(err)??;

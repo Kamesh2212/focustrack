@@ -14,7 +14,7 @@ pub struct ForegroundApp {
 
 pub use imp::{
     audible_exes, close_windows, controller_idle_seconds, file_description, foreground_app,
-    foreground_pid, has_modal_dialog, idle_seconds, is_elevated, is_session_locked,
+    foreground_pid, has_modal_dialog, idle_seconds, is_elevated, is_session_locked, on_battery,
     original_file_name, process_image, processes, run_elevated, terminate, uptime_ms,
 };
 
@@ -435,6 +435,15 @@ mod imp {
         }
     }
 
+    /// Running on battery (a laptop unplugged).
+    pub fn on_battery() -> bool {
+        use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        unsafe {
+            let mut s: SYSTEM_POWER_STATUS = std::mem::zeroed();
+            GetSystemPowerStatus(&mut s) != 0 && s.ACLineStatus == 0
+        }
+    }
+
     /// Runs a program with the Windows administrator prompt (UAC) and waits
     /// for it. Returns its exit code, or None if the user said no.
     pub fn run_elevated(file: &str, args: &str) -> Option<u32> {
@@ -559,6 +568,9 @@ mod imp {
         None
     }
     pub fn is_elevated() -> bool {
+        false
+    }
+    pub fn on_battery() -> bool {
         false
     }
     pub fn run_elevated(_file: &str, _args: &str) -> Option<u32> {
