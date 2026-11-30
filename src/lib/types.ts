@@ -92,7 +92,15 @@ export interface LimitStatus {
   label: string | null;
   /** The group's other apps and websites: they count toward this limit and are blocked with it. */
   members: LimitMember[];
+  /** #31: the limit as set (dailyLimitSecs is today's, after a weekday's own limit). */
+  baseLimitSecs: number;
+  /** Seven optional limits in seconds, Monday first (null: the usual limit). Empty: none. */
+  daySecs: (number | null)[];
+  /** "week": a budget for Monday to Sunday. */
+  period: LimitPeriod;
 }
+
+export type LimitPeriod = "day" | "week";
 
 /** An app (exe or Android package) or website in a limit's group. */
 export interface LimitMember {

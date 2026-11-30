@@ -953,8 +953,25 @@ pub fn set_limit(
     reach: Option<String>,
     label: Option<String>,
     members: Option<Vec<crate::limits::LimitMember>>,
+    day_secs: Option<Vec<Option<i64>>>,
+    period: Option<String>,
 ) -> CmdResult<()> {
     let reach = reach.unwrap_or_else(|| "device".into());
+    // #31: a limit per weekday, or a weekly budget. Not given (an older
+    // caller): they stay as they are.
+    let period = period.filter(|p| !p.is_empty());
+    if period.as_deref().is_some_and(|p| p != "day" && p != "week") {
+        return Err("A limit is per day or per week".into());
+    }
+    let day_secs = day_secs
+        .map(|d| crate::limits::clean_day_secs(&d))
+        .transpose()?
+        .map(|d| serde_json::to_string(&d).unwrap_or_else(|_| "[]".into()));
+    let max = if period.as_deref() == Some("week") {
+        7 * 24 * 3600
+    } else {
+        24 * 3600
+    };
     // App groups (#6): a name and the group's other apps and websites.
     let label = label
         .map(|l| l.trim().to_string())
@@ -971,8 +988,12 @@ pub fn set_limit(
     if target_type != "app" && target_type != "website" {
         return Err("target must be an app or a website".into());
     }
-    if !(60..=24 * 3600).contains(&daily_limit_secs) {
-        return Err("Limit must be between 1 minute and 24 hours".into());
+    if !(60..=max).contains(&daily_limit_secs) {
+        return Err(if max > 24 * 3600 {
+            "A weekly limit must be between 1 minute and 168 hours".into()
+        } else {
+            "Limit must be between 1 minute and 24 hours".into()
+        });
     }
     if !(10..=99).contains(&warn_pct) {
         return Err("Warning must be between 10% and 99%".into());
@@ -993,14 +1014,16 @@ pub fn set_limit(
         .map(|m| serde_json::to_string(&m).unwrap_or_else(|_| "[]".into()));
     conn.execute(
         "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, warn_pct, block, action, enabled, reach,
-             label, members)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, COALESCE(?10, '[]'))
+             label, members, day_secs, period)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, COALESCE(?10, '[]'), COALESCE(?11, '[]'), COALESCE(?12, 'day'))
          ON CONFLICT(target_type, target_id) DO UPDATE SET
            daily_limit_secs = excluded.daily_limit_secs, warn_pct = excluded.warn_pct,
            block = excluded.block, action = excluded.action, enabled = excluded.enabled,
            reach = excluded.reach, label = excluded.label,
-           members = COALESCE(?10, usage_limits.members)",
-        params![target_type, target_id, daily_limit_secs, warn_pct, action != "notify", action, enabled, reach, label, members],
+           members = COALESCE(?10, usage_limits.members),
+           day_secs = COALESCE(?11, usage_limits.day_secs),
+           period = COALESCE(?12, usage_limits.period)",
+        params![target_type, target_id, daily_limit_secs, warn_pct, action != "notify", action, enabled, reach, label, members, day_secs, period],
     )
     .map_err(err)?;
     let id: i64 = conn

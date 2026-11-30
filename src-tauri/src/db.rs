@@ -16,7 +16,7 @@ pub const DEFAULT_IDLE_THRESHOLD_SECS: u64 = 300;
 
 /// The newest schema version `migrate` produces.
 #[cfg(test)]
-pub const SCHEMA_VERSION: i64 = 14;
+pub const SCHEMA_VERSION: i64 = 15;
 
 pub fn fmt_time(t: NaiveDateTime) -> String {
     t.format(TIME_FMT).to_string()
@@ -360,6 +360,21 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
              );
              CREATE INDEX IF NOT EXISTS idx_focus_events_day ON focus_events(day);
              PRAGMA user_version = 14;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
+    }
+
+    if version < 15 {
+        // #31: a limit can differ by weekday (`day_secs`: seven optional
+        // seconds, Monday first) or be a weekly budget (`period` = 'week').
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE usage_limits ADD COLUMN day_secs TEXT NOT NULL DEFAULT '[]';
+             ALTER TABLE usage_limits ADD COLUMN period TEXT NOT NULL DEFAULT 'day';
+             PRAGMA user_version = 15;
              COMMIT;",
         )
         .inspect_err(|_| {
@@ -1208,6 +1223,7 @@ mod tests {
                  UPDATE block_profiles SET sites = '[\"x.com\"]' WHERE name = 'Work Mode';
                  ALTER TABLE usage_limits DROP COLUMN label; ALTER TABLE usage_limits DROP COLUMN members;
                  DROP TABLE focus_events;
+                 ALTER TABLE usage_limits DROP COLUMN day_secs; ALTER TABLE usage_limits DROP COLUMN period;
                  PRAGMA user_version = 8;",
             )
             .unwrap();

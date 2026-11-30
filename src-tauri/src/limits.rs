@@ -13,7 +13,7 @@ use crate::analytics;
 use crate::blocker;
 use crate::db;
 use crate::tracker::Shared;
-use chrono::{Duration, Local, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{Datelike, Duration, Local, NaiveDateTime, NaiveTime, Timelike};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -60,6 +60,13 @@ pub struct LimitStatus {
     /// The group's other apps and websites; they count toward this limit and
     /// are blocked with it.
     pub members: Vec<LimitMember>,
+    /// #31: the limit as set; `daily_limit_secs` is today's (a weekday's own
+    /// limit replaces it).
+    pub base_limit_secs: i64,
+    /// Seven optional limits, Monday first (`None`: the usual limit).
+    pub day_secs: Vec<Option<i64>>,
+    /// `day` | `week` (a budget for Monday to Sunday).
+    pub period: String,
 }
 
 /// An app or website in a limit's group (#6).
@@ -169,7 +176,53 @@ impl LimitStatus {
     }
 }
 
+/// The limit for `day` given each weekday's own limit, if any (#31).
+pub fn limit_for_day(base: i64, day_secs: &[Option<i64>], day: &str) -> i64 {
+    crate::analytics::parse_day(day)
+        .ok()
+        .and_then(|d| {
+            day_secs
+                .get(d.weekday().num_days_from_monday() as usize)
+                .copied()
+                .flatten()
+        })
+        .unwrap_or(base)
+}
+
+/// Checks a weekday plan: seven entries, each blank or 0 to 24 hours.
+pub fn clean_day_secs(days: &[Option<i64>]) -> Result<Vec<Option<i64>>, String> {
+    if days.is_empty() {
+        return Ok(Vec::new());
+    }
+    if days.len() != 7 {
+        return Err("A weekday plan needs seven days".into());
+    }
+    if days.iter().flatten().any(|s| !(0..=24 * 3600).contains(s)) {
+        return Err("Each day's limit must be between 0 and 24 hours".into());
+    }
+    // All blank: no plan.
+    Ok(if days.iter().all(Option::is_none) {
+        Vec::new()
+    } else {
+        days.to_vec()
+    })
+}
+
+/// The Monday of `day`'s week (weekly budgets, #31).
+pub fn week_start(day: &str) -> String {
+    crate::analytics::parse_day(day)
+        .map(|d| {
+            (d - chrono::Duration::days(d.weekday().num_days_from_monday() as i64))
+                .format(crate::db::DAY_FMT)
+                .to_string()
+        })
+        .unwrap_or_else(|_| day.to_string())
+}
+
 impl LimitStatus {
+    pub fn weekly(&self) -> bool {
+        self.period == "week"
+    }
     pub fn allowed_secs(&self) -> i64 {
         self.daily_limit_secs + self.extra_secs
     }
@@ -216,7 +269,7 @@ fn limit_status_days(
                 COALESCE(ca.color, cw.color, '#94a3b8'),
                 l.daily_limit_secs, l.warn_pct, l.action, l.enabled,
                 COALESCE(o.extra_secs, 0), COALESCE(o.count, 0), COALESCE(a.exe_path, ''), l.reach,
-                l.label, l.members
+                l.label, l.members, l.day_secs, l.period
          FROM usage_limits l
          LEFT JOIN applications a ON l.target_type = 'app' AND a.id = l.target_id
          LEFT JOIN categories ca ON ca.id = a.category_id
@@ -246,29 +299,40 @@ fn limit_status_days(
             others_secs: 0,
             label: r.get(14)?,
             members: serde_json::from_str(&r.get::<_, String>(15)?).unwrap_or_default(),
+            base_limit_secs: r.get(6)?,
+            day_secs: serde_json::from_str(&r.get::<_, String>(16)?).unwrap_or_default(),
+            period: r.get(17)?,
         })
     })?;
     let mut out: Vec<LimitStatus> = rows.collect::<Result<_, _>>()?;
     for l in &mut out {
+        // #31: today's own limit, or the whole week's usage for a weekly budget.
+        let from = if l.weekly() {
+            week_start(day)
+        } else {
+            l.daily_limit_secs = limit_for_day(l.base_limit_secs, &l.day_secs, day);
+            day.to_string()
+        };
         // Launcher limits also count every program installed under the
         // launcher's folder (HoYoPlay's launcher.exe → GenshinImpact.exe) (#5).
         if l.target_type == "app" {
             l.scope = crate::identity::scope_dir(&l.key, &l.path);
         }
         let all = l.reach == "all";
-        l.used_secs = used_secs(conn, l, day, also, all)?;
+        l.used_secs = used_secs(conn, l, &from, day, also, all)?;
         if all {
-            l.others_secs = l.used_secs - used_secs(conn, l, day, also, false)?;
+            l.others_secs = l.used_secs - used_secs(conn, l, &from, day, also, false)?;
         }
     }
     Ok(out)
 }
 
-/// Seconds counted toward a limit today: this device's usage, or every
-/// synced device's (`all`, #70).
+/// Seconds counted toward a limit from `from` to `day` (one day, or the week
+/// so far): this device's usage, or every synced device's (`all`, #70).
 fn used_secs(
     conn: &Connection,
     l: &LimitStatus,
+    from: &str,
     day: &str,
     also: &str,
     all: bool,
@@ -296,9 +360,9 @@ fn used_secs(
                 &format!(
                     "SELECT COALESCE(SUM(s.duration_secs), 0) FROM usage_sessions s
                      JOIN applications a ON a.id = s.app_id
-                     WHERE s.day IN (?1, ?2) AND (?4 OR s.device_id = {own}) AND lower(a.exe_name) = ?3"
+                     WHERE (s.day BETWEEN ?5 AND ?1 OR s.day = ?2) AND (?4 OR s.device_id = {own}) AND lower(a.exe_name) = ?3"
                 ),
-                params![day, also, m.key, all],
+                params![day, also, m.key, all, from],
                 |r| r.get::<_, i64>(0),
             )?
         } else {
@@ -306,21 +370,22 @@ fn used_secs(
                 &format!(
                     "SELECT COALESCE(SUM(s.duration_secs), 0) FROM website_sessions s
                      JOIN websites w ON w.id = s.website_id
-                     WHERE s.day IN (?1, ?2) AND (?4 OR s.device_id = {own})
+                     WHERE (s.day BETWEEN ?5 AND ?1 OR s.day = ?2) AND (?4 OR s.device_id = {own})
                        AND (w.domain = ?3 OR w.domain LIKE '%.' || ?3)"
                 ),
-                params![day, also, m.key, all],
+                params![day, also, m.key, all, from],
                 |r| r.get::<_, i64>(0),
             )?
         };
     }
-    Ok(group + own_target_secs(conn, l, day, also, all)?)
+    Ok(group + own_target_secs(conn, l, from, day, also, all)?)
 }
 
 /// Seconds on the limit's own app or website.
 fn own_target_secs(
     conn: &Connection,
     l: &LimitStatus,
+    from: &str,
     day: &str,
     also: &str,
     all: bool,
@@ -331,10 +396,10 @@ fn own_target_secs(
             &format!(
                 "SELECT COALESCE(SUM(s.duration_secs), 0) FROM usage_sessions s
                  JOIN applications a ON a.id = s.app_id
-                 WHERE s.day IN (?1, ?2) AND (?5 OR s.device_id = {own})
+                 WHERE (s.day BETWEEN ?6 AND ?1 OR s.day = ?2) AND (?5 OR s.device_id = {own})
                    AND (s.app_id = ?3 OR (?4 IS NOT NULL AND instr(lower(COALESCE(a.exe_path, '')), ?4) = 1))"
             ),
-            params![day, also, l.target_id, l.scope, all],
+            params![day, also, l.target_id, l.scope, all, from],
             |r| r.get(0),
         );
     }
@@ -343,10 +408,10 @@ fn own_target_secs(
         &format!(
             "SELECT COALESCE(SUM(s.duration_secs), 0) FROM website_sessions s
              JOIN websites w ON w.id = s.website_id
-             WHERE s.day IN (?1, ?2) AND (?4 OR s.device_id = {own})
+             WHERE (s.day BETWEEN ?5 AND ?1 OR s.day = ?2) AND (?4 OR s.device_id = {own})
                AND (w.domain = ?3 OR w.domain LIKE '%.' || ?3)"
         ),
-        params![day, also, l.key, all],
+        params![day, also, l.key, all, from],
         |r| r.get(0),
     )?;
     // Across devices, the site's phone app counts too (the YouTube app for youtube.com).
@@ -355,8 +420,8 @@ fn own_target_secs(
             secs += conn.query_row::<i64, _, _>(
                 "SELECT COALESCE(SUM(s.duration_secs), 0) FROM usage_sessions s
                  JOIN applications a ON a.id = s.app_id
-                 WHERE s.day IN (?1, ?2) AND lower(a.exe_name) = ?3",
-                params![day, also, pkg],
+                 WHERE (s.day BETWEEN ?4 AND ?1 OR s.day = ?2) AND lower(a.exe_name) = ?3",
+                params![day, also, pkg, from],
                 |r| r.get(0),
             )?;
         }
@@ -453,18 +518,23 @@ pub fn limit_notices(limits: &[LimitStatus]) -> Vec<Notice> {
         } else {
             "site"
         };
+        let (period, today, until) = if l.weekly() {
+            ("Weekly", "this week", "Monday")
+        } else {
+            ("Daily", "today", "tomorrow")
+        };
         if l.exceeded() {
             let (title, body) = match l.action.as_str() {
                 "notify" => (
-                    format!("Daily limit reached: {}", l.display_name()),
-                    format!("You've used your {} limit for {} today.", fmt(l.allowed_secs()), l.display_name()),
+                    format!("{period} limit reached: {}", l.display_name()),
+                    format!("You've used your {} limit for {} {today}.", fmt(l.allowed_secs()), l.display_name()),
                 ),
                 "warn_then_block" => (
                     format!("{} closes in 1 minute", l.display_name()),
-                    format!("You've reached your {} limit. Save your work — the {kind} will be blocked until tomorrow.", fmt(l.allowed_secs())),
+                    format!("You've reached your {} limit. Save your work — the {kind} will be blocked until {until}.", fmt(l.allowed_secs())),
                 ),
                 _ => (
-                    format!("{} is blocked for today", l.display_name()),
+                    format!("{} is blocked {}", l.display_name(), if l.weekly() { "until Monday" } else { "for today" }),
                     format!("You've reached your {} limit for {}.", fmt(l.allowed_secs()), l.display_name()),
                 ),
             };
@@ -478,7 +548,7 @@ pub fn limit_notices(limits: &[LimitStatus]) -> Vec<Notice> {
                 key: format!("limit:{}:warn", l.id),
                 title: format!("{}% of your {} limit", l.warn_pct, l.display_name()),
                 body: format!(
-                    "{} used of {} today — {} left.",
+                    "{} used of {} {today} — {} left.",
                     fmt(l.used_secs),
                     fmt(l.allowed_secs()),
                     fmt(l.allowed_secs() - l.used_secs)
@@ -748,7 +818,75 @@ mod tests {
             others_secs: 0,
             label: None,
             members: Vec::new(),
+            base_limit_secs: limit,
+            day_secs: Vec::new(),
+            period: "day".into(),
         }
+    }
+
+    #[test]
+    fn weekdays_can_have_their_own_limit_and_weeks_a_budget() {
+        use crate::db::{self, SpanKind};
+        let conn = db::open_in_memory().unwrap();
+        let (game, _) =
+            db::get_or_create_app(&conn, "game.exe", "", || "Game".into(), at(9, 0)).unwrap();
+        let play = |day: u32, mins: i64| {
+            let t = chrono::NaiveDate::from_ymd_opt(2026, 11, day)
+                .unwrap()
+                .and_hms_opt(18, 0, 0)
+                .unwrap();
+            let id = db::insert_usage(&conn, game, t).unwrap();
+            db::update_span(&conn, SpanKind::Usage, id, t, t + Duration::minutes(mins)).unwrap();
+        };
+        // 2026-11-23 is a Monday. An hour a day, but none on Wednesdays and two
+        // on Saturdays.
+        let mut plan = vec![None; 7];
+        plan[2] = Some(0);
+        plan[5] = Some(7200);
+        conn.execute(
+            "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, action, day_secs)
+             VALUES ('app', ?1, 3600, 'block', ?2)",
+            params![game, serde_json::to_string(&plan).unwrap()],
+        )
+        .unwrap();
+        let on = |day: &str| limit_status(&conn, day).unwrap().remove(0);
+        assert_eq!(on("2026-11-23").daily_limit_secs, 3600);
+        assert_eq!(on("2026-11-25").daily_limit_secs, 0);
+        assert!(on("2026-11-25").exceeded(), "not at all on Wednesdays");
+        assert_eq!(on("2026-11-28").daily_limit_secs, 7200);
+        assert_eq!(on("2026-11-28").base_limit_secs, 3600);
+
+        // A weekly budget of 5 hours counts Monday to today, not last week.
+        play(22, 300); // Sunday of the week before
+        play(23, 60);
+        play(24, 90);
+        play(26, 120);
+        conn.execute(
+            "UPDATE usage_limits SET period = 'week', daily_limit_secs = 18000",
+            [],
+        )
+        .unwrap();
+        let thu = on("2026-11-26");
+        assert_eq!(thu.used_secs, (60 + 90 + 120) * 60);
+        assert_eq!(
+            thu.daily_limit_secs, 18000,
+            "weekday limits don't apply to a week"
+        );
+        assert!(!thu.exceeded());
+        play(27, 31);
+        assert!(on("2026-11-27").exceeded());
+        assert_eq!(on("2026-11-30").used_secs, 0, "a new week");
+        let n = limit_notices(&[on("2026-11-27")]);
+        assert!(n[0].title.contains("until Monday"), "{}", n[0].title);
+
+        assert!(clean_day_secs(&[Some(3600); 6]).is_err());
+        assert!(clean_day_secs(&[Some(-1), None, None, None, None, None, None]).is_err());
+        assert_eq!(
+            clean_day_secs(&[None; 7]).unwrap(),
+            Vec::<Option<i64>>::new()
+        );
+        assert_eq!(week_start("2026-11-29"), "2026-11-23");
+        assert_eq!(week_start("2026-11-23"), "2026-11-23");
     }
 
     #[test]

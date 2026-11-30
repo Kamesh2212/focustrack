@@ -564,7 +564,7 @@ fn collect_pending(
     let mut stmt = conn.prepare(
         "SELECT l.uuid, l.version, l.hlc, l.target_type, a.app_key, a.exe_name, COALESCE(a.exe_path, ''),
                 a.display_name, w.domain, l.daily_limit_secs, l.warn_pct, l.action, l.enabled, l.reach,
-                l.label, l.members
+                l.label, l.members, l.day_secs, l.period
          FROM usage_limits l
          LEFT JOIN applications a ON l.target_type = 'app' AND a.id = l.target_id
          LEFT JOIN websites w ON l.target_type = 'website' AND w.id = l.target_id
@@ -579,7 +579,9 @@ fn collect_pending(
                     "name": s(r, 7)?, "domain": s(r, 8)?, "dailyLimitSecs": r.get::<_, i64>(9)?,
                     "warnPct": r.get::<_, i64>(10)?, "action": s(r, 11)?, "enabled": r.get::<_, i64>(12)? != 0,
                     "reach": s(r, 13)?, "label": r.get::<_, Option<String>>(14)?,
-                    "members": serde_json::from_str::<Value>(&s(r, 15)?).unwrap_or_else(|_| json!([])) }),
+                    "members": serde_json::from_str::<Value>(&s(r, 15)?).unwrap_or_else(|_| json!([])),
+                    "daySecs": serde_json::from_str::<Value>(&s(r, 16)?).unwrap_or_else(|_| json!([])),
+                    "period": s(r, 17)? }),
         ))
     })?;
     for row in rows {
@@ -1220,6 +1222,23 @@ fn apply_one(conn: &Connection, env: &Envelope, b: &Value) -> rusqlite::Result<b
                     serde_json::from_value(m.clone()).unwrap_or_default();
                 let members =
                     crate::limits::clean_members(&members, Some((own, tt))).unwrap_or_default();
+                // #31: weekday limits and weekly budgets (records from older apps
+                // have neither: they stay as they are).
+                if let Some(p) = b.get("period").and_then(Value::as_str) {
+                    let days: Vec<Option<i64>> = b
+                        .get("daySecs")
+                        .and_then(|d| serde_json::from_value(d.clone()).ok())
+                        .unwrap_or_default();
+                    let days = crate::limits::clean_day_secs(&days).unwrap_or_default();
+                    conn.execute(
+                        "UPDATE usage_limits SET period = ?1, day_secs = ?2 WHERE uuid = ?3",
+                        params![
+                            if p == "week" { "week" } else { "day" },
+                            serde_json::to_string(&days).unwrap_or_else(|_| "[]".into()),
+                            env.id
+                        ],
+                    )?;
+                }
                 conn.execute(
                     "UPDATE usage_limits SET label = ?1, members = ?2 WHERE uuid = ?3",
                     params![
@@ -2863,6 +2882,22 @@ mod tests {
             .packages
             .contains(&"com.instagram.android".to_string()));
         assert_eq!(plan.limits[0].name, "Social media");
+
+        // #31: a weekly budget with its own weekday plan syncs too.
+        a.conn
+            .execute(
+                "UPDATE usage_limits SET period = 'week', daily_limit_secs = 36000,
+                     day_secs = '[null,null,null,null,null,0,0]'",
+                [],
+            )
+            .unwrap();
+        a.sync();
+        b.sync();
+        let l = &crate::limits::current_status(&b.conn, at((11, 0))).unwrap()[0];
+        assert_eq!(l.period, "week");
+        assert_eq!(l.base_limit_secs, 36000);
+        assert_eq!(l.day_secs[5], Some(0));
+        assert_eq!(l.members.len(), 2, "the group stays");
     }
 
     fn profile(name: &str, sites: &[&str]) -> crate::profiles::Profile {

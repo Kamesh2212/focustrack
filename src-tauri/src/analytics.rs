@@ -895,8 +895,14 @@ mod tests {
             db::get_or_create_app(&conn, "code.exe", "", || "Code".into(), at(1, 9, 0)).unwrap();
         let used = |when: NaiveDateTime, mins: i64| {
             let id = db::insert_usage(&conn, app, when).unwrap();
-            db::update_span(&conn, SpanKind::Usage, id, when, when + Duration::minutes(mins))
-                .unwrap();
+            db::update_span(
+                &conn,
+                SpanKind::Usage,
+                id,
+                when,
+                when + Duration::minutes(mins),
+            )
+            .unwrap();
         };
         let oct = |d: u32| {
             NaiveDate::from_ymd_opt(2026, 10, d)

@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
 import { useLoad } from "../lib/hooks";
 import { addDays, fmtDuration, today } from "../lib/format";
-import type { LimitAction, LimitMember, LimitReach, LimitStatus } from "../lib/types";
+import type { LimitPeriod, LimitAction, LimitMember, LimitReach, LimitStatus } from "../lib/types";
 import { AppBadge, Button, Card, Empty, ErrorNote, PageHeader, Segmented, Toggle, cx } from "../components/ui";
 
 type TargetType = "app" | "website";
@@ -21,7 +21,15 @@ interface Draft {
   /** App groups (#6). */
   label: string;
   members: LimitMember[];
+  /** #31: per day or a weekly budget; a day's own limit in minutes (null: the usual one). */
+  period: LimitPeriod;
+  dayMins: (number | null)[];
 }
+
+const WEEKDAYS = Array.from({ length: 7 }, (_, i) =>
+  // 2024-01-01 was a Monday.
+  new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: "short" }),
+);
 
 /** What someone typed: an exe, an Android package (com.example.app) or a website. */
 export function memberFromText(text: string): LimitMember | null {
@@ -49,7 +57,20 @@ const ACTIONS: { value: LimitAction; label: string; short: string; appDesc: stri
 const PRESETS = [15, 30, 60, 90, 120, 180];
 
 function emptyDraft(targetType: TargetType = "website"): Draft {
-  return { targetType, targetId: null, hours: 1, minutes: 0, warnPct: 80, action: "warn_then_block", enabled: true, reach: "device", label: "", members: [] };
+  return {
+    targetType,
+    targetId: null,
+    hours: 1,
+    minutes: 0,
+    warnPct: 80,
+    action: "warn_then_block",
+    enabled: true,
+    reach: "device",
+    label: "",
+    members: [],
+    period: "day",
+    dayMins: Array(7).fill(null),
+  };
 }
 
 function LimitEditor({
@@ -91,6 +112,7 @@ function LimitEditor({
     setError(null);
     if (!pick) return setError(`Choose ${d.targetType === "app" ? "an application" : "a website"}.`);
     if (limitSecs < 60) return setError("The limit must be at least 1 minute.");
+    if (d.period === "day" && limitSecs > 24 * 3600) return setError("A daily limit can be at most 24 hours.");
     try {
       let targetId: number;
       if (pick.startsWith("exe:")) {
@@ -110,6 +132,8 @@ function LimitEditor({
         reach: d.reach,
         label: d.label.trim() || null,
         members: d.members,
+        period: d.period,
+        daySecs: d.period === "day" && d.dayMins.some((m) => m !== null) ? d.dayMins.map((m) => (m === null ? null : m * 60)) : [],
       });
       onDone();
     } catch (e) {
@@ -192,14 +216,32 @@ function LimitEditor({
 
         <div className="space-y-3">
           <div className="text-sm">
-            <span className="mb-1 block text-slate-500">Daily limit</span>
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-500">{d.period === "week" ? "Limit per week (Monday to Sunday)" : "Daily limit"}</span>
+              <Segmented<LimitPeriod>
+                value={d.period}
+                onChange={(period) =>
+                  setD({
+                    ...d,
+                    period,
+                    // A week's budget starts at a week of today's limit, and back.
+                    hours: period === "week" && d.period === "day" ? Math.min(167, d.hours * 7 + Math.floor((d.minutes * 7) / 60)) : period === "day" && d.period === "week" ? Math.min(23, Math.floor(d.hours / 7)) : d.hours,
+                    minutes: period === d.period ? d.minutes : period === "week" ? (d.minutes * 7) % 60 : 0,
+                  })
+                }
+                options={[
+                  { value: "day", label: "Per day" },
+                  { value: "week", label: "Per week" },
+                ]}
+              />
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="number"
                 min={0}
-                max={23}
+                max={d.period === "week" ? 167 : 23}
                 value={d.hours}
-                onChange={(e) => setD({ ...d, hours: Math.max(0, Math.min(23, Number(e.target.value) || 0)) })}
+                onChange={(e) => setD({ ...d, hours: Math.max(0, Math.min(d.period === "week" ? 167 : 23, Number(e.target.value) || 0)) })}
                 className={cx(field, "w-16")}
                 aria-label="Hours"
               />
@@ -233,6 +275,7 @@ function LimitEditor({
                 </button>
               ))}
             </div>
+            {d.period === "day" && <DayPlan d={d} onChange={(dayMins) => setD({ ...d, dayMins })} usual={limitSecs} />}
           </div>
           <label className="flex items-center gap-2 text-sm">
             <span className="text-slate-500">Warn me at</span>
@@ -288,6 +331,68 @@ function LimitEditor({
       </div>
     </Card>
   );
+}
+
+/** #31: some weekdays can have their own limit (none at all on school days, more at the weekend). */
+function DayPlan({ d, usual, onChange }: { d: Draft; usual: number; onChange: (dayMins: (number | null)[]) => void }) {
+  const [open, setOpen] = useState(d.dayMins.some((m) => m !== null));
+  // No spinner arrows: they'd leave no room for "120" in these narrow boxes.
+  const field =
+    "w-full rounded-md border border-slate-200 bg-white px-0.5 py-1 text-center text-sm tabular [appearance:textfield] dark:border-slate-700 dark:bg-slate-900 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="mt-2 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
+        Different limits on some days…
+      </button>
+    );
+  }
+  return (
+    <div className="mt-3 rounded-lg border border-slate-200 p-2.5 dark:border-slate-700">
+      <div className="mb-1.5 flex items-center justify-between text-xs text-slate-500">
+        <span>Minutes on each day (blank: {fmtDuration(usual)}; 0: not at all)</span>
+        <button
+          type="button"
+          onClick={() => {
+            onChange(Array(7).fill(null));
+            setOpen(false);
+          }}
+          className="text-slate-500 hover:text-rose-600"
+        >
+          Clear
+        </button>
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {WEEKDAYS.map((name, i) => (
+          <label key={name} className={cx("text-center text-[11px]", i >= 5 ? "text-amber-600 dark:text-amber-400" : "text-slate-500")}>
+            {name}
+            <input
+              type="number"
+              min={0}
+              max={1440}
+              step={15}
+              value={d.dayMins[i] ?? ""}
+              placeholder={String(Math.round(usual / 60))}
+              onChange={(e) => {
+                const next = [...d.dayMins];
+                next[i] = e.target.value === "" ? null : Math.max(0, Math.min(1440, Math.round(Number(e.target.value) || 0)));
+                onChange(next);
+              }}
+              className={cx(field, "mt-0.5")}
+              aria-label={`${name} limit in minutes`}
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** "Sat 2h · Sun 2h" for a limit's own weekdays. */
+function dayPlanText(l: LimitStatus): string {
+  return l.daySecs
+    .map((s, i) => (s === null ? null : `${WEEKDAYS[i]} ${s === 0 ? "none" : fmtDuration(s)}`))
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -445,6 +550,22 @@ function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onEdit: ()
               +{fmtDuration(l.extraSecs)} today
             </span>
           )}
+          {l.period === "week" && (
+            <span
+              className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] text-violet-700 dark:bg-violet-950 dark:text-violet-300"
+              title="A budget for the whole week, Monday to Sunday."
+            >
+              weekly
+            </span>
+          )}
+          {l.period === "day" && l.daySecs.some((s) => s !== null) && (
+            <span
+              className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] text-violet-700 dark:bg-violet-950 dark:text-violet-300"
+              title={`Usually ${fmtDuration(l.baseLimitSecs)}. ${dayPlanText(l)}`}
+            >
+              varies by day
+            </span>
+          )}
         </div>
         {l.members.length > 0 && (
           <div className="mt-1 truncate text-xs text-slate-500" title={[l.name, ...l.members.map(memberLabel)].join(", ")}>
@@ -459,7 +580,7 @@ function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onEdit: ()
         </div>
         <div className="tabular mt-1.5 flex justify-between text-xs text-slate-500">
           <span>
-            {fmtDuration(l.usedSecs)} of {fmtDuration(allowed)} today
+            {fmtDuration(l.usedSecs)} of {fmtDuration(allowed)} {l.period === "week" ? "this week" : "today"}
             {l.othersSecs > 0 && ` · ${fmtDuration(l.othersSecs)} on other devices`}
           </span>
           <span className={cx(over && "font-medium text-rose-600 dark:text-rose-400", warn && "text-amber-600 dark:text-amber-400")}>
@@ -524,8 +645,10 @@ export default function Limits() {
       draft: {
         targetType: l.targetType,
         targetId: l.targetId,
-        hours: Math.floor(l.dailyLimitSecs / 3600),
-        minutes: Math.round((l.dailyLimitSecs % 3600) / 60),
+        hours: Math.floor((l.baseLimitSecs ?? l.dailyLimitSecs) / 3600),
+        minutes: Math.round(((l.baseLimitSecs ?? l.dailyLimitSecs) % 3600) / 60),
+        period: l.period ?? "day",
+        dayMins: l.daySecs?.length === 7 ? l.daySecs.map((s) => (s === null ? null : Math.round(s / 60))) : Array(7).fill(null),
         warnPct: l.warnPct,
         action: l.action,
         enabled: l.enabled,
@@ -539,7 +662,7 @@ export default function Limits() {
     <>
       <PageHeader
         title="Usage Limits"
-        subtitle="Daily limits reset at midnight. Choose whether each limit just notifies you or actually blocks the app or website."
+        subtitle="Daily limits reset at midnight, weekly ones on Monday. Choose whether each limit just notifies you or actually blocks the app or website."
         actions={
           !editor && (
             <Button variant="primary" onClick={openNew}>
