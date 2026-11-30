@@ -388,6 +388,30 @@ export interface FocusFirstConfig {
   skippedDay: string | null;
 }
 
+/** #32: the breathing pause before distracting apps and sites. */
+export interface PauseConfig {
+  enabled: boolean;
+  secs: number;
+  allowMins: number;
+}
+
+export interface PauseRequest {
+  key: string;
+  name: string;
+  secs: number;
+  allowMins: number;
+  /** Urges so far today. */
+  today: number;
+}
+
+export interface UrgeSummary {
+  blocked: number;
+  resisted: number;
+  opened: number;
+  top: { name: string; kind: "app" | "site"; count: number }[];
+  days: [string, number][];
+}
+
 /** #31: block with a profile at set times. */
 export interface Schedule {
   id: string;

@@ -16,7 +16,7 @@ pub const DEFAULT_IDLE_THRESHOLD_SECS: u64 = 300;
 
 /// The newest schema version `migrate` produces.
 #[cfg(test)]
-pub const SCHEMA_VERSION: i64 = 15;
+pub const SCHEMA_VERSION: i64 = 16;
 
 pub fn fmt_time(t: NaiveDateTime) -> String {
     t.format(TIME_FMT).to_string()
@@ -375,6 +375,30 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
              ALTER TABLE usage_limits ADD COLUMN day_secs TEXT NOT NULL DEFAULT '[]';
              ALTER TABLE usage_limits ADD COLUMN period TEXT NOT NULL DEFAULT 'day';
              PRAGMA user_version = 15;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
+    }
+
+    if version < 16 {
+        // #32: reaching for something blocked or paused, and what happened.
+        // This device only.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE IF NOT EXISTS urges (
+                 id      INTEGER PRIMARY KEY,
+                 at      TEXT NOT NULL,
+                 day     TEXT NOT NULL,
+                 kind    TEXT NOT NULL CHECK (kind IN ('app', 'site')),
+                 key     TEXT NOT NULL,
+                 name    TEXT NOT NULL DEFAULT '',
+                 outcome TEXT NOT NULL CHECK (outcome IN ('blocked', 'resisted', 'opened'))
+             );
+             CREATE INDEX IF NOT EXISTS idx_urges_day ON urges(day);
+             CREATE INDEX IF NOT EXISTS idx_urges_key ON urges(key, at);
+             PRAGMA user_version = 16;
              COMMIT;",
         )
         .inspect_err(|_| {
@@ -1224,6 +1248,7 @@ mod tests {
                  ALTER TABLE usage_limits DROP COLUMN label; ALTER TABLE usage_limits DROP COLUMN members;
                  DROP TABLE focus_events;
                  ALTER TABLE usage_limits DROP COLUMN day_secs; ALTER TABLE usage_limits DROP COLUMN period;
+                 DROP TABLE urges;
                  PRAGMA user_version = 8;",
             )
             .unwrap();

@@ -1,7 +1,7 @@
 // Sample data so the UI can be developed in a normal browser (`npm run dev`)
 // without the Rust backend. Never used inside the desktop app.
 
-import type { ScheduleStatus, Schedule,
+import type { PauseConfig, ScheduleStatus, Schedule,
   AppUsage,
   Category,
   CategoryUsage,
@@ -138,6 +138,7 @@ let nextNoteId = 4;
 
 let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
 let mockPairCode: string | null = null;
+let mockPause: PauseConfig = { enabled: false, secs: 10, allowMins: 15 };
 const STUDY_UUID = "0193f3a0-0000-7000-8000-000000000001";
 let mockSchedules: Schedule[] = [
   { id: "s1", name: "Bedtime", start: "22:30", end: "07:00", days: [true, true, true, true, true, true, true], profile: STUDY_UUID, enabled: true },
@@ -491,6 +492,17 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return appsFor(a.from, a.to);
       case "get_categories":
         return CATEGORIES;
+      case "get_pause":
+        return mockPause;
+      case "set_pause":
+        mockPause = a.config as PauseConfig;
+        return mockPause;
+      case "pause_status":
+        return { key: "steam.exe", name: "Steam", secs: 10, allowMins: mockPause.allowMins, today: 3 };
+      case "pause_answer":
+        return null;
+      case "get_urges":
+        return { blocked: 5, resisted: 3, opened: 2, top: [{ name: "youtube.com", kind: "site", count: 6 }, { name: "Steam", kind: "app", count: 4 }], days: [] };
       case "get_schedules":
         return scheduleStatus();
       case "set_schedules": {

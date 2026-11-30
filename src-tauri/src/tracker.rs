@@ -91,10 +91,15 @@ pub struct Shared {
     /// Apps to close (limits reached, focus session) — enforced by `blocker.rs`.
     pub app_blocks: Mutex<crate::blocker::AppBlocks>,
     pub focus: Mutex<Option<crate::focus::ActiveFocus>>,
-    /// Focus first is blocking: what its profile blocks (applies when no session runs).
     /// Blocking without a focus session (a schedule, #31, or Focus first),
     /// with its label for the blocker.
     pub focus_first: Mutex<Option<(String, crate::profiles::BlockPreview)>>,
+    /// #32: the pause on screen, apps opened anyway (until when), the sites
+    /// the extension pauses, and urges waiting to be recorded.
+    pub pause: Mutex<Option<crate::pause::PauseRequest>>,
+    pub pause_allowed: Mutex<HashMap<String, NaiveDateTime>>,
+    pub pause_sites: Mutex<Option<crate::pause::PauseSites>>,
+    pub urge_queue: Mutex<Vec<crate::mindful::Urge>>,
     /// Block sites in every browser through the hosts file (needs Administrator mode, #9).
     pub system_site_blocking: AtomicBool,
     /// What the hosts-file blocking is doing right now.
@@ -132,6 +137,10 @@ impl Shared {
             app_blocks: Mutex::new(crate::blocker::AppBlocks::default()),
             focus: Mutex::new(None),
             focus_first: Mutex::new(None),
+            pause: Mutex::new(None),
+            pause_allowed: Mutex::new(HashMap::new()),
+            pause_sites: Mutex::new(None),
+            urge_queue: Mutex::new(Vec::new()),
             system_site_blocking: AtomicBool::new(true),
             hosts: Mutex::new(HostsState::default()),
             website_tracking: AtomicBool::new(true),

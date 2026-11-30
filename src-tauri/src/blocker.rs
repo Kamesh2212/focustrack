@@ -316,6 +316,18 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                         None => {
                             platform::close_windows(pid);
                             asked.insert(pid, (Instant::now(), false));
+                            // #32: reaching for something blocked counts as an urge.
+                            if !matches!(reason, Reason::Unprotected(_)) {
+                                if let Ok(mut q) = shared.urge_queue.lock() {
+                                    q.push(crate::mindful::Urge {
+                                        kind: "app".into(),
+                                        key: lower.clone(),
+                                        name: reason_name(&reason).to_string(),
+                                        outcome: "blocked".into(),
+                                        at: Some(at),
+                                    });
+                                }
+                            }
                             let due = notified
                                 .get(&lower)
                                 .is_none_or(|t| t.elapsed() >= NOTIFY_EVERY);

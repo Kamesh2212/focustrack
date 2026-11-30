@@ -24,8 +24,10 @@ mod identity;
 mod insights;
 mod installed;
 mod limits;
+mod mindful;
 mod notes;
 mod pairing;
+mod pause;
 mod phone;
 mod platform;
 mod popup;
@@ -240,6 +242,9 @@ pub fn run() {
             focus::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             #[cfg(desktop)]
             blocker::spawn(app.handle().clone(), shared.clone());
+            // The pause before distracting apps, and the urge log (#32).
+            #[cfg(desktop)]
+            pause::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             // Administrator mode: bring an older start-up task up to date, or say
             // why this copy runs without administrator rights.
             #[cfg(desktop)]
@@ -299,6 +304,11 @@ pub fn run() {
             commands::get_report,
             commands::get_monthly,
             commands::get_schedules,
+            commands::get_pause,
+            commands::set_pause,
+            commands::pause_status,
+            commands::pause_answer,
+            commands::get_urges,
             commands::set_schedules,
             commands::get_history,
             commands::export_csv,

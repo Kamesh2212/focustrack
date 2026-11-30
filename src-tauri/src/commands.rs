@@ -1314,6 +1314,48 @@ pub fn quit_guard(app: &AppHandle) -> Option<QuitGuard> {
         })
 }
 
+// ------------------------------------------------------ mindful friction (#32)
+
+#[tauri::command]
+pub fn get_pause(state: State<'_, AppState>) -> CmdResult<crate::mindful::PauseConfig> {
+    let conn = conn!(state);
+    crate::mindful::load(&conn).map_err(err)
+}
+
+#[tauri::command]
+pub fn set_pause(
+    state: State<'_, AppState>,
+    config: crate::mindful::PauseConfig,
+) -> CmdResult<crate::mindful::PauseConfig> {
+    let conn = conn!(state);
+    let c = crate::mindful::set(&conn, config)?;
+    state.sync.wake();
+    Ok(c)
+}
+
+/// The pause window asks what it's pausing.
+#[tauri::command]
+pub fn pause_status(state: State<'_, AppState>) -> Option<crate::pause::PauseRequest> {
+    state.shared.pause.lock().ok().and_then(|p| p.clone())
+}
+
+/// "Open it" (for a while) or "Not now".
+#[tauri::command]
+pub fn pause_answer(app: AppHandle, state: State<'_, AppState>, open: bool) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::pause::answer(&app, &conn, &state.shared, open).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_urges(
+    state: State<'_, AppState>,
+    from: String,
+    to: String,
+) -> CmdResult<crate::mindful::UrgeSummary> {
+    let conn = conn!(state);
+    crate::mindful::summary(&conn, &from, &to).map_err(err)
+}
+
 // ------------------------------------------------------------ schedules (#31)
 
 #[tauri::command]

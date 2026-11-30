@@ -14,8 +14,9 @@ pub struct ForegroundApp {
 
 pub use imp::{
     audible_exes, close_windows, controller_idle_seconds, file_description, foreground_app,
-    foreground_pid, has_modal_dialog, idle_seconds, is_elevated, is_session_locked, on_battery,
-    original_file_name, process_image, processes, run_elevated, terminate, uptime_ms,
+    foreground_pid, has_modal_dialog, idle_seconds, is_elevated, is_session_locked,
+    minimize_windows, on_battery, original_file_name, process_image, processes, run_elevated,
+    terminate, uptime_ms,
 };
 
 /// Returns the last path component (`C:\a\b.exe` -> `b.exe`).
@@ -81,7 +82,7 @@ mod imp {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumChildWindows, EnumWindows, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
-        IsWindowVisible, PostMessageW, GW_OWNER, WM_CLOSE,
+        IsWindowVisible, PostMessageW, ShowWindow, GW_OWNER, SW_MINIMIZE, WM_CLOSE,
     };
 
     const PROCESS_TERMINATE: u32 = 0x0001;
@@ -144,6 +145,24 @@ mod imp {
             s.sent += 1;
         }
         1
+    }
+
+    unsafe extern "system" fn minimize_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let pid = lparam as u32;
+        let mut owner_pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut owner_pid);
+        if owner_pid == pid && IsWindowVisible(hwnd) != 0 && GetWindow(hwnd, GW_OWNER).is_null() {
+            ShowWindow(hwnd, SW_MINIMIZE);
+        }
+        1
+    }
+
+    /// Minimises a process's main windows ("Not now" on the pause, #32): out of
+    /// the way, nothing lost.
+    pub fn minimize_windows(pid: u32) {
+        unsafe {
+            EnumWindows(Some(minimize_cb), pid as LPARAM);
+        }
     }
 
     /// Politely asks a process's visible windows to close (lets apps offer to
@@ -597,6 +616,7 @@ mod imp {
     pub fn close_windows(_pid: u32) -> u32 {
         0
     }
+    pub fn minimize_windows(_pid: u32) {}
     pub fn terminate(_pid: u32) -> bool {
         false
     }

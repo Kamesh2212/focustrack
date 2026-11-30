@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
+import type { PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -109,6 +109,12 @@ export const api = {
   previewProfile: (profileId: number) => call<BlockPreview>("preview_profile", { profileId }),
   profiles: () => call<Profile[]>("get_profiles"),
   focusFirst: () => call<FocusFirstStatus>("get_focus_first"),
+  /** #32: the pause before distractions, and urges. */
+  pauseConfig: () => call<PauseConfig>("get_pause"),
+  setPause: (config: PauseConfig) => call<PauseConfig>("set_pause", { config }),
+  pauseStatus: () => call<PauseRequest | null>("pause_status"),
+  pauseAnswer: (open: boolean) => call<void>("pause_answer", { open }),
+  urges: (from: string, to: string) => call<UrgeSummary>("get_urges", { from, to }),
   /** #31: schedules (bedtime, school hours). Changing one that's blocking takes the phrase. */
   schedules: () => call<ScheduleStatus>("get_schedules"),
   setSchedules: (schedules: Schedule[], phrase?: string) =>

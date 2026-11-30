@@ -43,6 +43,12 @@ struct Heartbeat {
     focused: bool,
 }
 
+#[derive(Deserialize)]
+struct UrgeBody {
+    domain: String,
+    outcome: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct HeartbeatReply<'a> {
@@ -54,6 +60,8 @@ struct HeartbeatReply<'a> {
     /// "Allow only" sessions: every other site is blocked.
     focus_allow_only: Option<&'a [String]>,
     focus_ends_at: Option<String>,
+    /// #32: sites that get a breathing pause first (None: the pause is off).
+    pause: Option<crate::pause::PauseSites>,
 }
 
 #[derive(Serialize)]
@@ -534,12 +542,45 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
                 focus_blocked: &focus_blocked,
                 focus_allow_only: allow_only.as_deref(),
                 focus_ends_at: focus.map(|f| f.plan_ends_at),
+                pause: shared.pause_sites.lock().ok().and_then(|p| p.clone()),
             };
             let _ = req.respond(json_response(
                 &cors,
                 200,
                 serde_json::to_string(&reply).unwrap_or_default(),
             ));
+        }
+        // #32: the blocked page was shown, or the pause page answered.
+        (Method::Post, "/v1/urge") => {
+            if let Err((code, body)) = authorised(&req, conn, shared) {
+                let _ = req.respond(json_response(&cors, code, body.into()));
+                return;
+            }
+            let mut body = String::new();
+            let urge = req
+                .as_reader()
+                .take(4 * 1024)
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| serde_json::from_str::<UrgeBody>(&body).ok())
+                .and_then(|u| {
+                    let domain = normalize_domain(&u.domain)?;
+                    Some(crate::mindful::Urge {
+                        kind: "site".into(),
+                        key: domain.clone(),
+                        name: domain,
+                        outcome: u.outcome,
+                        at: None,
+                    })
+                });
+            let Some(urge) = urge else {
+                let _ = req.respond(json_response(&cors, 400, r#"{"error":"bad urge"}"#.into()));
+                return;
+            };
+            if let Ok(mut q) = shared.urge_queue.lock() {
+                q.push(urge);
+            }
+            let _ = req.respond(json_response(&cors, 200, r#"{"ok":true}"#.into()));
         }
         // No CORS headers: web pages' preflights fail, which is the point.
         // Preflights get CORS headers only for extension origins, so web pages fail them.
@@ -692,6 +733,22 @@ mod tests {
         );
         assert!(quote("").starts_with("HTTP/1.1 403"));
         assert!(quote("X-FocusTrack: 1\r\n").starts_with("HTTP/1.1 401"));
+        // #32: the blocked page reports an urge; only a paired extension can.
+        let urge = |extra: &str| {
+            let body = r#"{"domain":"www.YouTube.com","outcome":"blocked"}"#;
+            send(&format!(
+                "POST /v1/urge HTTP/1.1\r\n{host}\r\nOrigin: chrome-extension://abc\r\n{extra}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            ))
+        };
+        assert!(urge("X-FocusTrack: 1\r\n").starts_with("HTTP/1.1 401"));
+        assert!(urge(&tok).starts_with("HTTP/1.1 200"));
+        let queued = shared.urge_queue.lock().unwrap().clone();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(
+            (queued[0].key.as_str(), queued[0].kind.as_str()),
+            ("youtube.com", "site")
+        );
         // Status stays open (the extension checks whether the app runs), and says pairing is needed.
         let st = send(&format!(
             "GET /v1/status HTTP/1.1\r\n{host}\r\nConnection: close\r\n\r\n"
