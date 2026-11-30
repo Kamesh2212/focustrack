@@ -82,7 +82,7 @@ export default function Reports() {
             </div>
           )}
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2" title={multiDay ? "Daily usage" : "Usage by hour"}>
               {multiDay ? <DailyChart days={r.days} height={240} /> : <HourlyChart hourly={r.hourly} height={240} />}
             </Card>
@@ -91,7 +91,7 @@ export default function Reports() {
             </Card>
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card
               className="lg:col-span-2"
               title="Productivity"
@@ -114,7 +114,7 @@ export default function Reports() {
             </Card>
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card title="Applications">
               <AppList apps={r.apps} limit={10} empty="No application usage in this period." />
             </Card>

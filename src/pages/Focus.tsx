@@ -77,7 +77,7 @@ export default function Focus() {
         <FocusMusicCard />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ProfileManager />
         <Card title="History">
           <SessionHistory items={data?.history ?? []} />

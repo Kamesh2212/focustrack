@@ -73,7 +73,7 @@ export default function Websites() {
         <ExtensionStatus status={browser.data} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <label className="flex flex-1 items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 dark:border-slate-700">
@@ -92,33 +92,39 @@ export default function Websites() {
           {list.length === 0 ? (
             <Empty>{sites.loading ? "Loading…" : "No website usage in this period."}</Empty>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div>
+              {/* Phones: site with its category under it, and time; no sideways scrolling. */}
+              <table className="w-full table-fixed text-sm sm:table-auto">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
                     <th className="py-2 pr-3 font-medium">Website</th>
-                    <th className="py-2 pr-3 font-medium">Category</th>
-                    <th className="w-[26%] py-2 pr-3 font-medium">Share</th>
-                    <th className="py-2 pr-3 text-right font-medium">Visits</th>
-                    <th className="py-2 text-right font-medium">Time</th>
+                    <th className="hidden py-2 pr-3 font-medium sm:table-cell">Category</th>
+                    <th className="hidden w-[26%] py-2 pr-3 font-medium sm:table-cell">Share</th>
+                    <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">Visits</th>
+                    <th className="w-20 py-2 text-right font-medium sm:w-auto">Time</th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.map((s) => (
                     <tr key={s.id} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
-                      <td className="max-w-[240px] py-2.5 pr-3">
-                        <div className="flex items-center gap-3">
+                      <td className="py-2.5 pr-3 sm:max-w-[240px]">
+                        <div className="flex min-w-0 items-center gap-3">
                           <AppBadge name={s.domain} color={s.color} size={30} />
                           <div className="min-w-0">
                             <div className="truncate font-medium">{s.domain}</div>
                             <DeviceParts parts={s.devices} />
                           </div>
                         </div>
+                        {cats.data && (
+                          <div className="mt-1.5 pl-[42px] sm:hidden">
+                            <CategorySelect site={s} categories={cats.data} onChange={sites.reload} />
+                          </div>
+                        )}
                       </td>
-                      <td className="py-2.5 pr-3">
+                      <td className="hidden py-2.5 pr-3 sm:table-cell">
                         {cats.data && <CategorySelect site={s} categories={cats.data} onChange={sites.reload} />}
                       </td>
-                      <td className="py-2.5 pr-3">
+                      <td className="hidden py-2.5 pr-3 sm:table-cell">
                         <div className="flex items-center gap-2">
                           <Bar value={s.secs} max={max} color={s.color} />
                           <span className="tabular w-10 text-right text-xs text-slate-500">
@@ -126,8 +132,8 @@ export default function Websites() {
                           </span>
                         </div>
                       </td>
-                      <td className="tabular py-2.5 pr-3 text-right text-slate-500">{s.sessions}</td>
-                      <td className="tabular py-2.5 text-right font-medium">{fmtDuration(s.secs)}</td>
+                      <td className="tabular hidden py-2.5 pr-3 text-right text-slate-500 sm:table-cell">{s.sessions}</td>
+                      <td className="tabular py-2.5 text-right align-top font-medium sm:align-middle">{fmtDuration(s.secs)}</td>
                     </tr>
                   ))}
                 </tbody>

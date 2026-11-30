@@ -443,7 +443,7 @@ export default function Dashboard() {
       {focus.data?.active ? <FocusBanner f={focus.data.active} /> : <FocusFirstBanner />}
       {!phone && <LiveBanner live={d.live} />}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {current
           .filter((x) => x.visible)
           .map((x) => (

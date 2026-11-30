@@ -443,7 +443,7 @@ export function SyncSettings() {
       {!s ? null : recoveryKey ? (
         <RecoveryKey value={recoveryKey} onDone={() => setRecoveryKey(null)} />
       ) : !s.signedIn || s.state === "signed_out" ? (
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
             <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
               <CloudOff size={16} /> Sync is off

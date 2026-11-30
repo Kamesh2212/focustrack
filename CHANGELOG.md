@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **No more sideways scrolling on phones.** Focus Mode and Websites were wider than the screen, and the Applications,
+  Websites and device-comparison tables and the activity heatmap scrolled sideways inside their cards. Pages now
+  fit the screen: on narrow screens the tables show each item with its category under it and the time beside it
+  (share and session counts appear on wider screens), and the heatmap's cells shrink to fit.
+
 ## [1.2.3] - 2026-11-30
 
 Pre-release for testing; everything in 1.2.2, plus:

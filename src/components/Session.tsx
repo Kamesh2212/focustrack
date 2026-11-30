@@ -179,7 +179,7 @@ export function SessionStarter({
   return (
     <div>
       <ErrorNote error={error} />
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {presets.map((p) => (
           <button
             key={p.id}
@@ -199,7 +199,7 @@ export function SessionStarter({
         ))}
       </div>
 
-      <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
         {mode === "study" ? (
           <label>
             <span className="mb-1 block text-slate-500">Subject</span>
@@ -385,7 +385,7 @@ export function ActiveSession({ f, stopPhrase, onChange }: { f: FocusStatus; sto
 
   const Icon = f.phase === "focus" ? (f.mode === "study" ? Brain : Brain) : Coffee;
   return (
-    <div className="grid gap-6 lg:grid-cols-[auto_1fr]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[auto_1fr]">
       <div className="flex flex-col items-center">
         <div className="relative">
           <Ring pct={pct} phase={f.phase} />
@@ -573,7 +573,7 @@ export function ProfileManager() {
               })}
             </div>
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <ListEditor label={edit.mode === "block" ? "Also block these apps" : "Also allow these apps"} items={edit.apps} onChange={(apps) => setEdit({ ...edit, apps })} placeholder="Start typing an app, e.g. discord.exe" options={appOptions} />
             <ListEditor label={edit.mode === "block" ? "Also block these websites" : "Also allow these websites"} items={edit.sites} onChange={(sites) => setEdit({ ...edit, sites })} placeholder="e.g. reddit.com" />
           </div>

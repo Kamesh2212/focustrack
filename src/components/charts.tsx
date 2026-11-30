@@ -146,11 +146,12 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export function Heatmap({ grid }: { grid: number[][] }) {
   const max = Math.max(1, ...grid.flat());
   return (
-    <div className="overflow-x-auto">
-      <div className="inline-grid min-w-full gap-[3px]" style={{ gridTemplateColumns: "36px repeat(24, minmax(14px, 1fr))" }}>
+    // Cells shrink with the card (phones included): no sideways scrolling.
+    <div>
+      <div className="grid w-full gap-[2px] sm:gap-[3px]" style={{ gridTemplateColumns: "30px repeat(24, minmax(0, 1fr))" }}>
         <span />
         {Array.from({ length: 24 }, (_, h) => (
-          <span key={h} className="text-center text-[10px] text-slate-400">
+          <span key={h} className="overflow-visible whitespace-nowrap text-center text-[10px] text-slate-400">
             {h % 3 === 0 ? hourLabel(h) : ""}
           </span>
         ))}
