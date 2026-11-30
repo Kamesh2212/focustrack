@@ -229,6 +229,23 @@ export interface Settings {
 }
 
 /** Multi-device sync status (Settings → Account & Sync). */
+/** What quitting FocusTrack would interrupt (#10). */
+export interface QuitGuardInfo {
+  kind: "session" | "focus_first";
+  label: string;
+  rule: "allow" | "confirm" | "strict";
+  /** Strict: seconds left after asking, or null before asking. */
+  waitSecs: number | null;
+  phrase: string;
+}
+
+/** A focus session interrupted by quitting or closing FocusTrack (#10). */
+export interface FocusEvent {
+  at: string;
+  kind: "quit" | "closed";
+  label: string;
+}
+
 /** A newer FocusTrack (#20). */
 export interface UpdateInfo {
   current: string;

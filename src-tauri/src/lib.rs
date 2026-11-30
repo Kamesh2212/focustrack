@@ -73,7 +73,12 @@ pub(crate) fn quit(app: &AppHandle) {
 /// Everything a clean exit does before the process ends (also before an update
 /// installs): stop tracking, close the open session, clear the hosts file.
 pub(crate) fn prepare_exit(app: &AppHandle) {
-    let shared = app.state::<AppState>().shared.clone();
+    let state = app.state::<AppState>();
+    // A clean exit: not "closed during a session" next time (#10).
+    if let Ok(conn) = state.db.lock() {
+        let _ = db::set_setting(&conn, "clean_exit", "1");
+    }
+    let shared = state.shared.clone();
     shared.shutdown.store(true, Ordering::SeqCst);
     // Don't leave sites blocked in the hosts file after FocusTrack stops (#9).
     if platform::is_elevated() {
@@ -118,7 +123,17 @@ fn build_tray(app: &tauri::App, paused: bool) -> tauri::Result<()> {
                     eprintln!("[tray] pause toggle failed: {e}");
                 }
             }
-            "quit" => quit(app),
+            // During a focus session or Focus first, quitting takes a deliberate
+            // step in the window (#10); otherwise it quits right away.
+            "quit" => {
+                if commands::quit_guard(app).is_some() {
+                    show_main(app);
+                    use tauri::Emitter;
+                    let _ = app.emit_to("main", "ft-quit-request", ());
+                } else {
+                    quit(app);
+                }
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -209,6 +224,16 @@ pub fn run() {
             {
                 tracker::spawn(db_path.clone(), shared.clone());
                 browser::spawn_server(shared.clone(), db_path.clone());
+            }
+            // A session was running and FocusTrack didn't quit cleanly (Task
+            // Manager, a crash): record it (#10). Phones close apps all the time.
+            #[cfg(desktop)]
+            if focus::note_unclean_exit(&conn, chrono::Local::now().naive_local())? {
+                limits::notify(
+                    app.handle(),
+                    "FocusTrack was closed during a focus session",
+                    "It's noted in Focus Mode. The session carries on where it was.",
+                );
             }
             focus::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             #[cfg(desktop)]
@@ -353,6 +378,10 @@ pub fn run() {
             commands::phone_site_blocking,
             commands::check_update,
             commands::install_update,
+            commands::quit_status,
+            commands::request_quit,
+            commands::confirm_quit,
+            commands::get_focus_events,
             commands::debug_verify_update,
             commands::phone_blocking_status,
             commands::repair_phone_blocking,

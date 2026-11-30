@@ -619,6 +619,13 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "open_url":
         window.open(String(a.url), "_blank", "noopener");
         return null;
+      case "quit_status":
+        return null;
+      case "get_focus_events":
+        return [
+          { at: "2026-11-29 21:14:00", kind: "quit", label: "Deep work" },
+          { at: "2026-11-27 16:02:00", kind: "closed", label: "Pomodoro" },
+        ];
       case "check_update":
         // Preview the update banner with ?update=1
         return new URLSearchParams(window.location.search).has("update")

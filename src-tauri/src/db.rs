@@ -16,7 +16,7 @@ pub const DEFAULT_IDLE_THRESHOLD_SECS: u64 = 300;
 
 /// The newest schema version `migrate` produces.
 #[cfg(test)]
-pub const SCHEMA_VERSION: i64 = 13;
+pub const SCHEMA_VERSION: i64 = 14;
 
 pub fn fmt_time(t: NaiveDateTime) -> String {
     t.format(TIME_FMT).to_string()
@@ -339,6 +339,27 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
              ALTER TABLE usage_limits ADD COLUMN label TEXT;
              ALTER TABLE usage_limits ADD COLUMN members TEXT NOT NULL DEFAULT '[]';
              PRAGMA user_version = 13;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
+    }
+
+    if version < 14 {
+        // #10: quitting FocusTrack during a focus session, or it being closed
+        // another way (Task Manager, a crash), is recorded. This device only.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE IF NOT EXISTS focus_events (
+                 id    INTEGER PRIMARY KEY,
+                 at    TEXT NOT NULL,
+                 day   TEXT NOT NULL,
+                 kind  TEXT NOT NULL CHECK (kind IN ('quit', 'closed')),
+                 label TEXT NOT NULL DEFAULT ''
+             );
+             CREATE INDEX IF NOT EXISTS idx_focus_events_day ON focus_events(day);
+             PRAGMA user_version = 14;
              COMMIT;",
         )
         .inspect_err(|_| {
@@ -1186,6 +1207,7 @@ mod tests {
                  ALTER TABLE websites DROP COLUMN cat_synced;
                  UPDATE block_profiles SET sites = '[\"x.com\"]' WHERE name = 'Work Mode';
                  ALTER TABLE usage_limits DROP COLUMN label; ALTER TABLE usage_limits DROP COLUMN members;
+                 DROP TABLE focus_events;
                  PRAGMA user_version = 8;",
             )
             .unwrap();

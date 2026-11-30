@@ -1224,6 +1224,113 @@ pub async fn start_focus(
     Ok(status)
 }
 
+/// What quitting FocusTrack would interrupt (#10).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuitGuard {
+    /// `session` | `focus_first`
+    pub kind: String,
+    pub label: String,
+    /// What ending it early takes: `allow` | `confirm` | `strict` (sessions);
+    /// `confirm` for Focus first.
+    pub rule: String,
+    /// `strict`: seconds left before it can be ended (after asking).
+    pub wait_secs: Option<i64>,
+    pub phrase: String,
+}
+
+/// Quitting during a blocking focus session or Focus first takes a deliberate
+/// step (#10). None when nothing is blocking.
+pub fn quit_guard(app: &AppHandle) -> Option<QuitGuard> {
+    let state = app.state::<AppState>();
+    let now = Local::now().naive_local();
+    if let Ok(f) = state.shared.focus.lock() {
+        if let Some(a) = f.as_ref() {
+            let st = a.status(now);
+            if st.blocking {
+                let rule = a
+                    .profile
+                    .as_ref()
+                    .map_or("allow", |p| p.end_early.as_str())
+                    .to_string();
+                let wait_secs = a
+                    .stop_requested
+                    .map(|t| (crate::focus::STRICT_WAIT_SECS - (now - t).num_seconds()).max(0));
+                return Some(QuitGuard {
+                    kind: "session".into(),
+                    label: a.plan.label.clone(),
+                    rule,
+                    wait_secs,
+                    phrase: crate::focus::STOP_PHRASE.into(),
+                });
+            }
+        }
+    }
+    let conn = state.db.lock().ok()?;
+    crate::focusfirst::blocks(&conn, now)
+        .ok()
+        .flatten()
+        .map(|_| QuitGuard {
+            kind: "focus_first".into(),
+            label: "Focus first".into(),
+            rule: "confirm".into(),
+            wait_secs: None,
+            phrase: crate::focus::STOP_PHRASE.into(),
+        })
+}
+
+#[tauri::command]
+pub fn quit_status(app: AppHandle) -> Option<QuitGuard> {
+    quit_guard(&app)
+}
+
+/// Strict sessions: starts the one-minute wait before quitting is allowed.
+#[tauri::command]
+pub fn request_quit(state: State<'_, AppState>) -> CmdResult<i64> {
+    crate::focus::request_stop(&state.shared)
+}
+
+/// Quits FocusTrack. During a session this ends it early (its rule applies:
+/// the phrase, and the wait for strict sessions) and records it (#10); during
+/// Focus first it takes the phrase.
+#[tauri::command]
+pub fn confirm_quit(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    phrase: Option<String>,
+) -> CmdResult<()> {
+    if let Some(g) = quit_guard(&app) {
+        let now = Local::now().naive_local();
+        let phrase_ok = phrase
+            .as_deref()
+            .is_some_and(|p| p.trim().eq_ignore_ascii_case(crate::focus::STOP_PHRASE));
+        {
+            let conn = conn!(state);
+            if g.kind == "session" {
+                crate::focus::stop(&conn, &state.shared, phrase.as_deref())?;
+            } else if !phrase_ok {
+                return Err(format!(
+                    "Type \"{}\" to quit during Focus first",
+                    crate::focus::STOP_PHRASE
+                ));
+            }
+            crate::focus::record_event(&conn, "quit", &g.label, now).map_err(err)?;
+        }
+    }
+    crate::quit(&app);
+    Ok(())
+}
+
+/// Focus sessions interrupted by quitting or closing FocusTrack, last 30 days (#10).
+#[tauri::command]
+pub fn get_focus_events(state: State<'_, AppState>) -> CmdResult<Vec<crate::focus::FocusEvent>> {
+    let conn = conn!(state);
+    let from = (Local::now().date_naive() - chrono::Duration::days(30))
+        .format("%Y-%m-%d")
+        .to_string();
+    crate::focus::events(&conn, &from).map_err(err)
+}
+
 #[tauri::command]
 pub fn show_main_window(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {

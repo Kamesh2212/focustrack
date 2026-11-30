@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { LimitMember, UpdateInfo,
+import type { QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -113,6 +113,11 @@ export const api = {
   addResource: (title: string, url: string, subject: string | null) => call<void>("add_resource", { title, url, subject }),
   deleteResource: (id: number) => call<void>("delete_resource", { id }),
   openUrl: (url: string) => call<void>("open_url", { url }),
+  /** #10: what quitting would interrupt (null: nothing), and quitting on purpose. */
+  quitStatus: () => call<QuitGuardInfo | null>("quit_status"),
+  requestQuit: () => call<number>("request_quit"),
+  confirmQuit: (phrase: string | null) => call<void>("confirm_quit", { phrase }),
+  focusEvents: () => call<FocusEvent[]>("get_focus_events"),
   /** A newer FocusTrack, or null when up to date (#20). */
   checkUpdate: () => call<UpdateInfo | null>("check_update"),
   /** Computers: download, verify, install and restart. */

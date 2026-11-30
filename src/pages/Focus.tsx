@@ -8,6 +8,7 @@ import { GoalManager } from "../components/Goals";
 import { ActiveSession, FOCUS_PRESETS, ProfileManager, SessionStarter } from "../components/Session";
 import { FocusMusicCard } from "../components/FocusMusic";
 import { FocusFirstCard } from "../components/FocusFirst";
+import { InterruptionsCard } from "../components/QuitGuard";
 
 export function SessionHistory({ items }: { items: FocusRecord[] }) {
   if (!items.length) return <Empty>Completed sessions will show up here.</Empty>;
@@ -83,6 +84,8 @@ export default function Focus() {
           <SessionHistory items={data?.history ?? []} />
         </Card>
       </div>
+
+      <InterruptionsCard />
 
       <Card className="mt-4" title="Daily goals">
         <GoalManager />

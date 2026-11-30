@@ -19,6 +19,7 @@ import type { Theme } from "./lib/types";
 import { cx } from "./components/ui";
 import { isPhone, usePlatform } from "./lib/platform";
 import { UpdateBanner } from "./components/Updates";
+import { QuitDialog } from "./components/QuitGuard";
 import { useTouchTooltipReset } from "./components/charts";
 import Dashboard from "./pages/Dashboard";
 import Applications from "./pages/Applications";
@@ -228,6 +229,7 @@ export default function App() {
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-6xl px-4 pt-5 pb-[max(1.25rem,var(--ft-inset-bottom,0px))] md:px-8 md:py-7">
           <UpdateBanner />
+          <QuitDialog />
           {page === "dashboard" && <Dashboard />}
           {page === "applications" && <Applications />}
           {page === "reports" && <Reports />}

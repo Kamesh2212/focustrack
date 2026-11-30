@@ -335,6 +335,73 @@ fn persist(conn: &Connection, active: Option<&ActiveFocus>) -> rusqlite::Result<
     db::set_setting(conn, ACTIVE_KEY, &value)
 }
 
+/// An interruption of a focus session (#10): `quit` (from the app, after
+/// confirming) or `closed` (Task Manager, a crash, a forced restart).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusEvent {
+    pub at: String,
+    pub kind: String,
+    pub label: String,
+}
+
+pub fn record_event(
+    conn: &Connection,
+    kind: &str,
+    label: &str,
+    at: NaiveDateTime,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO focus_events (at, day, kind, label) VALUES (?1, ?2, ?3, ?4)",
+        params![
+            at.format("%Y-%m-%d %H:%M:%S").to_string(),
+            at.format("%Y-%m-%d").to_string(),
+            kind,
+            label
+        ],
+    )?;
+    Ok(())
+}
+
+/// Interruptions since `from` (a day), newest first.
+pub fn events(conn: &Connection, from: &str) -> rusqlite::Result<Vec<FocusEvent>> {
+    let mut stmt = conn.prepare(
+        "SELECT at, kind, label FROM focus_events WHERE day >= ?1 ORDER BY at DESC LIMIT 50",
+    )?;
+    let rows = stmt.query_map(params![from], |r| {
+        Ok(FocusEvent {
+            at: r.get(0)?,
+            kind: r.get(1)?,
+            label: r.get(2)?,
+        })
+    })?;
+    rows.collect()
+}
+
+/// The saved session's name, if one was running when FocusTrack last stopped.
+pub fn saved_label(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    Ok(db::get_setting(conn, ACTIVE_KEY)?
+        .filter(|s| !s.is_empty())
+        .and_then(|raw| serde_json::from_str::<SavedFocus>(&raw).ok())
+        .map(|s| s.plan.label))
+}
+
+/// At start-up: a session was running and FocusTrack didn't quit cleanly
+/// (Task Manager, a crash, a forced shutdown): record it (#10). Then mark this
+/// run as not yet cleanly ended.
+pub fn note_unclean_exit(conn: &Connection, at: NaiveDateTime) -> rusqlite::Result<bool> {
+    let clean = db::get_setting(conn, "clean_exit")?;
+    let mut noted = false;
+    if let Some(label) = saved_label(conn)? {
+        if clean.as_deref() == Some("0") {
+            record_event(conn, "closed", &label, at)?;
+            noted = true;
+        }
+    }
+    db::set_setting(conn, "clean_exit", "0")?;
+    Ok(noted)
+}
+
 /// Picks up a session that was running when FocusTrack quit, crashed or the PC
 /// restarted, if its plan hasn't finished yet. A phase that ended while
 /// FocusTrack wasn't running keeps only the time it actually saw and counts as
@@ -1291,6 +1358,46 @@ mod tests {
             |r| r.get(0),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn closing_focustrack_during_a_session_is_recorded() {
+        let conn = db::open_in_memory().unwrap();
+        let at = |h, m| {
+            chrono::NaiveDate::from_ymd_opt(2026, 11, 18)
+                .unwrap()
+                .and_hms_opt(h, m, 0)
+                .unwrap()
+        };
+        // First run: nothing running, nothing to record.
+        assert!(!note_unclean_exit(&conn, at(8, 0)).unwrap());
+        // A session is saved as running, and FocusTrack ends without a clean exit.
+        let saved = SavedFocus {
+            plan: plan(1, 5, 15),
+            phase: Phase::Focus,
+            round: 1,
+            session_id: 1,
+            start: "2026-11-18 09:00:00".into(),
+            end: "2026-11-18 09:25:00".into(),
+            run: None,
+        };
+        db::set_setting(&conn, ACTIVE_KEY, &serde_json::to_string(&saved).unwrap()).unwrap();
+        assert!(
+            note_unclean_exit(&conn, at(9, 10)).unwrap(),
+            "closed during the session"
+        );
+        // Clean exit (Quit from the app): nothing recorded on the next start.
+        db::set_setting(&conn, "clean_exit", "1").unwrap();
+        assert!(!note_unclean_exit(&conn, at(9, 12)).unwrap());
+        record_event(&conn, "quit", "Study", at(9, 20)).unwrap();
+        let ev = events(&conn, "2026-11-18").unwrap();
+        assert_eq!(
+            ev.iter()
+                .map(|e| (e.kind.as_str(), e.label.as_str()))
+                .collect::<Vec<_>>(),
+            [("quit", "Study"), ("closed", "Study")]
+        );
+        assert!(events(&conn, "2026-11-19").unwrap().is_empty());
     }
 
     /// Simulates FocusTrack quitting: the in-memory session and blocks are gone.
