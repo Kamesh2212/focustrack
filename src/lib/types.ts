@@ -253,6 +253,8 @@ export interface AdminMode {
   elevated: boolean;
   enabled: boolean;
   needsAdmin: string[];
+  /** The start-up task is from an older version (held back on battery) and needs replacing. */
+  needsRepair: boolean;
 }
 
 export interface DayKinds {

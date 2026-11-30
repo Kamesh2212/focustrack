@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **FocusTrack sometimes didn't start at sign-in** with Administrator mode on. Its start-up task used Windows'
+  defaults: it didn't start on battery, was stopped when the charger was unplugged, was ended after 3 days and ran
+  at below-normal priority. The task is now created without those limits, and an administrator copy replaces an
+  older task by itself. If the administrator copy can't start, FocusTrack now runs without administrator rights
+  instead of not at all, and Settings → Administrator mode offers **Repair**.
+- **Crash log**: if FocusTrack hits an unexpected error, what went wrong and where is written to `crash.log` in its
+  data folder before it closes, so crashes can be traced.
+- Test profiles (`FOCUSTRACK_PROFILE`, development only) can no longer change Windows' start-up entries or the
+  administrator task.
 - Apps typed into a blocking profile (e.g. discord.exe) are blocked even if FocusTrack hasn't seen them yet,
   such as a game installed later or a portable app; before, they were silently skipped.
 - Reports no longer scrolls sideways in a medium-sized window (the activity heatmap now scrolls inside its card).

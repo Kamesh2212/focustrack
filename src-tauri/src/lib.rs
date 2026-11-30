@@ -14,6 +14,7 @@ mod browser;
 mod categories;
 mod clock;
 mod commands;
+mod crash;
 mod db;
 mod focus;
 mod focusfirst;
@@ -169,6 +170,8 @@ pub fn run() {
         .setup(|app| {
             let data_dir = profile::data_dir(app.path().app_data_dir()?);
             std::fs::create_dir_all(&data_dir)?;
+            // From here on, an unexpected error is written to crash.log before FocusTrack ends.
+            crash::install(data_dir.clone());
             let db_path = data_dir.join("focustrack.db");
 
             let conn = db::open(&db_path)?;
@@ -202,6 +205,22 @@ pub fn run() {
             focus::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             #[cfg(desktop)]
             blocker::spawn(app.handle().clone(), shared.clone());
+            // Administrator mode: bring an older start-up task up to date, or say
+            // why this copy runs without administrator rights.
+            #[cfg(desktop)]
+            if profile::name().is_none() {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    admin::upgrade_task();
+                    if admin::held_back() {
+                        limits::notify(
+                            &handle,
+                            "FocusTrack started without administrator rights",
+                            "Windows didn't start it as administrator (its start-up task is from an older version). Open Settings → Administrator mode and choose Repair.",
+                        );
+                    }
+                });
+            }
             limits::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             let sync = sync::SyncHandle::new(data_dir.clone());
             sync::refresh_status(&sync, &conn);
