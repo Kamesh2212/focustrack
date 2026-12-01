@@ -427,7 +427,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     let session = match crate::focus::blocking_session(conn, now)? {
         Some((label, until, profile)) => {
             let preview = profile.and_then(|id| crate::focus::preview(conn, id).ok());
-            preview.map(|(_, p)| {
+            preview.map(|(profile, p)| {
                 let apps = if p.mode == "allow_only" {
                     &p.allowed_apps
                 } else {
@@ -438,6 +438,12 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                     .map(|a| a.exe_name.to_ascii_lowercase())
                     .filter(|e| is_package(e))
                     .collect();
+                // Well-known apps in the profile's categories, even before first use.
+                packages.extend(
+                    crate::categories::android_apps_in(&profile.categories)
+                        .into_iter()
+                        .map(str::to_string),
+                );
                 packages.sort();
                 packages.dedup();
                 FocusBlock {
@@ -469,6 +475,11 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 .map(|a| a.exe_name.to_ascii_lowercase())
                 .filter(|e| is_package(e))
                 .collect();
+            packages.extend(
+                crate::categories::android_apps_in(&s.categories)
+                    .into_iter()
+                    .map(str::to_string),
+            );
             packages.sort();
             packages.dedup();
             FocusBlock {
@@ -713,6 +724,39 @@ pub fn spawn<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_apps_are_blocked_before_their_first_use() {
+        let conn = db::open_in_memory().unwrap();
+        let now = Local::now()
+            .naive_local()
+            .date()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        crate::focusfirst::set(
+            &conn,
+            crate::focusfirst::Config {
+                enabled: true,
+                mins: 60,
+                ..Default::default()
+            },
+            None,
+            now,
+        )
+        .unwrap();
+        // Snapchat was never opened since FocusTrack came: Study Mode still blocks it.
+        let plan = block_plan(&conn, now).unwrap();
+        let f = plan.focus.expect("Focus first blocks");
+        assert!(
+            f.packages.contains(&"com.snapchat.android".to_string()),
+            "{:?}",
+            f.packages
+        );
+        assert!(
+            !f.packages.contains(&"com.whatsapp".to_string()),
+            "Communication isn't blocked"
+        );
+    }
 
     #[test]
     fn the_plan_lists_paused_apps_and_urges_come_back() {

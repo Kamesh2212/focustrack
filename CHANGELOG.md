@@ -48,6 +48,8 @@ All notable changes to this project are documented here. The format follows
 - Review notes: [docs/SECURITY-REVIEW-1.4.md](docs/SECURITY-REVIEW-1.4.md).
 
 ### Fixed
+- On the phone, focus sessions, schedules and Focus first now also block well-known apps in the profile's
+  categories (Snapchat, Instagram, Netflix…) that hadn't been opened since FocusTrack was installed.
 - Chart tooltips no longer stay on screen after a tap on touch screens.
 - Clearer message when a device was signed out because it was removed or the account was deleted.
 - Exported files now include the time in their names, so two exports on one day don't overwrite each other.

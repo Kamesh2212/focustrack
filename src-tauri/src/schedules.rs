@@ -240,6 +240,15 @@ pub struct Standing {
     /// `schedule` | `focus_first`
     pub kind: &'static str,
     pub name: String,
+    /// The profile's categories (the phone also blocks well-known apps in them).
+    pub categories: Vec<String>,
+}
+
+fn categories_of(conn: &Connection, profile_id: Option<i64>) -> Vec<String> {
+    profile_id
+        .and_then(|id| crate::profiles::get(conn, id).ok().flatten())
+        .map(|p| p.categories)
+        .unwrap_or_default()
 }
 
 pub fn standing(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Option<Standing>> {
@@ -253,10 +262,13 @@ pub fn standing(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Optio
                 preview: p,
                 kind: "schedule",
                 name: a.name,
+                categories: categories_of(conn, Some(a.profile_id)),
             }));
         }
     }
-    Ok(crate::focusfirst::blocks(conn, now)?.map(|(st, p)| {
+    let first = crate::focusfirst::blocks(conn, now)?;
+    let categories = categories_of(conn, first.as_ref().and_then(|(st, _)| st.profile_id));
+    Ok(first.map(|(st, p)| {
         let midnight = (now.date() + Duration::days(1))
             .and_hms_opt(0, 0, 0)
             .unwrap_or(now);
@@ -270,6 +282,7 @@ pub fn standing(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Optio
             preview: p,
             kind: "focus_first",
             name: "Focus first".into(),
+            categories,
         }
     }))
 }
