@@ -5,6 +5,7 @@ import { dayLabel, fmtDuration, pctChange, rangeFor, today, type RangeKey } from
 import { Card, DateInput, ErrorNote, PageHeader, RangePicker, Stat } from "../components/ui";
 import { CategoryDonut, DailyChart, Heatmap, HourlyChart, MonthlyChart, ProductivityChart, WeekdayChart } from "../components/charts";
 import { InsightList } from "../components/Insights";
+import { UrgesCard } from "../components/Mindful";
 import { AppList } from "../components/AppList";
 import { SiteList } from "../components/SiteList";
 import { DeviceBreakdown, DeviceComparison, DevicePicker, hasSeveral, useDeviceFilter } from "../components/Devices";
@@ -179,6 +180,7 @@ export default function Reports() {
               <Card title="Activity heatmap">
                 <Heatmap grid={r.heatmap} />
               </Card>
+              <UrgesCard from={from} to={to} />
             </div>
           </div>
         </>

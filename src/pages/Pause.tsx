@@ -60,7 +60,7 @@ export default function Pause() {
           You&apos;ve reached for a distraction {req.today} time{req.today === 1 ? "" : "s"} today.
         </p>
       )}
-      <div className="mt-2 flex w-full flex-col gap-2">
+      <div className="mt-2 flex w-full flex-col gap-2 [&>button]:justify-center">
         <Button variant="primary" onClick={() => answer(false)} disabled={busy}>
           Not now
         </Button>

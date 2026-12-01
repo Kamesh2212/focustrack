@@ -17,6 +17,26 @@ if (reason === "focus") {
   document.getElementById("how").textContent = "To end the session early, open FocusTrack → Focus Mode.";
 }
 
+// #32: reaching for a blocked site counts as an urge in FocusTrack's Reports.
+(async () => {
+  if (!domain) return;
+  try {
+    const { pairToken } = await chrome.storage.local.get("pairToken");
+    await fetch("http://127.0.0.1:17865/v1/urge", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-FocusTrack": "1",
+        ...(pairToken ? { "X-FocusTrack-Token": pairToken } : {}),
+      },
+      body: JSON.stringify({ domain, outcome: "blocked" }),
+      signal: AbortSignal.timeout(2000),
+    });
+  } catch {
+    /* not reachable */
+  }
+})();
+
 // A motivational quote from FocusTrack (#49). The app keeps the list and
 // avoids repeats; nothing is shown when it's off, unreachable or has none.
 (async () => {

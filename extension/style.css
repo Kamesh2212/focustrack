@@ -386,3 +386,60 @@ textarea {
   color: #e11d48;
   min-height: 1em;
 }
+
+/* Pause page (#32) */
+.pause .breathe {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 12px;
+}
+.pause .breathe::before,
+.pause .breathe span {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  animation: ft-breathe 8s ease-in-out infinite;
+}
+.pause .breathe span {
+  inset: 22px;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  animation-delay: 0.4s;
+}
+@keyframes ft-breathe {
+  0%,
+  100% {
+    transform: scale(0.75);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pause .breathe::before,
+  .pause .breathe span {
+    animation: none;
+  }
+}
+.pause .caps {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.pause-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.btn.secondary {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--border, #cbd5e1);
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

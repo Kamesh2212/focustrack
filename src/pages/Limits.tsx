@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AppWindow, Globe, Layers, Pencil, Plus, Trash2, X } from "lucide-react";
+import { PauseCard } from "../components/Mindful";
 import { api } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
 import { useLoad } from "../lib/hooks";
@@ -701,6 +702,9 @@ export default function Limits() {
           : "Blocked apps are asked to close first (so you can save), then closed if they're still open; they're closed again if reopened. Websites are blocked by the FocusTrack browser extension. Windows tools, File Explorer and Task Manager are never blocked. "}
         How many &quot;+15 min&quot; extensions you get per day is set in Settings.
       </p>
+      <div className="mt-4">
+        <PauseCard />
+      </div>
     </>
   );
 }

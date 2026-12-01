@@ -34,13 +34,28 @@ function matches(domain, list) {
 }
 
 async function blockState() {
-  const s = await chrome.storage.session.get(["blocked", "focusBlocked", "focusAllowOnly", "focusEndsAt"]);
+  const s = await chrome.storage.session.get(["blocked", "focusBlocked", "focusAllowOnly", "focusEndsAt", "pause"]);
   return {
     blocked: Array.isArray(s.blocked) ? s.blocked : [],
     focusBlocked: Array.isArray(s.focusBlocked) ? s.focusBlocked : [],
     focusAllowOnly: Array.isArray(s.focusAllowOnly) ? s.focusAllowOnly : null,
     focusEndsAt: s.focusEndsAt ?? null,
+    pause: s.pause && Array.isArray(s.pause.sites) ? s.pause : null,
   };
+}
+
+/**
+ * #32: sites in distracting categories get a short breathing pause first,
+ * unless the user chose to open the site in the last few minutes.
+ */
+async function pauseFirst(tab, domain, pause) {
+  if (!pause || !domain) return;
+  const site = pause.sites.find((s) => domain === s || domain.endsWith("." + s));
+  if (!site) return;
+  const { pauseAllowed = {} } = await chrome.storage.session.get("pauseAllowed");
+  if ((pauseAllowed[site] ?? 0) > Date.now()) return;
+  const q = new URLSearchParams({ d: domain, s: site, u: tab.url, t: String(pause.secs), a: String(pause.allowMins) });
+  await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`pause.html?${q}`) });
 }
 
 /** Redirects a tab to the blocked page if its site is over its limit or blocked for focus. */
@@ -52,7 +67,7 @@ async function enforce(tab, state) {
   else if (matches(domain, state.focusBlocked)) reason = "focus";
   // "Allow only" sessions: any site not on the list is blocked.
   else if (domain && state.focusAllowOnly && !matches(domain, state.focusAllowOnly)) reason = "focus";
-  if (!reason) return;
+  if (!reason) return pauseFirst(tab, domain, state.pause);
   const q = new URLSearchParams({ d: domain, r: reason });
   if (reason === "focus" && state.focusEndsAt) q.set("until", state.focusEndsAt);
   await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`blocked.html?${q}`) });
@@ -141,6 +156,7 @@ function beat() {
       focusBlocked: Array.isArray(data.focusBlocked) ? data.focusBlocked : [],
       focusAllowOnly: Array.isArray(data.focusAllowOnly) ? data.focusAllowOnly : null,
       focusEndsAt: data.focusEndsAt ?? null,
+      pause: data.pause && Array.isArray(data.pause.sites) ? data.pause : null,
     };
     const before = await blockState();
     const wasFocus = before.focusBlocked.length > 0 || before.focusAllowOnly !== null;
