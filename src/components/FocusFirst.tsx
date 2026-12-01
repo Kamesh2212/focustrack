@@ -10,7 +10,7 @@ const HOURS = [30, 60, 90, 120, 180, 240, 360];
 
 function stateText(s: FocusFirstStatus): string {
   if (!s.config.enabled) return "Off";
-  if (!s.appliesToday) return "Not today (weekdays only)";
+  if (!s.appliesToday) return s.config.devices.length > 0 ? "Not on this device" : "Not today (weekdays only)";
   if (s.skippedToday) return "Skipped today: everything is open";
   if (s.blocking) return `Blocking until you've done ${fmtDuration(s.targetSecs - s.productiveSecs)} more`;
   return "Earned for today: everything is open";
@@ -20,6 +20,9 @@ function stateText(s: FocusFirstStatus): string {
 export function FocusFirstCard() {
   const { data: s, reload } = useLoad(() => api.focusFirst(), [], 15000);
   const profiles = useLoad(() => api.profiles(), []);
+  // Which devices it applies on: only worth asking with more than one.
+  const sync = useLoad(() => api.syncStatus(), []);
+  const devices = useLoad(() => (sync.data?.signedIn ? api.syncDevices() : Promise.resolve([])), [sync.data?.signedIn]);
   const [error, setError] = useState<string | null>(null);
   // An action that needs the stop phrase, waiting for it.
   const [pending, setPending] = useState<((phrase: string) => Promise<FocusFirstStatus>) | null>(null);
@@ -86,6 +89,52 @@ export function FocusFirstCard() {
               Weekdays only
             </label>
           </div>
+
+          {(devices.data?.length ?? 0) > 1 && (
+            <div className="mt-3 text-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-slate-500">Applies on</span>
+                <label className="flex items-center gap-1.5">
+                  <input type="radio" name="ff-devices" checked={s.config.devices.length === 0} onChange={() => save({ devices: [] })} />
+                  All my devices
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="ff-devices"
+                    checked={s.config.devices.length > 0}
+                    onChange={() => save({ devices: (devices.data ?? []).filter((d) => d.current).map((d) => d.id) })}
+                  />
+                  Only some
+                </label>
+              </div>
+              {s.config.devices.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 pl-1">
+                  {devices.data!.map((d) => {
+                    const on = s.config.devices.includes(d.id);
+                    return (
+                      <label key={d.id} className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={() => {
+                            const next = on ? s.config.devices.filter((x) => x !== d.id) : [...s.config.devices, d.id];
+                            // Unticking the last one means every device; ask for that explicitly instead.
+                            if (next.length > 0) save({ devices: next });
+                          }}
+                        />
+                        {d.name}
+                        {d.current && <span className="text-xs text-slate-500">(this device)</span>}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+              {!s.appliesToday && s.config.devices.length > 0 && !devices.data!.some((d) => d.current && s.config.devices.includes(d.id)) && (
+                <p className="mt-1.5 text-xs text-slate-500">Not on this device: nothing is blocked here.</p>
+              )}
+            </div>
+          )}
 
           <div className="mt-4">
             <div className="mb-1 flex items-center gap-2 text-sm">

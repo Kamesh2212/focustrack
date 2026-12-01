@@ -25,6 +25,9 @@ pub struct Config {
     /// The day it was skipped ("2026-11-29"), if any.
     #[serde(default)]
     pub skipped_day: Option<String>,
+    /// The devices it applies on (their sync IDs); empty: every device.
+    #[serde(default)]
+    pub devices: Vec<String>,
 }
 
 impl Default for Config {
@@ -35,6 +38,7 @@ impl Default for Config {
             profile: Some(focustrack_sync_proto::name_id("profile", "Study Mode")),
             weekdays_only: false,
             skipped_day: None,
+            devices: Vec::new(),
         }
     }
 }
@@ -46,6 +50,14 @@ impl Config {
             || new.mins < self.mins
             || (new.weekdays_only && !self.weekdays_only)
             || new.profile != self.profile
+            // Fewer devices than before (all → some, or one taken off).
+            || (!new.devices.is_empty()
+                && (self.devices.is_empty() || self.devices.iter().any(|d| !new.devices.contains(d))))
+    }
+
+    /// Whether it applies on the device `me`.
+    pub fn on_device(&self, me: &str) -> bool {
+        self.devices.is_empty() || self.devices.iter().any(|d| d == me)
     }
 }
 
@@ -122,7 +134,9 @@ fn profile_of(conn: &Connection, c: &Config) -> rusqlite::Result<Option<(i64, St
 pub fn status(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Status> {
     let config = load(conn)?;
     let day = crate::limits::limit_day(conn, now)?;
-    let applies_today = config.enabled && !(config.weekdays_only && is_weekend(&day));
+    let me = db::get_setting(conn, "device_id")?.unwrap_or_default();
+    let applies_today =
+        config.enabled && config.on_device(&me) && !(config.weekdays_only && is_weekend(&day));
     let skipped_today = config.skipped_day.as_deref() == Some(day.as_str());
     let productive_secs = productive_secs(conn, &day)?;
     let target_secs = config.mins as i64 * 60;
@@ -156,6 +170,12 @@ pub fn set(
 ) -> Result<Status, String> {
     if !(15..=12 * 60).contains(&new.mins) {
         return Err("Choose between 15 minutes and 12 hours".into());
+    }
+    new.devices.retain(|d| !d.trim().is_empty());
+    new.devices.sort();
+    new.devices.dedup();
+    if new.devices.len() > 50 {
+        return Err("Too many devices".into());
     }
     let st = status(conn, now).map_err(|e| e.to_string())?;
     if st.blocking && st.config.looser(&new) && !phrase_ok(phrase) {
@@ -243,6 +263,28 @@ mod tests {
         let st = status(&conn, at(10)).unwrap();
         assert_eq!((st.productive_secs, st.blocking), (3600, false), "earned");
         assert!(blocks(&conn, at(10)).unwrap().is_none());
+    }
+
+    #[test]
+    fn it_can_apply_on_some_devices_only() {
+        let conn = db::open_in_memory().unwrap();
+        db::set_setting(&conn, "device_id", "laptop").unwrap();
+        let only = |devices: &[&str]| Config {
+            enabled: true,
+            mins: 60,
+            devices: devices.iter().map(|d| d.to_string()).collect(),
+            ..Config::default()
+        };
+        // On the phone only: this laptop doesn't block.
+        let st = set(&conn, only(&["phone"]), None, at(9)).unwrap();
+        assert!(!st.applies_today && !st.blocking);
+        // Adding this laptop is asking more: fine. It blocks here now.
+        let st = set(&conn, only(&["phone", "laptop"]), None, at(9)).unwrap();
+        assert!(st.blocking);
+        // Taking a device off while it blocks needs the phrase; all devices doesn't.
+        assert!(set(&conn, only(&["laptop"]), None, at(9)).is_err());
+        assert!(set(&conn, only(&[]), None, at(9)).unwrap().blocking);
+        assert!(set(&conn, only(&["laptop"]), Some(STOP_PHRASE), at(9)).is_ok());
     }
 
     #[test]

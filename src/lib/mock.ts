@@ -162,7 +162,7 @@ let mockPaired = [{ id: "a1b2c3d4e5f6", browser: "chrome", paired: "2026-11-30 0
 // Preview a stopped blocker with ?blocker=stopped
 const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
 let mockSites = false;
-let mockFirst: FocusFirstConfig = { enabled: false, mins: 120, profile: null, weekdaysOnly: false, skippedDay: null };
+let mockFirst: FocusFirstConfig = { enabled: false, mins: 120, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
 let mockFirstProfile = 1;
 function focusFirstStatus(): FocusFirstStatus {
   const productiveSecs = 47 * 60;
@@ -716,7 +716,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return focusFirstStatus();
       case "set_focus_first": {
         const cfg = (args as { config: FocusFirstConfig }).config;
-        const loosen = mockFirst.enabled && (!cfg.enabled || cfg.mins < mockFirst.mins);
+        const fewer = cfg.devices.length > 0 && (mockFirst.devices.length === 0 || mockFirst.devices.some((d) => !cfg.devices.includes(d)));
+        const loosen = mockFirst.enabled && (!cfg.enabled || cfg.mins < mockFirst.mins || fewer);
         if (focusFirstStatus().blocking && loosen && String(a.phrase ?? "").toLowerCase() !== "i want to stop")
           throw new Error('Type "I want to stop" to loosen Focus first');
         mockFirst = { ...cfg, skippedDay: mockFirst.skippedDay };

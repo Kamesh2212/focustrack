@@ -386,6 +386,8 @@ export interface FocusFirstConfig {
   profile: string | null;
   weekdaysOnly: boolean;
   skippedDay: string | null;
+  /** The devices it applies on (sync IDs); empty: every device. */
+  devices: string[];
 }
 
 /** #32: the breathing pause before distracting apps and sites. */
