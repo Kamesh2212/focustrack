@@ -27,10 +27,15 @@ records keystrokes, screenshots, window contents, passwords, full URLs or page c
   Idle, locked and sleeping time are handled correctly.
 - **Dashboard** you can customise: screen time, goals and to-dos, focus session, app and website usage,
   productivity summary, limits, quick note, insights.
-- **Reports**: daily, weekly, monthly and custom ranges; categories; productive vs distracting time; activity
-  heatmap; history with CSV export.
+- **Reports**: daily, weekly, monthly and custom ranges; categories; productive vs distracting time; weekdays
+  vs weekends; month by month; activity heatmap; urges; history with CSV export.
+- **Progress**: streaks (focus, staying within limits), achievements and a weekly review with a goal for the week.
 - **Usage limits** for apps and websites: notify only, warn then block, or block at the limit, with a
-  configurable number of "+15 min" extensions per day.
+  configurable number of "+15 min" extensions per day. Limits can differ by weekday, be weekly budgets, or cover
+  a group of apps and sites together.
+- **Schedules**: block with a profile at set times, such as bedtime or school hours.
+- **Pause before distractions**: a short breathing pause before opening a distracting app or site; times you
+  reach for one are counted.
 - **Focus Mode & Study Mode**: Pomodoro or custom sessions with blocking profiles (Study Mode, Work Mode, Deep
   Focus allow-only, or your own). See exactly what will be blocked before you start; access returns when the
   session ends.
@@ -43,7 +48,8 @@ records keystrokes, screenshots, window contents, passwords, full URLs or page c
 - **Focus music** (rain, ocean, noise — generated, no downloads) and a **pop-up timer** while you focus.
 - **Administrator mode** to block games that run as administrator, such as Genshin Impact, and to block
   websites in every browser (through the hosts file), private windows included.
-- **Focus first**: distracting apps and sites stay blocked each day until you've done your productive time.
+- **Focus first**: distracting apps and sites stay blocked each day until you've done your productive time
+  (on all your devices or only some).
 - **Multi-device**: one account for your PCs and Android phone. Combined and per-device screen time, the same
   app or site recognised across devices, limits that count across devices, focus sessions and goals on every
   device, and device management. Sync is optional and end-to-end encrypted.
