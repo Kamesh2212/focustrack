@@ -30,6 +30,11 @@ class BlockerService : AccessibilityService() {
     /** The block screen, drawn over everything by this service (no extra permission needed). */
     private var overlay: BlockScreen? = null
     private var overlayPkg: String? = null
+    /** #32: the pause before a distracting app, and the app it's for. */
+    private var pauseView: PauseScreen? = null
+    private var pausePkg: String? = null
+    /** Only switching to an app gets a pause, not staying in it. */
+    private var switched = false
     // The "focus is on" notification follows the plan, which FocusTrack rewrites
     // when a session starts or ends.
     private val notice = object : Runnable {
@@ -59,8 +64,12 @@ class BlockerService : AccessibilityService() {
             essentials = Blocker.essentials(this) // the default dialer or home screen may change
             essentialsAt = now
         }
+        // Left the paused app some other way (Home, Recents): the pause goes too.
+        if (pausePkg != null && pkg != pausePkg && pkg != packageName) hidePause()
+        switched = pkg != current
         current = pkg
         check()
+        switched = false
         refreshSoon(now)
     }
 
@@ -68,6 +77,7 @@ class BlockerService : AccessibilityService() {
 
     override fun onDestroy() {
         hideOverlay()
+        hidePause()
         handler.removeCallbacks(recheck)
         handler.removeCallbacks(notice)
         FocusNotice.cancel(this)
@@ -90,8 +100,16 @@ class BlockerService : AccessibilityService() {
         } catch (e: Exception) {
             Blocker.Decision.Allow
         }
+        handle(d, pkg)
+    }
+
+    private fun handle(d: Blocker.Decision, pkg: String) {
         when (d) {
-            is Blocker.Decision.Block -> block(d, pkg)
+            is Blocker.Decision.Pause -> if (switched && pausePkg != pkg) showPause(d, pkg) else handle(d.otherwise, pkg)
+            is Blocker.Decision.Block -> {
+                Blocker.urge(this, pkg, label(pkg), "blocked")
+                block(d, pkg)
+            }
             is Blocker.Decision.Warn -> {
                 val key = "${d.limitId}:${java.text.SimpleDateFormat("yyyy-MM-dd").format(java.util.Date())}"
                 if (warned.add(key)) Toast.makeText(this, d.message, Toast.LENGTH_LONG).show()
@@ -140,6 +158,66 @@ class BlockerService : AccessibilityService() {
         Log.w("FocusTrack", "block overlay failed", e)
         overlay = null
         false
+    }
+
+    /** #32: the breathing pause over the app; "Not now" goes to the home screen. */
+    private fun showPause(d: Blocker.Decision.Pause, pkg: String) {
+        val name = label(pkg)
+        try {
+            val screen = pauseView ?: PauseScreen(
+                this,
+                onNotNow = {
+                    pausePkg?.let { Blocker.urge(this, it, label(it), "resisted") }
+                    hidePause()
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                },
+                onOpen = {
+                    pausePkg?.let {
+                        Blocker.allowAfterPause(it, d.allowMins, System.currentTimeMillis())
+                        Blocker.urge(this, it, label(it), "opened")
+                    }
+                    hidePause()
+                },
+            ).also { s ->
+                // Back means "Not now".
+                s.root.isFocusableInTouchMode = true
+                s.root.setOnKeyListener { _, code, e ->
+                    if (code == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) {
+                        pausePkg?.let { Blocker.urge(this, it, label(it), "resisted") }
+                        hidePause()
+                        performGlobalAction(GLOBAL_ACTION_HOME)
+                    }
+                    code == KeyEvent.KEYCODE_BACK
+                }
+                val lp = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.OPAQUE,
+                )
+                (getSystemService(WINDOW_SERVICE) as WindowManager).addView(s.root, lp)
+                s.root.requestFocus()
+                pauseView = s
+            }
+            pausePkg = pkg
+            screen.show(name, d.secs, d.allowMins)
+        } catch (e: Exception) {
+            Log.w("FocusTrack", "pause overlay failed", e)
+            pauseView = null
+            pausePkg = null
+        }
+    }
+
+    private fun hidePause() {
+        val s = pauseView ?: return
+        s.stop()
+        pauseView = null
+        pausePkg = null
+        try {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(s.root)
+        } catch (e: Exception) {
+        }
     }
 
     private fun hideOverlay() {

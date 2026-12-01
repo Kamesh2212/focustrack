@@ -47,6 +47,9 @@ object Blocker {
         val warnFirst: Boolean,
     )
 
+    /** #32: apps that get a breathing pause first. */
+    class PauseRule(val packages: Set<String>, val secs: Int, val allowMins: Int)
+
     class Plan(
         val countedUntil: Long,
         val dayStart: Long,
@@ -55,6 +58,7 @@ object Blocker {
         val extensionsLeft: Long,
         /** Websites blocked right now (for the DNS filter, #84). */
         val sites: Set<String>,
+        val pause: PauseRule? = null,
     )
 
     sealed class Decision {
@@ -70,6 +74,38 @@ object Blocker {
             val quote: String? = null,
         ) : Decision()
         class Warn(val message: String, val limitId: Long, val inMs: Long) : Decision()
+        /** #32: pause before this app; `otherwise` is what applies if no pause is shown. */
+        class Pause(val secs: Int, val allowMins: Int, val otherwise: Decision) : Decision()
+    }
+
+    /** Apps opened anyway after a pause, until when (ms). */
+    private val pauseAllowed = HashMap<String, Long>()
+
+    @Synchronized
+    fun allowAfterPause(pkg: String, mins: Int, now: Long) {
+        pauseAllowed[pkg.lowercase()] = now + mins * 60_000L
+    }
+
+    @Synchronized
+    private fun pausedAllowed(pkg: String, now: Long): Boolean = (pauseAllowed[pkg] ?: 0L) > now
+
+    /**
+     * #32: an urge (blocked, let go after a pause, opened anyway), appended to
+     * `urges.jsonl` next to the database; FocusTrack records it in its Reports.
+     */
+    @Synchronized
+    fun urge(ctx: Context, pkg: String, name: String, outcome: String) {
+        val dir = dataDir(ctx) ?: return
+        try {
+            val line = JSONObject()
+                .put("at", System.currentTimeMillis())
+                .put("key", pkg.lowercase())
+                .put("name", name)
+                .put("outcome", outcome)
+                .toString()
+            File(dir, "urges.jsonl").appendText(line + "\n")
+        } catch (e: Exception) {
+        }
     }
 
     private var cached: Plan? = null
@@ -124,7 +160,9 @@ object Blocker {
                 l.optString("action") == "warn_then_block",
             )
         }
-        return Plan(o.optLong("countedUntil"), o.optLong("dayStart"), focus, limits, o.optLong("extensionsLeft"), strings(o, "sites"))
+        val p = o.optJSONObject("pause")
+        val pause = p?.let { PauseRule(strings(it, "packages"), it.optInt("secs", 10), it.optInt("allowMins", 15)) }
+        return Plan(o.optLong("countedUntil"), o.optLong("dayStart"), focus, limits, o.optLong("extensionsLeft"), strings(o, "sites"), pause)
     }
 
     /**
@@ -255,7 +293,12 @@ object Blocker {
             next = minOf(next, if (l.warnFirst) left - 60_000L else left)
         }
         // Re-check at least every minute: the plan and the usage keep changing.
-        return if (next == Long.MAX_VALUE) Decision.Allow else Decision.Later(minOf(next, 60_000L) + 500L)
+        val otherwise = if (next == Long.MAX_VALUE) Decision.Allow else Decision.Later(minOf(next, 60_000L) + 500L)
+        val pause = plan.pause
+        if (pause != null && app in pause.packages && !pausedAllowed(app, now)) {
+            return Decision.Pause(pause.secs, pause.allowMins, otherwise)
+        }
+        return otherwise
     }
 
     /** A website (or one of its subdomains) the plan blocks right now. */

@@ -20,7 +20,8 @@ All notable changes to this project are documented here. The format follows
 - **Focus first on some devices only**: choose which of your devices it applies on (for example only the
   phone), instead of always all of them. Taking a device off while it's blocking takes "I want to stop".
 - **Pause before distractions** (#32): opening an app or website in a distracting category first shows a short
-  breathing pause ("Do you really want to open it?"), on Windows and in the browser. Off by default (Usage Limits).
+  breathing pause ("Do you really want to open it?"), on Windows, in the browser and on Android. Off by default
+  (Usage Limits).
 - **Urges** (#32): Reports counts each time you reach for something blocked or paused, and whether you let it go.
 - **Schedules** (#31): block with a profile at set times, such as Bedtime 22:30–07:00 every night or School
   08:00–15:00 on weekdays (Focus Mode → Schedules). They sync to your other devices, including the phone; changing

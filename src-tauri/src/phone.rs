@@ -280,6 +280,9 @@ pub fn background_run(data_dir: &std::path::Path, input_json: &str) -> Backgroun
             Err(e) => out.error = Some(format!("sync: {e}")),
         }
     }
+    if let Err(e) = import_urges(&conn, data_dir) {
+        out.error.get_or_insert(format!("urges: {e}"));
+    }
     // The background job runs without the app: respect the quotes setting.
     crate::quotes::set_enabled(
         db::get_setting(&conn, "show_quotes")
@@ -314,6 +317,17 @@ pub struct BlockPlan {
     /// Websites to block right now (focus session or Focus first, used-up
     /// website limits): the phone's DNS filter answers "no such site" (#84).
     pub sites: Vec<String>,
+    /// #32: apps that get a breathing pause first (when the pause is on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pause: Option<PausePlan>,
+}
+
+#[derive(Debug, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PausePlan {
+    pub packages: Vec<String>,
+    pub secs: u32,
+    pub allow_mins: u32,
 }
 
 #[derive(Debug, serde::Serialize, PartialEq)]
@@ -494,6 +508,19 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     sites.retain(|s| crate::hosts::valid_domain(s));
     sites.sort();
     sites.dedup();
+    let cfg = crate::mindful::load(conn)?;
+    let pause = if cfg.enabled {
+        let (apps, _) = crate::mindful::targets(conn)?;
+        let mut packages: Vec<String> = apps.into_iter().filter(|a| is_package(a)).collect();
+        packages.sort();
+        Some(PausePlan {
+            packages,
+            secs: cfg.secs,
+            allow_mins: cfg.allow_mins,
+        })
+    } else {
+        None
+    };
     Ok(BlockPlan {
         counted_until,
         day_start,
@@ -501,7 +528,58 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         limits,
         extensions_left: (per_day - used).max(0),
         sites,
+        pause,
     })
+}
+
+/// One line of `urges.jsonl`, written by the phone's blocker (#32).
+#[derive(serde::Deserialize)]
+struct PhoneUrge {
+    /// Unix ms.
+    at: i64,
+    key: String,
+    #[serde(default)]
+    name: String,
+    outcome: String,
+}
+
+/// Records the urges the phone's blocker wrote (blocked apps, pause answers)
+/// and removes the file. Returns how many were new.
+pub fn import_urges(conn: &Connection, data_dir: &std::path::Path) -> Result<usize, String> {
+    let file = data_dir.join("urges.jsonl");
+    if !file.exists() {
+        return Ok(0);
+    }
+    // Move it aside first: the blocker keeps appending to a new file meanwhile.
+    let taken = data_dir.join("urges.jsonl.importing");
+    std::fs::rename(&file, &taken).map_err(|e| e.to_string())?;
+    let text = std::fs::read_to_string(&taken).unwrap_or_default();
+    let mut n = 0;
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let Ok(u) = serde_json::from_str::<PhoneUrge>(line) else {
+            continue;
+        };
+        let at = chrono::DateTime::from_timestamp_millis(u.at)
+            .map(|t| t.with_timezone(&Local).naive_local());
+        let urge = crate::mindful::Urge {
+            kind: "app".into(),
+            name: if u.name.is_empty() {
+                u.key.clone()
+            } else {
+                u.name
+            },
+            key: u.key,
+            outcome: u.outcome,
+            at,
+        };
+        if crate::mindful::record(conn, &urge, Local::now().naive_local())
+            .map_err(|e| e.to_string())?
+        {
+            n += 1;
+        }
+    }
+    let _ = std::fs::remove_file(&taken);
+    Ok(n)
 }
 
 /// Writes the plan for the blocker if it changed; returns whether it did.
@@ -619,6 +697,9 @@ pub fn spawn<R: tauri::Runtime>(
                     }
                 }
                 if let Some(dir) = db_path.parent() {
+                    if let Err(e) = import_urges(&conn, dir) {
+                        eprintln!("[phone] couldn't record urges: {e}");
+                    }
                     if let Err(e) = write_blocks(&conn, dir, &mut last_plan) {
                         eprintln!("[phone] couldn't update the block plan: {e}");
                     }
@@ -632,6 +713,68 @@ pub fn spawn<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_plan_lists_paused_apps_and_urges_come_back() {
+        let conn = db::open_in_memory().unwrap();
+        let now = Local::now().naive_local();
+        let (insta, _) = db::get_or_create_app(
+            &conn,
+            "com.instagram.android",
+            "",
+            || "Instagram".into(),
+            now,
+        )
+        .unwrap();
+        let social: i64 = conn
+            .query_row(
+                "SELECT id FROM categories WHERE name = 'Social Media'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        conn.execute(
+            "UPDATE applications SET category_id = ?1 WHERE id = ?2",
+            rusqlite::params![social, insta],
+        )
+        .unwrap();
+        assert!(
+            block_plan(&conn, now).unwrap().pause.is_none(),
+            "off by default"
+        );
+        crate::mindful::set(
+            &conn,
+            crate::mindful::PauseConfig {
+                enabled: true,
+                secs: 10,
+                allow_mins: 15,
+            },
+        )
+        .unwrap();
+        let pause = block_plan(&conn, now).unwrap().pause.unwrap();
+        assert_eq!(pause.packages, vec!["com.instagram.android".to_string()]);
+
+        let dir = std::env::temp_dir().join(format!("ft-urges-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ms = Local::now().timestamp_millis();
+        std::fs::write(
+            dir.join("urges.jsonl"),
+            format!(
+                "{{\"at\":{ms},\"key\":\"com.instagram.android\",\"name\":\"Instagram\",\"outcome\":\"resisted\"}}
+not json
+{{\"at\":{ms},\"key\":\"com.instagram.android\",\"name\":\"Instagram\",\"outcome\":\"opened\"}}
+"
+            ),
+        )
+        .unwrap();
+        assert_eq!(import_urges(&conn, &dir).unwrap(), 2);
+        assert!(!dir.join("urges.jsonl").exists());
+        assert_eq!(import_urges(&conn, &dir).unwrap(), 0, "nothing new");
+        let day = crate::limits::limit_day(&conn, now).unwrap();
+        let s = crate::mindful::summary(&conn, &day, &day).unwrap();
+        assert_eq!((s.resisted, s.opened), (1, 1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn block_plan_has_phone_limits_and_the_focus_session() {
