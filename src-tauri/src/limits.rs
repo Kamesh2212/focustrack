@@ -237,8 +237,7 @@ impl LimitStatus {
     }
 }
 
-/// All limits with today's usage.
-#[cfg(test)]
+/// All limits with their usage on `day` (also for past days: streaks, #34).
 pub fn limit_status(conn: &Connection, day: &str) -> rusqlite::Result<Vec<LimitStatus>> {
     limit_status_days(conn, day, None)
 }
@@ -761,6 +760,12 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                         "Pair your browser with FocusTrack",
                         "The browser extension now needs pairing (once) to track and block websites. Open Settings \u{2192} Website tracking \u{2192} Pair a browser.",
                     );
+                }
+                // #34: the week in review, Sunday evening (once, on one device).
+                if shared.notifications_enabled.load(Ordering::SeqCst) {
+                    if let Ok(Some((title, body))) = crate::progress::weekly_notice(&conn, now()) {
+                        notify(&app, &title, &body);
+                    }
                 }
                 if let Some(secs) = watch.observe(chrono::Utc::now(), crate::platform::uptime_ms())
                 {

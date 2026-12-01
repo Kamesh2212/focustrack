@@ -1314,6 +1314,24 @@ pub fn quit_guard(app: &AppHandle) -> Option<QuitGuard> {
         })
 }
 
+// ------------------------------------------------------------ progress (#34)
+
+#[tauri::command]
+pub fn get_progress(state: State<'_, AppState>) -> CmdResult<crate::progress::Progress> {
+    let conn = conn!(state);
+    crate::progress::progress(&conn, Local::now().date_naive()).map_err(err)
+}
+
+/// The goal for a week (its Monday): distracting time under `mins`; None clears it.
+#[tauri::command]
+pub fn set_week_goal(state: State<'_, AppState>, week: String, mins: Option<i64>) -> CmdResult<()> {
+    let week = an::parse_day(&week)?;
+    let conn = conn!(state);
+    crate::progress::set_goal(&conn, week, mins)?;
+    state.sync.wake();
+    Ok(())
+}
+
 // ------------------------------------------------------ mindful friction (#32)
 
 #[tauri::command]

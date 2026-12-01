@@ -390,6 +390,49 @@ export interface FocusFirstConfig {
   devices: string[];
 }
 
+/** #34: progress. */
+export interface Streak {
+  kind: "focus" | "limits";
+  days: number;
+  best: number;
+  available: boolean;
+}
+
+export interface Achievement {
+  id: string;
+  title: string;
+  detail: string;
+  earned: boolean;
+  /** 0 to 1 */
+  progress: number;
+}
+
+export interface WeekReview {
+  from: string;
+  to: string;
+  partial: boolean;
+  activeSecs: number;
+  prevActiveSecs: number;
+  productiveSecs: number;
+  prevProductiveSecs: number;
+  distractingSecs: number;
+  prevDistractingSecs: number;
+  focusSecs: number;
+  focusSessions: number;
+  urgesResisted: number;
+  urges: number;
+  bestDay: [string, number] | null;
+  changes: { name: string; secs: number; prevSecs: number; pct: number }[];
+  goalMins: number | null;
+}
+
+export interface ProgressData {
+  streaks: Streak[];
+  achievements: Achievement[];
+  thisWeek: WeekReview;
+  lastWeek: WeekReview;
+}
+
 /** #32: the breathing pause before distracting apps and sites. */
 export interface PauseConfig {
   enabled: boolean;

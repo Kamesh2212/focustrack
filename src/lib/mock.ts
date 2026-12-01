@@ -1,7 +1,7 @@
 // Sample data so the UI can be developed in a normal browser (`npm run dev`)
 // without the Rust backend. Never used inside the desktop app.
 
-import type { PauseConfig, ScheduleStatus, Schedule,
+import type { ProgressData, PauseConfig, ScheduleStatus, Schedule,
   AppUsage,
   Category,
   CategoryUsage,
@@ -139,6 +139,54 @@ let nextNoteId = 4;
 let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
 let mockPairCode: string | null = null;
 let mockPause: PauseConfig = { enabled: false, secs: 10, allowMins: 15 };
+let mockGoal: number | null = 420;
+function mockProgress(): ProgressData {
+  const now = new Date();
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const d = (offset: number) => {
+    const x = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + offset);
+    return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  };
+  const week = (o: number, scale: number, goal: number | null) => ({
+    from: d(o),
+    to: d(o + 6),
+    partial: o === 0,
+    activeSecs: Math.round(30 * 3600 * scale),
+    prevActiveSecs: Math.round(34 * 3600 * scale),
+    productiveSecs: Math.round(14 * 3600 * scale),
+    prevProductiveSecs: Math.round(12 * 3600 * scale),
+    distractingSecs: Math.round(6 * 3600 * scale),
+    prevDistractingSecs: Math.round(9 * 3600 * scale),
+    focusSecs: Math.round(6 * 3600 * scale),
+    focusSessions: Math.round(9 * scale),
+    urgesResisted: 7,
+    urges: 12,
+    bestDay: [d(o + 1), 4 * 3600 + 1200] as [string, number],
+    changes: [
+      { name: "Gaming", secs: 7200, prevSecs: 14400, pct: -50 },
+      { name: "Social Media", secs: 9000, prevSecs: 7200, pct: 25 },
+    ],
+    goalMins: goal,
+  });
+  return {
+    streaks: [
+      { kind: "focus", days: 4, best: 9, available: true },
+      { kind: "limits", days: 2, best: 6, available: true },
+    ],
+    achievements: [
+      { id: "first_focus", title: "First focus session", detail: "Finish a focus session.", earned: true, progress: 1 },
+      { id: "focus_10", title: "Ten sessions", detail: "Finish 10 focus sessions (23 so far).", earned: true, progress: 1 },
+      { id: "focus_hours_25", title: "25 hours of focus", detail: "19 of 25 hours focused.", earned: false, progress: 0.76 },
+      { id: "focus_week", title: "A week of focus", detail: "Focus every day for 7 days in a row (best: 9).", earned: true, progress: 1 },
+      { id: "limits_week", title: "Seven days within limits", detail: "Stay within all your daily limits for 7 days in a row (best: 6).", earned: false, progress: 6 / 7 },
+      { id: "urges_10", title: "Let it go", detail: 'Say "Not now" to a pause 10 times (7 so far).', earned: false, progress: 0.7 },
+      { id: "cut_back", title: "Gaming down 50%", detail: "Last week: 2h on Gaming, down from 4h.", earned: true, progress: 1 },
+      { id: "week_goal", title: "Weekly goal met", detail: "Set a goal for the week and keep to it.", earned: false, progress: 0 },
+    ],
+    thisWeek: week(0, 0.4, mockGoal),
+    lastWeek: week(-7, 1, null),
+  };
+}
 const STUDY_UUID = "0193f3a0-0000-7000-8000-000000000001";
 let mockSchedules: Schedule[] = [
   { id: "s1", name: "Bedtime", start: "22:30", end: "07:00", days: [true, true, true, true, true, true, true], profile: STUDY_UUID, enabled: true },
@@ -492,6 +540,11 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return appsFor(a.from, a.to);
       case "get_categories":
         return CATEGORIES;
+      case "get_progress":
+        return mockProgress();
+      case "set_week_goal":
+        mockGoal = a.mins as number | null;
+        return null;
       case "get_pause":
         return mockPause;
       case "set_pause":

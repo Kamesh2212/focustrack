@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
+import type { ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -109,6 +109,9 @@ export const api = {
   previewProfile: (profileId: number) => call<BlockPreview>("preview_profile", { profileId }),
   profiles: () => call<Profile[]>("get_profiles"),
   focusFirst: () => call<FocusFirstStatus>("get_focus_first"),
+  /** #34: streaks, achievements and the weekly review. */
+  progress: () => call<ProgressData>("get_progress"),
+  setWeekGoal: (week: string, mins: number | null) => call<void>("set_week_goal", { week, mins }),
   /** #32: the pause before distractions, and urges. */
   pauseConfig: () => call<PauseConfig>("get_pause"),
   setPause: (config: PauseConfig) => call<PauseConfig>("set_pause", { config }),

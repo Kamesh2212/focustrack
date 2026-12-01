@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import {
+import { Trophy,
   AppWindow,
   BarChart3,
   Globe,
@@ -24,6 +24,7 @@ import { useTouchTooltipReset } from "./components/charts";
 import Dashboard from "./pages/Dashboard";
 import Applications from "./pages/Applications";
 import Reports from "./pages/Reports";
+import Progress from "./pages/Progress";
 import History from "./pages/History";
 import Websites from "./pages/Websites";
 import Limits from "./pages/Limits";
@@ -33,13 +34,14 @@ import Notes from "./pages/Notes";
 import { useMusicController } from "./components/FocusMusic";
 import Settings from "./pages/Settings";
 
-type PageId = "dashboard" | "applications" | "websites" | "reports" | "focus" | "study" | "notes" | "limits" | "history" | "settings";
+type PageId = "dashboard" | "applications" | "websites" | "reports" | "progress" | "focus" | "study" | "notes" | "limits" | "history" | "settings";
 
 const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "applications", label: "Applications", icon: AppWindow },
   { id: "websites", label: "Websites", icon: Globe },
   { id: "reports", label: "Reports", icon: BarChart3 },
+  { id: "progress", label: "Progress", icon: Trophy },
   { id: "focus", label: "Focus Mode", icon: Timer },
   { id: "study", label: "Study", icon: GraduationCap },
   { id: "notes", label: "Notes", icon: NotebookPen },
@@ -233,6 +235,7 @@ export default function App() {
           {page === "dashboard" && <Dashboard />}
           {page === "applications" && <Applications />}
           {page === "reports" && <Reports />}
+          {page === "progress" && <Progress />}
           {page === "history" && <History />}
           {page === "settings" && <Settings onThemeChange={setTheme} />}
           {page === "websites" && <Websites />}

@@ -194,7 +194,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                     let (a, sites) = mindful::targets(&conn).unwrap_or_default();
                     apps = a.into_iter().collect();
                     if let Ok(mut s) = shared.pause_sites.lock() {
-                        *s = cfg.enabled.then(|| PauseSites {
+                        *s = cfg.enabled.then_some(PauseSites {
                             sites,
                             secs: cfg.secs,
                             allow_mins: cfg.allow_mins,

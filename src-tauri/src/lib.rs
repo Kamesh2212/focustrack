@@ -33,6 +33,7 @@ mod platform;
 mod popup;
 mod profile;
 mod profiles;
+mod progress;
 mod quotes;
 mod schedules;
 mod sync;
@@ -304,6 +305,8 @@ pub fn run() {
             commands::get_report,
             commands::get_monthly,
             commands::get_schedules,
+            commands::get_progress,
+            commands::set_week_goal,
             commands::get_pause,
             commands::set_pause,
             commands::pause_status,

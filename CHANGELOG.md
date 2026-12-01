@@ -13,6 +13,10 @@ All notable changes to this project are documented here. The format follows
 - **Quitting during focus takes a deliberate step** (#10): quitting FocusTrack from the tray during a focus
   session, or while Focus first is blocking, asks first (strict sessions wait out a countdown and need a typed
   phrase). Quitting, and FocusTrack being closed some other way, is listed under Interruptions in Focus Mode.
+- **Progress** (#34): a new page with streaks (days with a focus session, days within your limits), achievements
+  (such as "Gaming down 50%" or a week of focus) and a weekly review that compares the week with the one before.
+  Set a goal for the week (distracting time under a number of hours); a notification on Sunday evening sums up
+  the week.
 - **Focus first on some devices only**: choose which of your devices it applies on (for example only the
   phone), instead of always all of them. Taking a device off while it's blocking takes "I want to stop".
 - **Pause before distractions** (#32): opening an app or website in a distracting category first shows a short
