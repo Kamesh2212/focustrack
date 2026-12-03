@@ -94,6 +94,12 @@ pub struct Shared {
     /// Blocking without a focus session (a schedule, #31, or Focus first),
     /// with its label for the blocker.
     pub focus_first: Mutex<Option<(String, crate::profiles::BlockPreview)>>,
+    /// Focus first (not a schedule or session) is what blocks now.
+    pub focus_first_blocks: AtomicBool,
+    /// When the extension last said it can read LeetCode results (#108).
+    pub checker_seen: Mutex<Option<NaiveDateTime>>,
+    /// A blocked app the user just opened, to solve for (exe, name).
+    pub unlock_wanted: Mutex<Option<(String, String)>>,
     /// #32: the pause on screen, apps opened anyway (until when), the sites
     /// the extension pauses, and urges waiting to be recorded.
     pub pause: Mutex<Option<crate::pause::PauseRequest>>,
@@ -137,6 +143,9 @@ impl Shared {
             app_blocks: Mutex::new(crate::blocker::AppBlocks::default()),
             focus: Mutex::new(None),
             focus_first: Mutex::new(None),
+            focus_first_blocks: AtomicBool::new(false),
+            checker_seen: Mutex::new(None),
+            unlock_wanted: Mutex::new(None),
             pause: Mutex::new(None),
             pause_allowed: Mutex::new(HashMap::new()),
             pause_sites: Mutex::new(None),

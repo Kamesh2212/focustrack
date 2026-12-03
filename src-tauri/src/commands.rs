@@ -1256,6 +1256,92 @@ pub fn finish_challenge(
     Ok(c)
 }
 
+/// Problems that match, for browsing.
+#[tauri::command]
+pub fn find_problems(
+    state: State<'_, AppState>,
+    choice: crate::challenges::Choice,
+    text: String,
+) -> CmdResult<crate::challenges::Found> {
+    let conn = conn!(state);
+    crate::challenges::find(&conn, &choice, &text).map_err(err)
+}
+
+#[tauri::command]
+pub fn add_problem(
+    state: State<'_, AppState>,
+    link: String,
+    difficulty: String,
+) -> CmdResult<crate::challenges::Problem> {
+    let conn = conn!(state);
+    let p = crate::challenges::add(&conn, &link, "", &difficulty, &[])?;
+    state.sync.wake();
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn remove_problem(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::challenges::remove(&conn, &id)?;
+    state.sync.wake();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn swap_challenge(
+    state: State<'_, AppState>,
+    id: String,
+) -> CmdResult<crate::challenges::Challenge> {
+    let conn = conn!(state);
+    crate::challenges::swap(&conn, &id, Local::now().naive_local())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnlockStatus {
+    pub config: crate::challenges::UnlockConfig,
+    /// The browser extension can read LeetCode results right now.
+    pub checker: bool,
+    pub left: Option<i64>,
+    /// Why there can't be one now.
+    pub reason: Option<String>,
+}
+
+fn unlock_status(conn: &rusqlite::Connection, state: &AppState) -> CmdResult<UnlockStatus> {
+    let now = Local::now().naive_local();
+    let left = crate::challenges::unlock_left(conn, now);
+    Ok(UnlockStatus {
+        config: crate::challenges::unlock_config(conn).map_err(err)?,
+        checker: state.shared.checker_seen.lock().is_ok_and(|c| {
+            c.is_some_and(|t| (now - t).num_seconds() < crate::challenges::CHECKER_SECS)
+        }),
+        reason: left.as_ref().err().cloned(),
+        left: left.ok(),
+    })
+}
+
+#[tauri::command]
+pub fn get_unlock(state: State<'_, AppState>) -> CmdResult<UnlockStatus> {
+    let conn = conn!(state);
+    unlock_status(&conn, &state)
+}
+
+#[tauri::command]
+pub fn set_unlock(
+    state: State<'_, AppState>,
+    config: crate::challenges::UnlockConfig,
+    phrase: Option<String>,
+) -> CmdResult<UnlockStatus> {
+    if cfg!(mobile) {
+        return Err("Solve to unlock is for computers".into());
+    }
+    let conn = conn!(state);
+    let now = Local::now().naive_local();
+    crate::challenges::set_unlock_config(&conn, config, phrase.as_deref(), now)?;
+    crate::focus::refresh_focus_first(&conn, &state.shared, now).map_err(err)?;
+    unlock_status(&conn, &state)
+}
+
 /// Deletes a `subject`, `task` or `entry`.
 #[tauri::command]
 pub fn delete_study_item(state: State<'_, AppState>, kind: String, id: String) -> CmdResult<()> {

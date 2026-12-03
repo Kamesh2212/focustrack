@@ -619,7 +619,12 @@ pub fn refresh_focus_first(
     at: NaiveDateTime,
 ) -> rusqlite::Result<(crate::focusfirst::Status, bool)> {
     let st = crate::focusfirst::status(conn, at)?;
-    let preview = crate::schedules::standing(conn, at)?.map(|s| (s.label, s.preview));
+    let standing = crate::schedules::standing(conn, at)?;
+    shared.focus_first_blocks.store(
+        standing.as_ref().is_some_and(|s| s.kind == "focus_first"),
+        Ordering::SeqCst,
+    );
+    let preview = standing.map(|s| (s.label, s.preview));
     let changed = {
         let Ok(mut f) = shared.focus_first.lock() else {
             return Ok((st, false));
@@ -1312,6 +1317,51 @@ pub fn streak(conn: &Connection, today: chrono::NaiveDate) -> rusqlite::Result<i
     Ok(count)
 }
 
+/// Whether something Focus first blocks can be solved for right now.
+pub fn can_unlock(shared: &Shared, at: NaiveDateTime) -> bool {
+    let session = shared
+        .focus
+        .lock()
+        .is_ok_and(|f| f.as_ref().is_some_and(|a| a.blocking_now()));
+    let checked = shared
+        .checker_seen
+        .lock()
+        .is_ok_and(|c| c.is_some_and(|t| (at - t).num_seconds() < crate::challenges::CHECKER_SECS));
+    !session && checked && shared.focus_first_blocks.load(Ordering::SeqCst)
+}
+
+/// A blocked app was opened during Focus first: its LeetCode problem opens in
+/// the browser, if solving to unlock is on.
+#[cfg(desktop)]
+fn app_unlock(app: &tauri::AppHandle, conn: &Connection, shared: &Shared) {
+    let wanted = shared.unlock_wanted.lock().ok().and_then(|mut w| w.take());
+    let Some((key, name)) = wanted else {
+        return;
+    };
+    if !can_unlock(shared, now()) {
+        return;
+    }
+    let u = crate::challenges::Unlock {
+        kind: "app".into(),
+        key,
+        name: name.clone(),
+    };
+    let Ok(c) = crate::challenges::start_unlock(conn, u, now()) else {
+        return;
+    };
+    use tauri_plugin_opener::OpenerExt;
+    let _ = app.opener().open_url(&c.url, None::<&str>);
+    notify(
+        app,
+        &format!("Solve \"{}\" to open {name}", c.title),
+        &format!(
+            "You have {} minutes. Accepted on LeetCode opens {name} for {} minutes.",
+            crate::challenges::UNLOCK_LIMIT_MINS,
+            crate::challenges::UNLOCK_OPEN_MINS
+        ),
+    );
+}
+
 /// "Bedtime is on until 07:00", once each time a schedule starts blocking (#31).
 fn schedule_notice(app: &tauri::AppHandle, conn: &Connection, shared: &Shared) {
     if !shared.notifications_enabled.load(Ordering::SeqCst) || status(shared).is_some() {
@@ -1436,6 +1486,8 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                         Err(e) => eprintln!("[focus] following shared sessions failed: {e}"),
                     }
                 }
+                #[cfg(desktop)]
+                app_unlock(&app, &conn, &shared);
                 match tick(&conn, &shared, now(), ticks.is_multiple_of(15)) {
                     Ok(Some((title, body))) => {
                         if status(&shared).is_none() {

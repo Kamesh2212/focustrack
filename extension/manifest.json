@@ -9,6 +9,12 @@
     "storage",
     "sidePanel"
   ],
+  "optional_permissions": [
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://leetcode.com/*"
+  ],
   "host_permissions": [
     "http://127.0.0.1:17865/*"
   ],

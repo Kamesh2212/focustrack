@@ -266,7 +266,11 @@ pub fn standing(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Optio
             }));
         }
     }
-    let first = crate::focusfirst::blocks(conn, now)?;
+    let mut first = crate::focusfirst::blocks(conn, now)?;
+    // Solved to unlock: open for a while (this computer only).
+    if let Some((_, p)) = first.as_mut() {
+        crate::challenges::open_up(conn, p, now)?;
+    }
     let categories = categories_of(conn, first.as_ref().and_then(|(st, _)| st.profile_id));
     Ok(first.map(|(st, p)| {
         let midnight = (now.date() + Duration::days(1))

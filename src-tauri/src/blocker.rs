@@ -316,6 +316,14 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                         None => {
                             platform::close_windows(pid);
                             asked.insert(pid, (Instant::now(), false));
+                            // Opened by the user (in front): it may be solved for.
+                            if Some(pid) == fg
+                                && matches!(reason, Reason::Focus(_) | Reason::NotAllowed(_))
+                            {
+                                if let Ok(mut w) = shared.unlock_wanted.lock() {
+                                    *w = Some((lower.clone(), reason_name(&reason).to_string()));
+                                }
+                            }
                             // #32: reaching for something blocked counts as an urge.
                             if !matches!(reason, Reason::Unprotected(_)) {
                                 if let Ok(mut q) = shared.urge_queue.lock() {

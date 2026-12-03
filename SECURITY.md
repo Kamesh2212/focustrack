@@ -38,6 +38,9 @@ FocusTrack is a local, offline-first app.
   local `Host`, so ordinary websites can't use it (including through DNS rebinding). Each browser pairs once
   with a 6-digit code shown in Settings (valid 5 minutes, 5 tries) and then sends a random token with every
   request; FocusTrack stores only a SHA-256 hash of each token. Paired browsers can be removed in Settings.
+- **LeetCode results (optional):** the extension asks for access to leetcode.com only when you turn this on. After you
+  press Submit it reads the result ("Accepted") and sends it with the problem's name to FocusTrack on this computer;
+  never your code, account or the problem's text.
 - **What's collected:** foreground app, active website domain (with the extension), timings and idle state.
   Never keystrokes, screenshots, window titles, full URLs or page content. Private windows aren't reported.
 - **Blocking** closes apps with `WM_CLOSE` and then `TerminateProcess`; it never touches Windows components,

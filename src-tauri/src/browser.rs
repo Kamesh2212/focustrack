@@ -41,6 +41,9 @@ struct Heartbeat {
     domain: Option<String>,
     #[serde(default)]
     focused: bool,
+    /// The extension may read results on leetcode.com (#108).
+    #[serde(default)]
+    checker: bool,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +65,8 @@ struct HeartbeatReply<'a> {
     focus_ends_at: Option<String>,
     /// #32: sites that get a breathing pause first (None: the pause is off).
     pause: Option<crate::pause::PauseSites>,
+    /// Blocked sites can be solved for now.
+    unlock: bool,
 }
 
 #[derive(Serialize)]
@@ -266,6 +271,67 @@ fn authorised(
         *seen = Some(now());
     }
     Err((401, r#"{"error":"not paired"}"#))
+}
+
+fn leetcode(
+    conn: &rusqlite::Connection,
+    shared: &Shared,
+    url: &str,
+    v: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    use crate::challenges as ch;
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("");
+    match url {
+        "/v1/unlock" => {
+            let domain = normalize_domain(text("domain")).ok_or("bad domain")?;
+            if !crate::focus::can_unlock(shared, now()) {
+                return Err("This can't be unlocked by solving".into());
+            }
+            let covers = |l: &[String]| {
+                l.iter()
+                    .find(|b| domain == **b || domain.ends_with(&format!(".{b}")))
+                    .cloned()
+            };
+            // A used-up limit stays used up.
+            if shared.blocklist.lock().is_ok_and(|b| covers(&b).is_some()) {
+                return Err("This site's usage limit is used up".into());
+            }
+            let blocked = shared.focus_blocklist.lock().ok().and_then(|b| covers(&b));
+            let outside = shared
+                .focus_allow_sites
+                .lock()
+                .is_ok_and(|a| a.as_ref().is_some_and(|a| covers(a).is_none()));
+            let key = match blocked {
+                Some(b) => b,
+                None if outside => domain.clone(),
+                None => return Err("Focus first doesn't block this site".into()),
+            };
+            let u = ch::Unlock {
+                kind: "site".into(),
+                name: key.clone(),
+                key,
+            };
+            let c = ch::start_unlock(conn, u, now())?;
+            Ok(serde_json::json!({ "url": c.url, "title": c.title }))
+        }
+        "/v1/challenge" => {
+            let item = ch::slug(text("slug")).ok_or("bad problem")?;
+            let c = ch::report(conn, &item, text("result"), now())?;
+            let accepted = c.as_ref().is_some_and(|c| c.verified);
+            let opened = c.filter(|c| c.verified).and_then(|c| c.unlock);
+            if opened.is_some() {
+                crate::focus::refresh_focus_first(conn, shared, now())
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(serde_json::json!({
+                "accepted": accepted,
+                "opened": opened.map(|u| u.name),
+                "minutes": ch::UNLOCK_OPEN_MINS,
+            }))
+        }
+        _ => ch::add(conn, text("slug"), text("title"), text("difficulty"), &[])
+            .map(|p| serde_json::json!({ "title": p.title })),
+    }
 }
 
 fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>) {
@@ -511,6 +577,11 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
                 ));
                 return;
             }
+            if beat.checker {
+                if let Ok(mut c) = shared.checker_seen.lock() {
+                    *c = Some(now());
+                }
+            }
             let tracking = shared.website_tracking.load(Ordering::SeqCst);
             if let Ok(mut map) = shared.browsers.lock() {
                 let report = BrowserReport {
@@ -543,12 +614,40 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
                 focus_allow_only: allow_only.as_deref(),
                 focus_ends_at: focus.map(|f| f.plan_ends_at),
                 pause: shared.pause_sites.lock().ok().and_then(|p| p.clone()),
+                unlock: crate::focus::can_unlock(shared, now())
+                    && conn.is_some_and(|c| crate::challenges::unlock_left(c, now()).is_ok()),
             };
             let _ = req.respond(json_response(
                 &cors,
                 200,
                 serde_json::to_string(&reply).unwrap_or_default(),
             ));
+        }
+        // LeetCode (#107, #108): solve to unlock a blocked site, the result of a
+        // submission, or a problem to add to the list.
+        (Method::Post, "/v1/unlock" | "/v1/challenge" | "/v1/problem") => {
+            if let Err((code, body)) = authorised(&req, conn, shared) {
+                let _ = req.respond(json_response(&cors, code, body.into()));
+                return;
+            }
+            let mut body = String::new();
+            let read = req.as_reader().take(4 * 1024).read_to_string(&mut body);
+            let v: serde_json::Value = read
+                .ok()
+                .and_then(|_| serde_json::from_str(&body).ok())
+                .unwrap_or_default();
+            let result = match conn {
+                Some(c) => leetcode(c, shared, &url, &v),
+                None => Err("database unavailable".into()),
+            };
+            let _ = match result {
+                Ok(v) => req.respond(json_response(&cors, 200, v.to_string())),
+                Err(e) => req.respond(json_response(
+                    &cors,
+                    409,
+                    serde_json::json!({ "error": e }).to_string(),
+                )),
+            };
         }
         // #32: the blocked page was shown, or the pause page answered.
         (Method::Post, "/v1/urge") => {

@@ -1,7 +1,7 @@
 // Sample data so the UI can be developed in a normal browser (`npm run dev`)
 // without the Rust backend. Never used inside the desktop app.
 
-import type { Challenge, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, ScheduleStatus, Schedule,
+import type { UnlockStatus, Challenge, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, ScheduleStatus, Schedule,
   AppUsage,
   Category,
   CategoryUsage,
@@ -171,13 +171,14 @@ function mockStudyData(): StudyData {
   };
 }
 const MOCK_ITEMS = [
-  { id: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], attempts: 1, solved: true },
-  { id: "number-of-islands", title: "Number of Islands", difficulty: "medium", topics: ["Graphs"], attempts: 0, solved: false },
-  { id: "binary-tree-maximum-path-sum", title: "Binary Tree Maximum Path Sum", difficulty: "hard", topics: ["Trees"], attempts: 0, solved: false },
+  { id: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], attempts: 1, solved: true, own: false },
+  { id: "number-of-islands", title: "Number of Islands", difficulty: "medium", topics: ["Graphs"], attempts: 0, solved: false, own: false },
+  { id: "binary-tree-maximum-path-sum", title: "Binary Tree Maximum Path Sum", difficulty: "hard", topics: ["Trees"], attempts: 0, solved: false, own: false },
 ];
+let mockUnlock: UnlockStatus = { config: { enabled: false, difficulty: "easy", topic: "", perDay: 3 }, checker: false, left: null, reason: "Solve to unlock is off" };
 let mockChallenge: Challenge | null = null;
 let mockResults: Challenge[] = [
-  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: false },
+  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, last: "Accepted", unlock: null },
 ];
 let mockGoal: number | null = 420;
 function mockProgress(): ProgressData {
@@ -581,13 +582,30 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "get_categories":
         return CATEGORIES;
       case "get_challenges":
-        return { tracks: [{ id: "leetcode", name: "LeetCode", topics: ["Arrays", "Graphs", "Trees"], items: MOCK_ITEMS }], active: mockChallenge, history: mockResults };
+        return { tracks: [{ id: "leetcode", name: "LeetCode", topics: ["Arrays", "Graphs", "Trees"], count: 1889 }], active: mockChallenge, history: mockResults };
       case "start_challenge": {
         const c = a.choice as { item: string | null; limitMins: number };
         const i = MOCK_ITEMS.find((x) => x.id === c.item) ?? MOCK_ITEMS[1];
-        mockChallenge = { id: "c1", track: "leetcode", item: i.id, title: i.title, difficulty: i.difficulty, topics: i.topics, url: "https://leetcode.com/problems/" + i.id + "/", start: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " "), end: null, limitMins: c.limitMins, outcome: "running", verified: false };
+        mockChallenge = { id: "c1", track: "leetcode", item: i.id, title: i.title, difficulty: i.difficulty, topics: i.topics, url: "https://leetcode.com/problems/" + i.id + "/", start: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " "), end: null, limitMins: c.limitMins, outcome: "running", verified: false, last: null, unlock: null };
         return mockChallenge;
       }
+      case "find_problems": {
+        const c = a.choice as { difficulty: string; topic: string };
+        const found = MOCK_ITEMS.filter((x) => (!c.difficulty || x.difficulty === c.difficulty) && (!c.topic || x.topics.includes(c.topic)) && x.title.toLowerCase().includes(String(a.text).toLowerCase()));
+        return { total: found.length, items: found };
+      }
+      case "add_problem":
+        if (!/leetcode\.com\/problems\/[a-z0-9-]+/.test(String(a.link))) throw new Error("Paste a link like https://leetcode.com/problems/two-sum/");
+        MOCK_ITEMS.push({ id: "own" + MOCK_ITEMS.length, title: "Added problem", difficulty: String(a.difficulty), topics: [], attempts: 0, solved: false, own: true });
+        return null;
+      case "swap_challenge":
+        if (mockChallenge) mockChallenge = { ...mockChallenge, title: MOCK_ITEMS[0].title };
+        return mockChallenge;
+      case "get_unlock":
+        return mockUnlock;
+      case "set_unlock":
+        mockUnlock = { ...mockUnlock, config: a.config as UnlockStatus["config"], left: 3 };
+        return mockUnlock;
       case "finish_challenge":
         if (mockChallenge) mockResults = [{ ...mockChallenge, end: mockChallenge.start, outcome: a.outcome as Challenge["outcome"] }, ...mockResults];
         mockChallenge = null;

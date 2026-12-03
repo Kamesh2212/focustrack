@@ -362,10 +362,38 @@ export interface Challenge {
   limitMins: number;
   outcome: "running" | "accepted" | "not_accepted" | "timed_out" | "given_up";
   verified: boolean;
+  /** LeetCode's last result while it runs. */
+  last: string | null;
+  /** What solving it opens. */
+  unlock: { kind: "app" | "site"; key: string; name: string } | null;
+}
+
+export interface Problem {
+  id: string;
+  title: string;
+  difficulty: string;
+  topics: string[];
+  own: boolean;
+  attempts: number;
+  solved: boolean;
+}
+
+export interface UnlockConfig {
+  enabled: boolean;
+  difficulty: string;
+  topic: string;
+  perDay: number;
+}
+
+export interface UnlockStatus {
+  config: UnlockConfig;
+  checker: boolean;
+  left: number | null;
+  reason: string | null;
 }
 
 export interface ChallengeData {
-  tracks: { id: string; name: string; topics: string[]; items: { id: string; title: string; difficulty: string; topics: string[]; attempts: number; solved: boolean }[] }[];
+  tracks: { id: string; name: string; topics: string[]; count: number }[];
   active: Challenge | null;
   history: Challenge[];
 }

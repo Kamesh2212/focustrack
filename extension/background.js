@@ -34,13 +34,14 @@ function matches(domain, list) {
 }
 
 async function blockState() {
-  const s = await chrome.storage.session.get(["blocked", "focusBlocked", "focusAllowOnly", "focusEndsAt", "pause"]);
+  const s = await chrome.storage.session.get(["blocked", "focusBlocked", "focusAllowOnly", "focusEndsAt", "pause", "unlock"]);
   return {
     blocked: Array.isArray(s.blocked) ? s.blocked : [],
     focusBlocked: Array.isArray(s.focusBlocked) ? s.focusBlocked : [],
     focusAllowOnly: Array.isArray(s.focusAllowOnly) ? s.focusAllowOnly : null,
     focusEndsAt: s.focusEndsAt ?? null,
     pause: s.pause && Array.isArray(s.pause.sites) ? s.pause : null,
+    unlock: s.unlock === true,
   };
 }
 
@@ -68,6 +69,14 @@ async function enforce(tab, state) {
   // "Allow only" sessions: any site not on the list is blocked.
   else if (domain && state.focusAllowOnly && !matches(domain, state.focusAllowOnly)) reason = "focus";
   if (!reason) return pauseFirst(tab, domain, state.pause);
+  // Focus first with solve to unlock: a LeetCode problem instead of the site.
+  if (reason === "focus" && state.unlock) {
+    const c = await post("/unlock", { domain }).catch(() => null);
+    if (typeof c?.url === "string" && c.url.startsWith("https://leetcode.com/problems/")) {
+      await chrome.tabs.update(tab.id, { url: c.url });
+      return;
+    }
+  }
   const q = new URLSearchParams({ d: domain, r: reason });
   if (reason === "focus" && state.focusEndsAt) q.set("until", state.focusEndsAt);
   await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`blocked.html?${q}`) });
@@ -109,6 +118,37 @@ function badge(text) {
   }
 }
 
+/** A small request to the app; throws when it says no. */
+async function post(path, body) {
+  const t = await token();
+  const res = await fetch(`http://127.0.0.1:17865/v1${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-FocusTrack": "1", ...(t ? { "X-FocusTrack-Token": t } : {}) },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// Reading LeetCode results (#108): only with the user's permission for that site.
+const LEETCODE = { origins: ["https://leetcode.com/*"], permissions: ["scripting"] };
+
+async function checker() {
+  try {
+    if (!(await chrome.permissions.contains(LEETCODE))) return false;
+    const have = await chrome.scripting.getRegisteredContentScripts({ ids: ["leetcode"] });
+    if (!have.length) {
+      await chrome.scripting.registerContentScripts([
+        { id: "leetcode", js: ["leetcode.js"], matches: ["https://leetcode.com/*"], runAt: "document_idle" },
+      ]);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** One request to the app, with a timeout. Throws a short, user-readable reason on failure. */
 async function send(s) {
   let res;
@@ -117,7 +157,7 @@ async function send(s) {
     res = await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-FocusTrack": "1", ...(t ? { "X-FocusTrack-Token": t } : {}) },
-      body: JSON.stringify({ browser: BROWSER, domain: s.domain, focused: s.focused }),
+      body: JSON.stringify({ browser: BROWSER, domain: s.domain, focused: s.focused, checker: await checker() }),
       signal: AbortSignal.timeout(5000),
     });
   } catch (e) {
@@ -157,6 +197,7 @@ function beat() {
       focusAllowOnly: Array.isArray(data.focusAllowOnly) ? data.focusAllowOnly : null,
       focusEndsAt: data.focusEndsAt ?? null,
       pause: data.pause && Array.isArray(data.pause.sites) ? data.pause : null,
+      unlock: data.unlock === true,
     };
     const before = await blockState();
     const wasFocus = before.focusBlocked.length > 0 || before.focusAllowOnly !== null;
@@ -200,7 +241,21 @@ chrome.runtime.onStartup.addListener(() => beat());
 chrome.runtime.onInstalled.addListener(() => beat());
 
 // The popup and side panel ask for a fresh heartbeat and get its outcome.
-chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg?.type === "leetcode-result") {
+    // The problem is the one in the tab's own address.
+    const url = sender.tab?.url ?? "";
+    const slug = url.match(/^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)\//)?.[1];
+    if (sender.id !== chrome.runtime.id || !slug) return false;
+    post("/challenge", { slug, result: String(msg.result ?? "") }).then(
+      (r) => {
+        if (r.opened) beat(); // the site opens right away
+        reply(r);
+      },
+      () => reply(null),
+    );
+    return true;
+  }
   if (msg?.type === "refresh") {
     beat().then(reply, () => reply(false));
     return true;

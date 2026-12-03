@@ -49,6 +49,22 @@ export const fetchSummary = async () => call("/summary", { headers: await authHe
 const post = async (path, body) =>
   call(path, { method: "POST", headers: { ...(await authHeaders()), "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+/** Adds a LeetCode problem to FocusTrack's list (#107). */
+export async function addProblem(slug, title, difficulty) {
+  const res = await fetch(`${BASE}/problem`, {
+    method: "POST",
+    headers: { ...(await authHeaders()), "Content-Type": "application/json" },
+    body: JSON.stringify({ slug, title, difficulty }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {
+    throw new Error("Can't reach FocusTrack. Make sure it's running.");
+  });
+  if (res.status === 401) throw new NotPaired();
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  return body;
+}
+
 export function browserFamily() {
   const ua = navigator.userAgent;
   if (/Firefox\//.test(ua)) return "firefox";

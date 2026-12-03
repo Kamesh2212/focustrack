@@ -44,22 +44,92 @@ function Running({ c, onDone }: { c: Challenge; onDone: () => void }) {
           {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
         </div>
       </div>
-      <p className="mt-3 text-sm text-slate-500">Solve it on LeetCode, submit it there, then say how it went. FocusTrack can&apos;t check the result yet, so it&apos;s saved as Unverified.</p>
+      <p className="mt-3 text-sm text-slate-500">
+        {c.unlock
+          ? `Solve and submit it on LeetCode. When it's accepted, ${c.unlock.name} opens for 10 minutes.`
+          : "Solve and submit it on LeetCode. With the extension allowed there, an accepted result is recorded and verified by itself; otherwise say how it went."}
+        {c.last && <span className="ml-1 font-medium text-slate-700 dark:text-slate-200">Last result: {c.last}.</span>}
+      </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button onClick={() => run(() => api.openUrl(c.url), false)}>
           <ExternalLink size={14} /> Open the problem
         </Button>
-        <Button variant="primary" onClick={() => run(() => api.finishChallenge(c.id, "accepted"))}>
-          <CheckCircle2 size={14} /> Accepted
-        </Button>
-        <Button onClick={() => run(() => api.finishChallenge(c.id, "not_accepted"))}>
-          <XCircle size={14} /> Not accepted
+        {!c.unlock && (
+          <>
+            <Button variant="primary" onClick={() => run(() => api.finishChallenge(c.id, "accepted"))}>
+              <CheckCircle2 size={14} /> Accepted
+            </Button>
+            <Button onClick={() => run(() => api.finishChallenge(c.id, "not_accepted"))}>
+              <XCircle size={14} /> Not accepted
+            </Button>
+          </>
+        )}
+        <Button title="The timer goes on" onClick={() => run(async () => api.openUrl((await api.swapChallenge(c.id)).url))}>
+          <Shuffle size={14} /> Swap problem
         </Button>
         <Button onClick={() => run(() => api.finishChallenge(c.id, "given_up"))}>
           <Flag size={14} /> Give up
         </Button>
       </div>
     </Card>
+  );
+}
+
+function Browse({ track, difficulty, topic, onStart }: { track: string; difficulty: string; topic: string; onStart: (id: string) => void }) {
+  const [text, setText] = useState("");
+  const [link, setLink] = useState("");
+  const [level, setLevel] = useState("medium");
+  const [error, setError] = useState<string | null>(null);
+  const { data, reload } = useLoad(() => api.findProblems({ track, difficulty, topic }, text), [track, difficulty, topic, text]);
+  const run = async (action: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await action();
+      setLink("");
+      reload();
+    } catch (e) {
+      setError(String(e).replace(/^Error: /, ""));
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search by title" className={cx(field, "w-full")} aria-label="Search problems" />
+      <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/60">
+        {data?.items.map((i) => (
+          <li key={i.id} className="flex items-center gap-3 py-2 text-sm">
+            {i.solved ? <CheckCircle2 size={15} className="shrink-0 text-emerald-500" aria-label="Solved" /> : <span className="w-[15px] shrink-0" />}
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{i.title}</div>
+              <div className="truncate text-xs text-slate-500">
+                <span className={DIFFICULTY[i.difficulty]}>{cap(i.difficulty)}</span>
+                {i.topics.length > 0 && ` · ${i.topics.join(", ")}`}
+                {i.own && " · added by you"}
+                {i.attempts > 0 && ` · tried ${i.attempts}×`}
+              </div>
+            </div>
+            {i.own && <Button onClick={() => run(() => api.removeProblem(i.id))}>Remove</Button>}
+            <Button onClick={() => onStart(i.id)}>
+              <Play size={13} /> Start
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {data && data.total > data.items.length && <p className="text-xs text-slate-500">The first {data.items.length} of {data.total}. Search to narrow it down.</p>}
+      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
+        <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Add your own: paste a LeetCode link" className={cx(field, "min-w-0 flex-1")} aria-label="LeetCode link" />
+        <select value={level} onChange={(e) => setLevel(e.target.value)} className={field} aria-label="Its difficulty">
+          {["easy", "medium", "hard"].map((x) => (
+            <option key={x} value={x}>
+              {cap(x)}
+            </option>
+          ))}
+        </select>
+        <Button disabled={!link.trim()} onClick={() => run(() => api.addProblem(link, level))}>
+          Add
+        </Button>
+      </div>
+      <ErrorNote error={error} />
+    </div>
   );
 }
 
@@ -71,7 +141,6 @@ function Start({ d, onStarted }: { d: ChallengeData; onStarted: () => void }) {
   const [browse, setBrowse] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const track = d.tracks.find((t) => t.id === trackId) ?? d.tracks[0];
-  const items = track.items.filter((i) => (!difficulty || i.difficulty === difficulty) && (!topic || i.topics.includes(topic)));
   const start = async (item: string | null) => {
     setError(null);
     try {
@@ -117,31 +186,12 @@ function Start({ d, onStarted }: { d: ChallengeData; onStarted: () => void }) {
           </select>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={!items.length} onClick={() => start(null)}>
+          <Button variant="primary" onClick={() => start(null)}>
             <Shuffle size={14} /> Random challenge
           </Button>
-          <Button onClick={() => setBrowse(!browse)}>{browse ? "Hide the list" : `Choose one of ${items.length}`}</Button>
+          <Button onClick={() => setBrowse(!browse)}>{browse ? "Hide the list" : `Browse the list (${track.count.toLocaleString()})`}</Button>
         </div>
-        {!items.length && <p className="text-sm text-slate-500">No problem matches. Choose another difficulty or topic.</p>}
-        {browse && (
-          <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/60">
-            {items.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 py-2 text-sm">
-                {i.solved ? <CheckCircle2 size={15} className="shrink-0 text-emerald-500" aria-label="Solved" /> : <span className="w-[15px] shrink-0" />}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{i.title}</div>
-                  <div className="truncate text-xs text-slate-500">
-                    <span className={DIFFICULTY[i.difficulty]}>{cap(i.difficulty)}</span> · {i.topics.join(", ")}
-                    {i.attempts > 0 && ` · tried ${i.attempts}×`}
-                  </div>
-                </div>
-                <Button onClick={() => start(i.id)}>
-                  <Play size={13} /> Start
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {browse && <Browse track={track.id} difficulty={difficulty} topic={topic} onStart={start} />}
       </div>
     </Card>
   );

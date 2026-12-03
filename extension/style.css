@@ -443,3 +443,12 @@ textarea {
   opacity: 0.55;
   cursor: default;
 }
+
+/* LeetCode in the popup */
+.row {
+  display: flex;
+  gap: 6px;
+}
+.row .btn {
+  flex: 1;
+}

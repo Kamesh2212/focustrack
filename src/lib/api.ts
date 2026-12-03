@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
+import type { Problem, UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -117,6 +117,13 @@ export const api = {
   deleteStudy: (kind: "subject" | "task" | "entry", id: string) => call<void>("delete_study_item", { kind, id }),
   /** Timed challenges (#107): computers only. */
   challenges: () => call<ChallengeData>("get_challenges"),
+  findProblems: (choice: { track: string; difficulty: string; topic: string }, text: string) =>
+    call<{ total: number; items: Problem[] }>("find_problems", { choice, text }),
+  addProblem: (link: string, difficulty: string) => call<Problem>("add_problem", { link, difficulty }),
+  removeProblem: (id: string) => call<void>("remove_problem", { id }),
+  swapChallenge: (id: string) => call<Challenge>("swap_challenge", { id }),
+  unlock: () => call<UnlockStatus>("get_unlock"),
+  setUnlock: (config: UnlockConfig, phrase?: string) => call<UnlockStatus>("set_unlock", { config, phrase: phrase ?? null }),
   startChallenge: (choice: { track: string; item: string | null; difficulty: string | null; topic: string | null; limitMins: number }) =>
     call<Challenge>("start_challenge", { choice }),
   finishChallenge: (id: string, outcome: "accepted" | "not_accepted" | "given_up") => call<Challenge>("finish_challenge", { id, outcome }),
