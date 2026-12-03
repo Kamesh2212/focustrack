@@ -113,7 +113,10 @@ pub struct Overview {
     pub days: Vec<StudyDay>,
 }
 
-fn load<T: DeserializeOwned>(conn: &Connection, prefix: &str) -> rusqlite::Result<Vec<T>> {
+pub(crate) fn load<T: DeserializeOwned>(
+    conn: &Connection,
+    prefix: &str,
+) -> rusqlite::Result<Vec<T>> {
     let mut stmt = conn
         .prepare("SELECT value FROM shared_settings WHERE substr(key, 1, ?2) = ?1 ORDER BY key")?;
     let rows = stmt.query_map(params![prefix, prefix.len() as i64], |r| {
@@ -125,7 +128,7 @@ fn load<T: DeserializeOwned>(conn: &Connection, prefix: &str) -> rusqlite::Resul
         .collect())
 }
 
-fn one<T: DeserializeOwned>(conn: &Connection, prefix: &str, id: &str) -> Option<T> {
+pub(crate) fn one<T: DeserializeOwned>(conn: &Connection, prefix: &str, id: &str) -> Option<T> {
     conn.query_row(
         "SELECT value FROM shared_settings WHERE key = ?1",
         params![format!("{prefix}{id}")],
@@ -137,7 +140,12 @@ fn one<T: DeserializeOwned>(conn: &Connection, prefix: &str, id: &str) -> Option
     .and_then(|v| serde_json::from_str(&v).ok())
 }
 
-fn put<T: Serialize>(conn: &Connection, prefix: &str, id: &str, v: &T) -> Result<(), String> {
+pub(crate) fn put<T: Serialize>(
+    conn: &Connection,
+    prefix: &str,
+    id: &str,
+    v: &T,
+) -> Result<(), String> {
     let key = format!("{prefix}{id}");
     let value = serde_json::to_string(v).map_err(|e| e.to_string())?;
     conn.execute(
@@ -393,6 +401,17 @@ pub fn overview(conn: &Connection, today: NaiveDate) -> rusqlite::Result<Overvie
             .and_then(|n| subjects.iter().find(|s| answers_to(s, &n)))
             .map(|s| s.id.as_str());
         count(subject, task.as_deref(), &day, secs, false);
+    }
+    // Timed challenges (#107) were timed by FocusTrack too.
+    for c in crate::challenges::all(conn)? {
+        let (Some(a), Some(b)) = (
+            db::parse_time(&c.start),
+            c.end.as_deref().and_then(db::parse_time),
+        ) else {
+            continue;
+        };
+        let secs = covered.add((a, b));
+        count(None, None, c.start.get(..10).unwrap_or(""), secs, false);
     }
     let mut infos = Vec::new();
     for e in entries {

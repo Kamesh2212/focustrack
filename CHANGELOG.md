@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 - **Study subjects and tasks** (#101, #102): subjects with a colour, icon and weekly goal; tasks with deadlines and
   notes that you can pick when you start studying. Subject names you already used appear by themselves, and renaming
   a subject keeps its history. They sync to your other devices.
+- **LeetCode challenges** (#107, computers only): a timed challenge from a hand-picked list, by difficulty and topic or
+  at random with few repeats. Results are saved as Unverified; the time counts as study. FocusTrack never contacts
+  LeetCode: problems open in your browser.
 - **Study time added by hand** (#104): for a book or a class. Time that was tracked already never counts twice.
 - **Pause and resume** focus and study sessions (#103), also from the floating timer (#105). Paused time doesn't
   count and blocking stays on; strict sessions, breaks and sessions on several devices can't be paused.

@@ -1,7 +1,7 @@
 // Sample data so the UI can be developed in a normal browser (`npm run dev`)
 // without the Rust backend. Never used inside the desktop app.
 
-import type { StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, ScheduleStatus, Schedule,
+import type { Challenge, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, ScheduleStatus, Schedule,
   AppUsage,
   Category,
   CategoryUsage,
@@ -170,6 +170,15 @@ function mockStudyData(): StudyData {
     }),
   };
 }
+const MOCK_ITEMS = [
+  { id: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], attempts: 1, solved: true },
+  { id: "number-of-islands", title: "Number of Islands", difficulty: "medium", topics: ["Graphs"], attempts: 0, solved: false },
+  { id: "binary-tree-maximum-path-sum", title: "Binary Tree Maximum Path Sum", difficulty: "hard", topics: ["Trees"], attempts: 0, solved: false },
+];
+let mockChallenge: Challenge | null = null;
+let mockResults: Challenge[] = [
+  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: false },
+];
 let mockGoal: number | null = 420;
 function mockProgress(): ProgressData {
   const now = new Date();
@@ -571,6 +580,18 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return appsFor(a.from, a.to);
       case "get_categories":
         return CATEGORIES;
+      case "get_challenges":
+        return { tracks: [{ id: "leetcode", name: "LeetCode", topics: ["Arrays", "Graphs", "Trees"], items: MOCK_ITEMS }], active: mockChallenge, history: mockResults };
+      case "start_challenge": {
+        const c = a.choice as { item: string | null; limitMins: number };
+        const i = MOCK_ITEMS.find((x) => x.id === c.item) ?? MOCK_ITEMS[1];
+        mockChallenge = { id: "c1", track: "leetcode", item: i.id, title: i.title, difficulty: i.difficulty, topics: i.topics, url: "https://leetcode.com/problems/" + i.id + "/", start: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " "), end: null, limitMins: c.limitMins, outcome: "running", verified: false };
+        return mockChallenge;
+      }
+      case "finish_challenge":
+        if (mockChallenge) mockResults = [{ ...mockChallenge, end: mockChallenge.start, outcome: a.outcome as Challenge["outcome"] }, ...mockResults];
+        mockChallenge = null;
+        return null;
       case "get_study":
         return mockStudyData();
       case "save_study_subject": {

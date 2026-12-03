@@ -6,6 +6,8 @@ import { clock, dayLabel, fmtDuration, today, weekdayShort } from "../lib/format
 import type { StudyData, StudyEntry, StudySubject, StudyTask } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, PageHeader, Segmented, cx } from "../components/ui";
 import { ActiveSession, SessionStarter, type Preset } from "../components/Session";
+import { Challenges } from "../components/Challenges";
+import { isPhone, usePlatform } from "../lib/platform";
 import { Numbers } from "../components/Numbers";
 import { NotesPanel } from "../components/NotesPanel";
 import { SessionHistory } from "./Focus";
@@ -423,7 +425,7 @@ function Resources() {
   );
 }
 
-type Tab = "study" | "tasks" | "subjects" | "time" | "notes";
+type Tab = "study" | "challenges" | "tasks" | "subjects" | "time" | "notes";
 
 export default function Study() {
   const { data, error, reload } = useLoad(() => api.focus("study"), [], 5000);
@@ -432,6 +434,9 @@ export default function Study() {
   const notebooks = useLoad(() => api.notebooks(), []);
   const [tab, setTab] = useState<Tab>("study");
   const [notebook, setNotebook] = useState("");
+  // LeetCode challenges are for computers (#107).
+  const platform = usePlatform();
+  const phone = platform === null || isPhone(platform);
   const d = study.data;
   const refresh = () => {
     reload();
@@ -452,6 +457,7 @@ export default function Study() {
           onChange={setTab}
           options={[
             { value: "study", label: "Study" },
+            ...(phone ? [] : [{ value: "challenges" as const, label: "LeetCode" }]),
             { value: "tasks", label: "Tasks" },
             { value: "subjects", label: "Subjects" },
             { value: "time", label: "Time" },
@@ -482,6 +488,7 @@ export default function Study() {
         </>
       )}
 
+      {!phone && tab === "challenges" && <Challenges onChange={study.reload} />}
       {d && tab === "tasks" && <Tasks d={d} reload={study.reload} />}
       {d && tab === "subjects" && <Subjects d={d} reload={study.reload} />}
       {d && tab === "time" && (

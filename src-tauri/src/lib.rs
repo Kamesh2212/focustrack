@@ -12,6 +12,7 @@ mod analytics;
 mod blocker;
 mod browser;
 mod categories;
+mod challenges;
 mod clock;
 mod commands;
 mod crash;
@@ -356,6 +357,9 @@ pub fn run() {
             commands::request_stop_focus,
             commands::pause_focus,
             commands::unpause_focus,
+            commands::get_challenges,
+            commands::start_challenge,
+            commands::finish_challenge,
             commands::get_study,
             commands::save_study_subject,
             commands::save_study_task,

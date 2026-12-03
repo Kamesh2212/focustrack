@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
+import type { Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -115,6 +115,11 @@ export const api = {
   saveTask: (task: Partial<StudyTask>) => call<StudyTask>("save_study_task", { task }),
   saveEntry: (entry: Partial<StudyEntry>) => call<StudyEntry>("save_study_entry", { entry }),
   deleteStudy: (kind: "subject" | "task" | "entry", id: string) => call<void>("delete_study_item", { kind, id }),
+  /** Timed challenges (#107): computers only. */
+  challenges: () => call<ChallengeData>("get_challenges"),
+  startChallenge: (choice: { track: string; item: string | null; difficulty: string | null; topic: string | null; limitMins: number }) =>
+    call<Challenge>("start_challenge", { choice }),
+  finishChallenge: (id: string, outcome: "accepted" | "not_accepted" | "given_up") => call<Challenge>("finish_challenge", { id, outcome }),
   /** Pausing a session (#103). */
   pauseFocus: () => call<void>("pause_focus"),
   unpauseFocus: () => call<void>("unpause_focus"),

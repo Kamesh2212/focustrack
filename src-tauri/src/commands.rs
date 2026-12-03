@@ -1221,6 +1221,41 @@ pub fn save_study_entry(
     Ok(e)
 }
 
+// Learning tracks and timed challenges (#107): computers only.
+
+#[tauri::command]
+pub fn get_challenges(state: State<'_, AppState>) -> CmdResult<crate::challenges::Overview> {
+    let conn = conn!(state);
+    crate::challenges::expire(&conn, Local::now().naive_local())?;
+    crate::challenges::overview(&conn).map_err(err)
+}
+
+#[tauri::command]
+pub fn start_challenge(
+    state: State<'_, AppState>,
+    choice: crate::challenges::Choice,
+) -> CmdResult<crate::challenges::Challenge> {
+    if cfg!(mobile) {
+        return Err("Challenges are for computers".into());
+    }
+    let conn = conn!(state);
+    let c = crate::challenges::start(&conn, &choice, Local::now().naive_local())?;
+    state.sync.wake();
+    Ok(c)
+}
+
+#[tauri::command]
+pub fn finish_challenge(
+    state: State<'_, AppState>,
+    id: String,
+    outcome: String,
+) -> CmdResult<crate::challenges::Challenge> {
+    let conn = conn!(state);
+    let c = crate::challenges::finish(&conn, &id, &outcome, Local::now().naive_local())?;
+    state.sync.wake();
+    Ok(c)
+}
+
 /// Deletes a `subject`, `task` or `entry`.
 #[tauri::command]
 pub fn delete_study_item(state: State<'_, AppState>, kind: String, id: String) -> CmdResult<()> {

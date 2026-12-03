@@ -761,6 +761,16 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                         "The browser extension now needs pairing (once) to track and block websites. Open Profile \u{2192} Settings \u{2192} Website tracking \u{2192} Pair a browser.",
                     );
                 }
+                // #107: a timed challenge whose time is up.
+                for c in crate::challenges::expire(&conn, now()).unwrap_or_default() {
+                    if shared.notifications_enabled.load(Ordering::SeqCst) {
+                        notify(
+                            &app,
+                            "Time's up",
+                            &format!("{} minutes on \"{}\" are over.", c.limit_mins, c.title),
+                        );
+                    }
+                }
                 // #34: the week in review, Sunday evening (once, on one device).
                 if shared.notifications_enabled.load(Ordering::SeqCst) {
                     if let Ok(Some((title, body))) = crate::progress::weekly_notice(&conn, now()) {

@@ -349,6 +349,27 @@ export interface FocusPlan {
   taskTitle?: string | null;
 }
 
+export interface Challenge {
+  id: string;
+  track: string;
+  item: string;
+  title: string;
+  difficulty: string;
+  topics: string[];
+  url: string;
+  start: string;
+  end: string | null;
+  limitMins: number;
+  outcome: "running" | "accepted" | "not_accepted" | "timed_out" | "given_up";
+  verified: boolean;
+}
+
+export interface ChallengeData {
+  tracks: { id: string; name: string; topics: string[]; items: { id: string; title: string; difficulty: string; topics: string[]; attempts: number; solved: boolean }[] }[];
+  active: Challenge | null;
+  history: Challenge[];
+}
+
 export interface StudySubject {
   id: string;
   name: string;
