@@ -7,6 +7,7 @@ export type PageId =
   | "focus"
   | "study"
   | "notes"
+  | "overview"
   | "reports"
   | "applications"
   | "websites"
@@ -43,8 +44,9 @@ export const SECTIONS: Section[] = [
   {
     id: "analytics",
     label: "Analytics",
-    home: "reports",
+    home: "overview",
     tabs: [
+      { id: "overview", label: "Overview" },
       { id: "reports", label: "Reports" },
       { id: "applications", label: "Applications" },
       { id: "websites", label: "Websites" },

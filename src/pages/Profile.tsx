@@ -20,18 +20,18 @@ export default function Profile() {
   return (
     <>
       <PageHeader title="Profile" />
-      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-[auto_minmax(0,1fr)_auto] dark:border-slate-800 dark:bg-slate-900">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
           <User size={22} />
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <div className="truncate font-medium">{s?.signedIn && s.email ? s.email : "Not signed in"}</div>
           <div className="text-sm text-slate-500">
             {s?.signedIn ? `${s.deviceName} · end-to-end encrypted sync` : "Your data stays on this device. Sign in under Settings to use several devices."}
           </div>
         </div>
         {progress.data && (
-          <div className="flex gap-5 text-sm">
+          <div className="col-span-2 flex flex-wrap gap-5 text-sm sm:col-span-1">
             <span className="inline-flex items-center gap-1.5" title="Focus streak">
               <Flame size={16} className="text-orange-500" />
               {progress.data.streaks.find((x) => x.kind === "focus")?.days ?? 0} day streak

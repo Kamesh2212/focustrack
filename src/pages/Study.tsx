@@ -4,8 +4,9 @@ import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { clock, dayLabel, fmtDuration, today, weekdayShort } from "../lib/format";
 import type { StudyData, StudyEntry, StudySubject, StudyTask } from "../lib/types";
-import { Button, Card, Empty, ErrorNote, PageHeader, Segmented, Stat, cx } from "../components/ui";
+import { Button, Card, Empty, ErrorNote, PageHeader, Segmented, cx } from "../components/ui";
 import { ActiveSession, SessionStarter, type Preset } from "../components/Session";
+import { Numbers } from "../components/Numbers";
 import { NotesPanel } from "../components/NotesPanel";
 import { SessionHistory } from "./Focus";
 import { FocusMusicCard } from "../components/FocusMusic";
@@ -461,11 +462,13 @@ export default function Study() {
 
       {tab === "study" && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Stat label="Studied today" value={fmtDuration(d?.todaySecs ?? 0)} />
-            <Stat label="This week" value={fmtDuration(d?.weekSecs ?? 0)} />
-            <Stat label="Streak" value={`${d?.streakDays ?? 0} ${d?.streakDays === 1 ? "day" : "days"}`} hint={`10 minutes a day · best ${d?.bestStreak ?? 0}`} />
-          </div>
+          <Numbers
+            items={[
+              { label: "Today", value: fmtDuration(d?.todaySecs ?? 0) },
+              { label: "This week", value: fmtDuration(d?.weekSecs ?? 0) },
+              { label: "Streak", value: `${d?.streakDays ?? 0} ${d?.streakDays === 1 ? "day" : "days"}`, hint: `10 minutes a day · best ${d?.bestStreak ?? 0}` },
+            ]}
+          />
           <Card className="mt-4" title={data?.active ? (data.active.mode === "study" ? "Studying" : "A focus session is running") : "Start studying"}>
             {data?.active ? (
               <ActiveSession f={data.active} stopPhrase={data.stopPhrase} onChange={refresh} />

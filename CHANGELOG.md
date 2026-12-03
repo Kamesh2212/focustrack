@@ -39,7 +39,9 @@ All notable changes to this project are documented here. The format follows
   (weekends highlighted) and for each of the last 12 months.
 
 ### Changed
-- **Simpler navigation** (#95): Productivity (Today, Focus, Study, Notes), Analytics (Reports, Applications, Websites)
+- **Today is for doing** (#96): start a focus or study session in two taps, see today's numbers and your goals. The
+  customisable dashboard is now Analytics → Overview.
+- **Simpler navigation** (#95): Productivity (Today, Focus, Study, Notes), Analytics (Overview, Reports, Applications, Websites)
   and Profile (History, Achievements, Settings). Blocking profiles, Focus first, schedules, the pause and usage limits
   are under Settings. On phones the destinations are in a bar at the bottom, instead of the slide-in menu.
 - **Focus first** now asks for "I want to give up" instead of "I want to stop".

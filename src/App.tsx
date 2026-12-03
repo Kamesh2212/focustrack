@@ -9,6 +9,7 @@ import { UpdateBanner } from "./components/Updates";
 import { QuitDialog } from "./components/QuitGuard";
 import { useTouchTooltipReset } from "./components/charts";
 import Dashboard from "./pages/Dashboard";
+import Today from "./pages/Today";
 import Applications from "./pages/Applications";
 import Reports from "./pages/Reports";
 import Progress from "./pages/Progress";
@@ -197,7 +198,8 @@ export default function App() {
               <Segmented<PageId> value={page} onChange={go} options={SETTINGS_PAGES.map((x) => ({ value: x.id, label: x.label }))} />
             </div>
           )}
-          {page === "dashboard" && <Dashboard />}
+          {page === "dashboard" && <Today />}
+          {page === "overview" && <Dashboard />}
           {page === "applications" && <Applications />}
           {page === "reports" && <Reports />}
           {page === "progress" && <Progress />}
