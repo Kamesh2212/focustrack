@@ -79,10 +79,21 @@ export default function App() {
     apply();
     // The first measurement can arrive just after start-up.
     const again = window.setTimeout(apply, 800);
-    window.addEventListener("resize", apply);
+    // Started behind the lock screen, the system bars measure 0: measure again
+    // when the app comes to the front (and once more when the bars are drawn).
+    const front = () => {
+      if (document.visibilityState !== "visible") return;
+      apply();
+      window.setTimeout(apply, 800);
+    };
+    window.addEventListener("resize", front);
+    window.addEventListener("focus", front);
+    document.addEventListener("visibilitychange", front);
     return () => {
       window.clearTimeout(again);
-      window.removeEventListener("resize", apply);
+      window.removeEventListener("resize", front);
+      window.removeEventListener("focus", front);
+      document.removeEventListener("visibilitychange", front);
     };
   }, [phone]);
   const [, setTheme] = useTheme();
