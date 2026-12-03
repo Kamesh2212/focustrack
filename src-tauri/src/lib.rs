@@ -238,7 +238,7 @@ pub fn run() {
                 limits::notify(
                     app.handle(),
                     "FocusTrack was closed during a focus session",
-                    "It's noted in Focus Mode. The session carries on where it was.",
+                    "It's noted under Focus. The session carries on where it was.",
                 );
             }
             focus::spawn(app.handle().clone(), db_path.clone(), shared.clone());
@@ -258,7 +258,7 @@ pub fn run() {
                         limits::notify(
                             &handle,
                             "FocusTrack started without administrator rights",
-                            "Windows didn't start it as administrator (its start-up task is from an older version). Open Settings → Administrator mode and choose Repair.",
+                            "Windows didn't start it as administrator (its start-up task is from an older version). Open Profile → Settings → Administrator mode and choose Repair.",
                         );
                     }
                 });

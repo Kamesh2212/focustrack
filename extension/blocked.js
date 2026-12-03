@@ -14,7 +14,7 @@ if (reason === "focus") {
   document.getElementById("reason").textContent = end
     ? `You're in a FocusTrack focus session until ${end.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}. Distracting sites are blocked until then.`
     : "You're in a FocusTrack focus session. Distracting sites are blocked until it ends.";
-  document.getElementById("how").textContent = "To end the session early, open FocusTrack → Focus Mode.";
+  document.getElementById("how").textContent = "To end the session early, open FocusTrack → Productivity → Focus.";
 }
 
 // #32: reaching for a blocked site counts as an urge in FocusTrack's Reports.

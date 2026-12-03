@@ -195,7 +195,7 @@ export function SchedulesCard() {
                 </option>
               ))}
             </select>
-            <span className="text-xs text-slate-500">(profiles are set up in Focus Mode)</span>
+            <span className="text-xs text-slate-500">(profiles are set up above)</span>
           </label>
           <div className="flex gap-2">
             <Button
@@ -253,8 +253,8 @@ export function ScheduleBanner() {
   return (
     <button
       type="button"
-      onClick={() => window.dispatchEvent(new CustomEvent("ft-navigate", { detail: "focus" }))}
-      aria-label="Open Focus Mode"
+      onClick={() => window.dispatchEvent(new CustomEvent("ft-navigate", { detail: "blocking" }))}
+      aria-label="Open schedules"
       className="mb-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-left text-sm text-indigo-950 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100 dark:hover:bg-indigo-950/60"
     >
       <Moon size={16} />

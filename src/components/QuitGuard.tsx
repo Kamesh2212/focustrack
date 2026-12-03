@@ -83,7 +83,7 @@ export function QuitDialog() {
               lifts it until FocusTrack runs again.
             </>
           )}{" "}
-          It&apos;s noted in Focus Mode.
+          It&apos;s noted under Focus.
         </p>
         {strict && waiting && (
           <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800/60">

@@ -198,7 +198,7 @@ export default function Progress() {
   const earned = p?.achievements.filter((a) => a.earned).length ?? 0;
   return (
     <>
-      <PageHeader title="Progress" subtitle="Streaks, achievements and your week, across all your devices." />
+      <PageHeader title="Achievements" subtitle="Streaks, achievements and your week, across all your devices." />
       <ErrorNote error={error ?? goalError} />
       {p && (
         <>

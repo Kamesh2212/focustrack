@@ -199,7 +199,7 @@ fn message(reason: &Reason, label: Option<&str>) -> (String, String) {
     match reason {
         Reason::Limit(name) => (
             format!("{name} is blocked for today"),
-            format!("You've reached your daily limit for {name}. Extend it from FocusTrack → Usage Limits if you need to."),
+            format!("You've reached your daily limit for {name}. Extend it from FocusTrack → Profile → Settings → Usage limits if you need to."),
         ),
         Reason::Focus(name) => (
             format!("{name} is blocked right now"),
@@ -212,7 +212,7 @@ fn message(reason: &Reason, label: Option<&str>) -> (String, String) {
         Reason::Unprotected(name) => (
             format!("{name} can't block distracting sites"),
             format!(
-                "{name} doesn't have the FocusTrack extension, so it's closed during {session}. Add the extension (FocusTrack → Websites), or turn on Administrator mode to block sites in every browser."
+                "{name} doesn't have the FocusTrack extension, so it's closed during {session}. Add the extension (FocusTrack → Analytics → Websites), or turn on Administrator mode to block sites in every browser."
             ),
         ),
     }
@@ -368,7 +368,7 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                                     notify(
                                         &app,
                                         &format!("FocusTrack can't close {name}"),
-                                        &format!("{name} runs as administrator. Turn on Administrator mode in FocusTrack → Settings so it can be blocked."),
+                                        &format!("{name} runs as administrator. Turn on Administrator mode in FocusTrack → Profile → Settings so it can be blocked."),
                                     );
                                     notified.insert(key, Instant::now());
                                 }

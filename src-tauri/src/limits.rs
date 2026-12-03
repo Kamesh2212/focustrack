@@ -758,7 +758,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                     notify(
                         &app,
                         "Pair your browser with FocusTrack",
-                        "The browser extension now needs pairing (once) to track and block websites. Open Settings \u{2192} Website tracking \u{2192} Pair a browser.",
+                        "The browser extension now needs pairing (once) to track and block websites. Open Profile \u{2192} Settings \u{2192} Website tracking \u{2192} Pair a browser.",
                     );
                 }
                 // #34: the week in review, Sunday evening (once, on one device).

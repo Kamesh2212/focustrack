@@ -20,7 +20,7 @@ All notable changes to this project are documented here. The format follows
 - **Quitting during focus takes a deliberate step** (#10): quitting FocusTrack from the tray during a focus
   session, or while Focus first is blocking, asks first (strict sessions wait out a countdown and need a typed
   phrase). Quitting, and FocusTrack being closed some other way, is listed under Interruptions in Focus Mode.
-- **Progress** (#34): a new page with streaks (days with a focus session, days within your limits), achievements
+- **Progress** (#34): a page (Profile → Achievements) with streaks (days with a focus session, days within your limits), achievements
   (such as "Gaming down 50%" or a week of focus) and a weekly review that compares the week with the one before.
   Set a goal for the week (distracting time under a number of hours); a notification on Sunday evening sums up
   the week.
@@ -28,10 +28,10 @@ All notable changes to this project are documented here. The format follows
   phone), instead of always all of them. Taking a device off while it's blocking takes "I want to give up".
 - **Pause before distractions** (#32): opening an app or website in a distracting category first shows a short
   breathing pause ("Do you really want to open it?"), on Windows, in the browser and on Android. Off by default
-  (Usage Limits).
+  (Settings → Focus & blocking).
 - **Urges** (#32): Reports counts each time you reach for something blocked or paused, and whether you let it go.
 - **Schedules** (#31): block with a profile at set times, such as Bedtime 22:30–07:00 every night or School
-  08:00–15:00 on weekdays (Focus Mode → Schedules). They sync to your other devices, including the phone; changing
+  08:00–15:00 on weekdays (Settings → Focus & blocking). They sync to your other devices, including the phone; changing
   one while it's blocking takes "I want to stop".
 - **Limits by weekday and weekly budgets** (#31): a limit can differ on some days (none on school days, more at
   the weekend), or be a budget for the whole week, Monday to Sunday. Both sync to your other devices.
@@ -39,6 +39,9 @@ All notable changes to this project are documented here. The format follows
   (weekends highlighted) and for each of the last 12 months.
 
 ### Changed
+- **Simpler navigation** (#95): Productivity (Today, Focus, Study, Notes), Analytics (Reports, Applications, Websites)
+  and Profile (History, Achievements, Settings). Blocking profiles, Focus first, schedules, the pause and usage limits
+  are under Settings. On phones the destinations are in a bar at the bottom, instead of the slide-in menu.
 - **Focus first** now asks for "I want to give up" instead of "I want to stop".
 - **Pair the browser extension once** (#16): FocusTrack now only answers browsers that paired with a code, so
   other extensions and programs on the computer can't read your usage or send fake activity. After updating,

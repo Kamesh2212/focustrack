@@ -479,7 +479,7 @@ pub fn weekly_notice(
     }
     let change = pct(r.distracting_secs, r.prev_distracting_secs);
     let body = format!(
-        "{} on screen, {} productive, {} distracting{}. Set a goal for next week in FocusTrack \u{2192} Progress.",
+        "{} on screen, {} productive, {} distracting{}. Set a goal for next week in FocusTrack \u{2192} Profile \u{2192} Achievements.",
         crate::focusfirst::fmt_left(r.active_secs),
         crate::focusfirst::fmt_left(r.productive_secs),
         crate::focusfirst::fmt_left(r.distracting_secs),

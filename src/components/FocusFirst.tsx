@@ -202,8 +202,8 @@ export function FocusFirstBanner() {
   return (
     <button
       type="button"
-      onClick={() => window.dispatchEvent(new CustomEvent("ft-navigate", { detail: "focus" }))}
-      aria-label="Open Focus Mode"
+      onClick={() => window.dispatchEvent(new CustomEvent("ft-navigate", { detail: "blocking" }))}
+      aria-label="Open Focus first"
       className="mb-3 block w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-left text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/60"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -112,7 +112,7 @@ export function renderPairing(root, onPaired) {
     el(
       "ol",
       { class: "small steps" },
-      el("li", {}, "In FocusTrack, open Settings → Browser extension → Pair a browser."),
+      el("li", {}, "In FocusTrack, open Profile → Settings → Website tracking → Pair a browser."),
       el("li", {}, "Type the 6-digit code here."),
     ),
     input,
@@ -251,7 +251,7 @@ let focusTimer = null;
 export function focus(s) {
   clearInterval(focusTimer);
   const f = s.focus;
-  if (!f) return [el("p", { class: "muted" }, "No session running. Start one from FocusTrack → Focus Mode or Study.")];
+  if (!f) return [el("p", { class: "muted" }, "No session running. Start one from FocusTrack → Productivity.")];
   const end = new Date(f.endsAt.replace(" ", "T")).getTime();
   const time = el("span", { class: "big" });
   const tick = () => (time.textContent = fmtClock((end - Date.now()) / 1000));
