@@ -35,7 +35,7 @@ export function FocusFirstCard() {
       reload();
     } catch (e) {
       const msg = String(e);
-      if (msg.includes("I want to stop")) {
+      if (msg.includes("I want to give up")) {
         setPending(() => (p: string) => action(p));
         setPhrase("");
       } else {
@@ -160,13 +160,13 @@ export function FocusFirstCard() {
       {pending && (
         <div className="mt-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
           <p className="mb-2 text-slate-600 dark:text-slate-300">
-            Type <b>I want to stop</b> to continue. Focus first is there for the moments you&apos;d rather not.
+            Type <b>I want to give up</b> to continue. Focus first is there for the moments you&apos;d rather not.
           </p>
           <input value={phrase} onChange={(e) => setPhrase(e.target.value)} className={cx(field, "mb-2 w-full")} aria-label="Confirmation phrase" autoFocus />
           <div className="flex gap-2">
             <Button
               variant="danger"
-              disabled={phrase.trim().toLowerCase() !== "i want to stop"}
+              disabled={phrase.trim().toLowerCase() !== "i want to give up"}
               onClick={async () => {
                 const action = pending;
                 setPending(null);

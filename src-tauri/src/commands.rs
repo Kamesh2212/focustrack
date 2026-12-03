@@ -1167,6 +1167,75 @@ pub async fn preview_profile(
 }
 
 #[tauri::command]
+pub fn pause_focus(state: State<'_, AppState>) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::focus::pause(&conn, &state.shared, Local::now().naive_local())?;
+    state.sync.wake();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn unpause_focus(state: State<'_, AppState>) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::focus::unpause(&conn, &state.shared, Local::now().naive_local())
+}
+
+// ---------------------------------------------------- study (#101, #102, #104)
+
+#[tauri::command]
+pub fn get_study(state: State<'_, AppState>) -> CmdResult<crate::study::Overview> {
+    let conn = conn!(state);
+    crate::study::overview(&conn, Local::now().date_naive()).map_err(err)
+}
+
+#[tauri::command]
+pub fn save_study_subject(
+    state: State<'_, AppState>,
+    subject: crate::study::Subject,
+) -> CmdResult<crate::study::Subject> {
+    let conn = conn!(state);
+    let s = crate::study::save_subject(&conn, subject)?;
+    state.sync.wake();
+    Ok(s)
+}
+
+#[tauri::command]
+pub fn save_study_task(
+    state: State<'_, AppState>,
+    task: crate::study::Task,
+) -> CmdResult<crate::study::Task> {
+    let conn = conn!(state);
+    let t = crate::study::save_task(&conn, task)?;
+    state.sync.wake();
+    Ok(t)
+}
+
+#[tauri::command]
+pub fn save_study_entry(
+    state: State<'_, AppState>,
+    entry: crate::study::Entry,
+) -> CmdResult<crate::study::Entry> {
+    let conn = conn!(state);
+    let e = crate::study::save_entry(&conn, entry, Local::now().naive_local())?;
+    state.sync.wake();
+    Ok(e)
+}
+
+/// Deletes a `subject`, `task` or `entry`.
+#[tauri::command]
+pub fn delete_study_item(state: State<'_, AppState>, kind: String, id: String) -> CmdResult<()> {
+    let conn = conn!(state);
+    match kind.as_str() {
+        "subject" => crate::study::delete_subject(&conn, &id)?,
+        "task" => crate::study::delete_task(&conn, &id)?,
+        "entry" => crate::study::delete_entry(&conn, &id)?,
+        _ => return Err("unknown kind".into()),
+    }
+    state.sync.wake();
+    Ok(())
+}
+
+#[tauri::command]
 pub fn request_stop_focus(state: State<'_, AppState>) -> CmdResult<i64> {
     crate::focus::request_stop(&state.shared)
 }
@@ -1310,7 +1379,11 @@ pub fn quit_guard(app: &AppHandle) -> Option<QuitGuard> {
             label: s.name,
             rule: "confirm".into(),
             wait_secs: None,
-            phrase: crate::focus::STOP_PHRASE.into(),
+            phrase: if s.kind == "focus_first" {
+                crate::focusfirst::GIVE_UP_PHRASE.into()
+            } else {
+                crate::focus::STOP_PHRASE.into()
+            },
         })
 }
 
@@ -1421,16 +1494,13 @@ pub fn confirm_quit(
         let now = Local::now().naive_local();
         let phrase_ok = phrase
             .as_deref()
-            .is_some_and(|p| p.trim().eq_ignore_ascii_case(crate::focus::STOP_PHRASE));
+            .is_some_and(|p| p.trim().eq_ignore_ascii_case(&g.phrase));
         {
             let conn = conn!(state);
             if g.kind == "session" {
                 crate::focus::stop(&conn, &state.shared, phrase.as_deref())?;
             } else if !phrase_ok {
-                return Err(format!(
-                    "Type \"{}\" to quit during Focus first",
-                    crate::focus::STOP_PHRASE
-                ));
+                return Err(format!("Type \"{}\" to quit during {}", g.phrase, g.label));
             }
             crate::focus::record_event(&conn, "quit", &g.label, now).map_err(err)?;
         }

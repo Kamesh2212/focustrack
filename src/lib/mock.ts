@@ -1,7 +1,7 @@
 // Sample data so the UI can be developed in a normal browser (`npm run dev`)
 // without the Rust backend. Never used inside the desktop app.
 
-import type { ProgressData, PauseConfig, ScheduleStatus, Schedule,
+import type { StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, ScheduleStatus, Schedule,
   AppUsage,
   Category,
   CategoryUsage,
@@ -139,6 +139,37 @@ let nextNoteId = 4;
 let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
 let mockPairCode: string | null = null;
 let mockPause: PauseConfig = { enabled: false, secs: 10, allowMins: 15 };
+const mockStudy: { subjects: StudySubject[]; tasks: StudyTask[]; entries: StudyEntry[] } = {
+  subjects: [
+    { id: "s1", name: "Computer science", color: "#6366f1", icon: "💻", weeklyGoalMins: 600, archived: false, todaySecs: 5400, weekSecs: 21600, totalSecs: 180000 },
+    { id: "s2", name: "Maths", color: "#14b8a6", icon: "📐", weeklyGoalMins: 240, archived: false, todaySecs: 0, weekSecs: 7200, totalSecs: 64800 },
+    { id: "s3", name: "German", color: "#f59e0b", icon: "🌍", weeklyGoalMins: null, archived: false, todaySecs: 1500, weekSecs: 3300, totalSecs: 20400 },
+  ],
+  tasks: [
+    { id: "t1", subjectId: "s1", title: "Binary trees: traversal", due: "2026-12-05", notes: "Recursive first, then iterative.", doneAt: null, totalSecs: 4200 },
+    { id: "t2", subjectId: "s2", title: "Problem set 4", due: "2026-12-01", notes: "", doneAt: null, totalSecs: 0 },
+    { id: "t3", subjectId: "s3", title: "Chapter 2 vocabulary", due: null, notes: "", doneAt: "2026-11-30", totalSecs: 1800 },
+  ],
+  entries: [{ id: "e1", start: "2026-12-02 19:00:00", end: "2026-12-02 20:30:00", subjectId: "s2", taskId: null, note: "Textbook", countedSecs: 3600 }],
+};
+function mockStudyData(): StudyData {
+  const now = new Date();
+  return {
+    subjects: mockStudy.subjects.map((x) => ({ ...x })),
+    tasks: mockStudy.tasks.map((x) => ({ ...x })),
+    entries: mockStudy.entries.map((x) => ({ ...x })),
+    todaySecs: 6900,
+    weekSecs: 32100,
+    weekTrackedSecs: 28500,
+    weekManualSecs: 3600,
+    streakDays: 5,
+    bestStreak: 12,
+    days: Array.from({ length: 14 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13 + i);
+      return { day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, trackedSecs: ((i * 37) % 11) * 900, manualSecs: i % 4 === 0 ? 2700 : 0 };
+    }),
+  };
+}
 let mockGoal: number | null = 420;
 function mockProgress(): ProgressData {
   const now = new Date();
@@ -271,7 +302,7 @@ function startFocus(plan: FocusPlan, devices: string[] = []): FocusStatus {
     blocking: plan.profileId != null,
     preview: plan.profileId != null ? previewFor(plan.profileId) : null,
     endEarly: profiles.find((p) => p.id === plan.profileId)?.endEarly ?? "allow",
-    stopWaitSecs: null,
+    paused: false, canPause: true, stopWaitSecs: null,
     run: devices.length ? { id: "run1", joined: false, origin: "This PC", devices } : null,
   };
   return focusActive;
@@ -540,6 +571,44 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return appsFor(a.from, a.to);
       case "get_categories":
         return CATEGORIES;
+      case "get_study":
+        return mockStudyData();
+      case "save_study_subject": {
+        const x = a.subject as StudySubject;
+        const old = mockStudy.subjects.find((s) => s.id === x.id);
+        if (!x.name.trim()) throw new Error("Give the subject a name of up to 60 characters");
+        if (old) Object.assign(old, x);
+        else mockStudy.subjects.push({ ...x, id: `s${Date.now()}`, todaySecs: 0, weekSecs: 0, totalSecs: 0 });
+        return x;
+      }
+      case "save_study_task": {
+        const x = a.task as StudyTask;
+        const old = mockStudy.tasks.find((t) => t.id === x.id);
+        if (!x.title.trim()) throw new Error("Give the task a title of up to 120 characters");
+        if (old) Object.assign(old, x);
+        else mockStudy.tasks.push({ ...x, id: `t${Date.now()}`, totalSecs: 0 });
+        return x;
+      }
+      case "save_study_entry": {
+        const x = a.entry as StudyEntry;
+        const secs = (new Date(x.end.replace(" ", "T")).getTime() - new Date(x.start.replace(" ", "T")).getTime()) / 1000;
+        if (!(secs > 0)) throw new Error("Choose a start and an end time");
+        const old = mockStudy.entries.find((e) => e.id === x.id);
+        if (old) Object.assign(old, x, { countedSecs: secs });
+        else mockStudy.entries.unshift({ ...x, id: `e${Date.now()}`, countedSecs: secs });
+        return x;
+      }
+      case "delete_study_item":
+        mockStudy.subjects = mockStudy.subjects.filter((x) => x.id !== a.id);
+        mockStudy.tasks = mockStudy.tasks.filter((x) => x.id !== a.id);
+        mockStudy.entries = mockStudy.entries.filter((x) => x.id !== a.id);
+        return null;
+      case "pause_focus":
+        if (focusActive) focusActive = { ...focusActive, paused: true, canPause: false };
+        return null;
+      case "unpause_focus":
+        if (focusActive) focusActive = { ...focusActive, paused: false, canPause: true };
+        return null;
       case "get_progress":
         return mockProgress();
       case "set_week_goal":
@@ -771,14 +840,14 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         const cfg = (args as { config: FocusFirstConfig }).config;
         const fewer = cfg.devices.length > 0 && (mockFirst.devices.length === 0 || mockFirst.devices.some((d) => !cfg.devices.includes(d)));
         const loosen = mockFirst.enabled && (!cfg.enabled || cfg.mins < mockFirst.mins || fewer);
-        if (focusFirstStatus().blocking && loosen && String(a.phrase ?? "").toLowerCase() !== "i want to stop")
-          throw new Error('Type "I want to stop" to loosen Focus first');
+        if (focusFirstStatus().blocking && loosen && String(a.phrase ?? "").toLowerCase() !== "i want to give up")
+          throw new Error('Type "I want to give up" to loosen Focus first');
         mockFirst = { ...cfg, skippedDay: mockFirst.skippedDay };
         if (a.profileId) mockFirstProfile = a.profileId;
         return focusFirstStatus();
       }
       case "skip_focus_first":
-        if (String(a.phrase ?? "").toLowerCase() !== "i want to stop") throw new Error('Type "I want to stop" to skip Focus first today');
+        if (String(a.phrase ?? "").toLowerCase() !== "i want to give up") throw new Error('Type "I want to give up" to skip Focus first today');
         mockFirst = { ...mockFirst, skippedDay: today() };
         return focusFirstStatus();
       case "phone_blocking":

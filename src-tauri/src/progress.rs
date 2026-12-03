@@ -93,7 +93,7 @@ pub fn monday(d: NaiveDate) -> NaiveDate {
 
 /// Longest and current run of qualifying days (today counts once it qualifies;
 /// a day not done yet doesn't break the run).
-fn runs(days: &HashSet<NaiveDate>, today: NaiveDate, first: NaiveDate) -> (i64, i64) {
+pub fn runs(days: &HashSet<NaiveDate>, today: NaiveDate, first: NaiveDate) -> (i64, i64) {
     let mut current = 0;
     let mut d = if days.contains(&today) {
         today

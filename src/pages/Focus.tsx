@@ -28,7 +28,7 @@ export function SessionHistory({ items }: { items: FocusRecord[] }) {
           <div className="text-right">
             <div className="tabular">{fmtDuration(h.actualSecs)}</div>
             <div className={cx("text-xs", h.completed ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400")}>
-              {h.completed ? "completed" : "ended early"}
+              {h.completed ? "completed" : h.paused ? "paused" : "ended early"}
             </div>
           </div>
         </li>

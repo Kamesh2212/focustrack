@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { AppWindow, Ban, Brain, CheckCircle2, Coffee, Globe, Lock, Play, Plus, ShieldCheck, Square, Trash2, X } from "lucide-react";
+import { Pause, AppWindow, Ban, Brain, CheckCircle2, Coffee, Globe, Lock, Play, Plus, ShieldCheck, Square, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad, useNow } from "../lib/hooks";
 import { clock, fmtDuration } from "../lib/format";
-import type { BlockPreview, EndEarly, FocusPlan, FocusStatus, Profile } from "../lib/types";
+import type { StudyData, BlockPreview, EndEarly, FocusPlan, FocusStatus, Profile } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, Segmented, Toggle, cx } from "./ui";
 import { startSessionMusic } from "./FocusMusic";
 import { music } from "../lib/music";
@@ -116,12 +116,15 @@ export function SessionStarter({
   presets,
   defaultProfile,
   subjects,
+  study,
   onStarted,
 }: {
   mode: "focus" | "study";
   presets: Preset[];
   defaultProfile: string;
   subjects?: string[];
+  /** Study: tasks to pick from. */
+  study?: StudyData | null;
   onStarted: () => void;
 }) {
   const profiles = useLoad(() => api.profiles(), []);
@@ -156,6 +159,9 @@ export function SessionStarter({
   const num = (v: string, min: number, max: number) => Math.max(min, Math.min(max, Number(v) || min));
   const total = plan.focusMins * plan.rounds + (plan.rounds - 1) * plan.breakMins;
   const profile = profiles.data?.find((p) => p.id === plan.profileId) ?? null;
+  // The chosen subject's open tasks (all of them with no subject).
+  const chosen = study?.subjects.find((x) => x.name.toLowerCase() === (plan.subject ?? "").trim().toLowerCase());
+  const tasks = (study?.tasks ?? []).filter((t) => !t.doneAt && (!plan.subject?.trim() || (chosen && t.subjectId === chosen.id)));
   const customGoals = (goals.data ?? []).filter((g) => g.enabled && g.state !== "achieved");
 
   const start = async () => {
@@ -203,7 +209,7 @@ export function SessionStarter({
         {mode === "study" ? (
           <label>
             <span className="mb-1 block text-slate-500">Subject</span>
-            <input list="ft-subjects" value={plan.subject ?? ""} maxLength={60} placeholder="e.g. Maths" onChange={(e) => setPlan({ ...plan, subject: e.target.value })} className={cx(field, "w-full")} />
+            <input list="ft-subjects" value={plan.subject ?? ""} maxLength={60} placeholder="e.g. Maths" onChange={(e) => setPlan({ ...plan, subject: e.target.value, task: null, taskTitle: null })} className={cx(field, "w-full")} />
             <datalist id="ft-subjects">
               {(subjects ?? []).map((s) => (
                 <option key={s} value={s} />
@@ -214,6 +220,27 @@ export function SessionStarter({
           <label>
             <span className="mb-1 block text-slate-500">Session name</span>
             <input value={plan.label} maxLength={80} onChange={(e) => setPlan({ ...plan, label: e.target.value })} className={cx(field, "w-full")} />
+          </label>
+        )}
+        {mode === "study" && tasks.length > 0 && (
+          <label>
+            <span className="mb-1 block text-slate-500">Task (optional)</span>
+            <select
+              value={plan.task ?? ""}
+              onChange={(e) => {
+                const t = tasks.find((x) => x.id === e.target.value);
+                const subject = study?.subjects.find((x) => x.id === t?.subjectId)?.name;
+                setPlan({ ...plan, task: t?.id ?? null, taskTitle: t?.title ?? null, subject: subject ?? plan.subject });
+              }}
+              className={cx(field, "w-full")}
+            >
+              <option value="">No task</option>
+              {tasks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+            </select>
           </label>
         )}
         <label>
@@ -355,8 +382,17 @@ function Ring({ pct, phase }: { pct: number; phase: FocusStatus["phase"] }) {
 
 export function ActiveSession({ f, stopPhrase, onChange }: { f: FocusStatus; stopPhrase: string; onChange: () => void }) {
   const now = useNow(1000);
-  const left = Math.max(0, (parseTs(f.endsAt) - now) / 1000);
+  const left = f.paused ? f.remainingSecs : Math.max(0, (parseTs(f.endsAt) - now) / 1000);
   const pct = f.totalSecs ? 1 - left / f.totalSecs : 0;
+  const togglePause = async () => {
+    setError(null);
+    try {
+      await (f.paused ? api.unpauseFocus() : api.pauseFocus());
+      onChange();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
   const [ending, setEnding] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -392,7 +428,7 @@ export function ActiveSession({ f, stopPhrase, onChange }: { f: FocusStatus; sto
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <span className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
               <Icon size={13} />
-              {f.phase === "focus" ? (f.mode === "study" ? "Studying" : "Focus") : "Break"}
+              {f.paused ? "Paused" : f.phase === "focus" ? (f.mode === "study" ? "Studying" : "Focus") : "Break"}
             </span>
             <span className="tabular text-4xl font-semibold">{mmss(left)}</span>
             {f.rounds > 1 && <span className="mt-1 text-xs text-slate-500">Round {f.round} of {f.rounds}</span>}
@@ -400,8 +436,11 @@ export function ActiveSession({ f, stopPhrase, onChange }: { f: FocusStatus; sto
         </div>
         <div className="mt-3 text-center">
           <div className="font-medium">{f.subject || f.label}</div>
+          {f.plan.taskTitle && <div className="text-sm text-slate-600 dark:text-slate-300">{f.plan.taskTitle}</div>}
           {f.goalText && <div className="text-sm text-slate-600 dark:text-slate-300">Goal: {f.goalText}</div>}
-          <div className="text-xs text-slate-500">Session ends at {clock(f.planEndsAt)}</div>
+          <div className="text-xs text-slate-500">
+            {f.paused ? (f.blocking ? "Not counting. Blocking stays on." : "Not counting.") : `Session ends at ${clock(f.planEndsAt)}`}
+          </div>
           {f.run && (
             <div className="mt-1 text-xs text-indigo-600 dark:text-indigo-400">
               {f.run.joined ? `Started on ${f.run.origin}` : f.run.devices.includes("*") ? "Running on all your devices" : `Running on ${f.run.devices.length + 1} devices`}
@@ -412,7 +451,13 @@ export function ActiveSession({ f, stopPhrase, onChange }: { f: FocusStatus; sto
 
         <div className="mt-4 w-full max-w-xs">
           {!ending ? (
-            <div className="flex justify-center">
+            <div className="flex flex-wrap justify-center gap-2">
+              <ErrorNote error={error} />
+              {(f.paused || f.canPause) && (
+                <Button variant={f.paused ? "primary" : "secondary"} onClick={togglePause}>
+                  {f.paused ? <Play size={14} /> : <Pause size={14} />} {f.paused ? "Resume" : "Pause"}
+                </Button>
+              )}
               <Button variant="secondary" onClick={beginEnd}>
                 <Square size={14} /> End early
               </Button>

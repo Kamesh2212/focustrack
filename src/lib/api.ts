@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
+import type { StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -109,6 +109,15 @@ export const api = {
   previewProfile: (profileId: number) => call<BlockPreview>("preview_profile", { profileId }),
   profiles: () => call<Profile[]>("get_profiles"),
   focusFirst: () => call<FocusFirstStatus>("get_focus_first"),
+  /** Study: subjects, tasks and time added by hand (#101, #102, #104). */
+  study: () => call<StudyData>("get_study"),
+  saveSubject: (subject: Partial<StudySubject>) => call<StudySubject>("save_study_subject", { subject }),
+  saveTask: (task: Partial<StudyTask>) => call<StudyTask>("save_study_task", { task }),
+  saveEntry: (entry: Partial<StudyEntry>) => call<StudyEntry>("save_study_entry", { entry }),
+  deleteStudy: (kind: "subject" | "task" | "entry", id: string) => call<void>("delete_study_item", { kind, id }),
+  /** Pausing a session (#103). */
+  pauseFocus: () => call<void>("pause_focus"),
+  unpauseFocus: () => call<void>("unpause_focus"),
   /** #34: streaks, achievements and the weekly review. */
   progress: () => call<ProgressData>("get_progress"),
   setWeekGoal: (week: string, mins: number | null) => call<void>("set_week_goal", { week, mins }),

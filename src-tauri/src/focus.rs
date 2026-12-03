@@ -48,6 +48,12 @@ pub struct FocusPlan {
     pub goal_text: Option<String>,
     #[serde(default)]
     pub goal_id: Option<i64>,
+    /// Study task (its ID, the same on every device; #102).
+    #[serde(default)]
+    pub task: Option<String>,
+    /// The task's title, to show.
+    #[serde(default)]
+    pub task_title: Option<String>,
 }
 
 fn default_mode() -> String {
@@ -95,6 +101,8 @@ pub struct ActiveFocus {
     pub stop_requested: Option<NaiveDateTime>,
     /// Shared with other devices (#71).
     pub run: Option<RunLink>,
+    /// Paused since (#103): the timer stands still, blocking stays on.
+    pub paused: Option<NaiveDateTime>,
 }
 
 /// A session running on several devices (#71).
@@ -135,6 +143,8 @@ pub struct FocusStatus {
     pub stop_wait_secs: Option<i64>,
     pub plan: FocusPlan,
     pub run: Option<RunLink>,
+    pub paused: bool,
+    pub can_pause: bool,
 }
 
 /// What happens when a phase ends.
@@ -195,7 +205,25 @@ impl ActiveFocus {
                 || !self.profile.as_ref().is_some_and(|p| p.unblock_on_breaks))
     }
 
+    /// Whether the session may be paused (#103): not during a break, not when
+    /// it runs on several devices, and not with a strict profile.
+    pub fn can_pause(&self) -> bool {
+        self.phase == Phase::Focus
+            && self.paused.is_none()
+            && self.run.is_none()
+            && self
+                .profile
+                .as_ref()
+                .is_none_or(|p| p.end_early != "strict")
+    }
+
     pub fn status(&self, now: NaiveDateTime) -> FocusStatus {
+        // While paused, the end moves along with the clock.
+        let end = self.end + self.paused.map_or(Duration::zero(), |p| now - p);
+        let phase_mins = match self.phase {
+            Phase::Focus => self.plan.focus_mins,
+            Phase::Break => break_len(&self.plan, self.round),
+        };
         let end_early = self
             .profile
             .as_ref()
@@ -212,12 +240,12 @@ impl ActiveFocus {
             round: self.round,
             rounds: self.plan.rounds,
             started_at: db::fmt_time(self.start),
-            ends_at: db::fmt_time(self.end),
+            ends_at: db::fmt_time(end),
             plan_ends_at: db::fmt_time(
-                self.end + Duration::seconds(rest_of_plan_secs(&self.plan, self.phase, self.round)),
+                end + Duration::seconds(rest_of_plan_secs(&self.plan, self.phase, self.round)),
             ),
-            remaining_secs: (self.end - now).num_seconds().max(0),
-            total_secs: (self.end - self.start).num_seconds(),
+            remaining_secs: (end - now).num_seconds().max(0),
+            total_secs: phase_mins as i64 * 60,
             profile_name: self.profile.as_ref().map(|p| p.name.clone()),
             blocking: self.blocking_now(),
             preview: self.preview.clone(),
@@ -225,6 +253,8 @@ impl ActiveFocus {
             stop_wait_secs,
             plan: self.plan.clone(),
             run: self.run.clone(),
+            paused: self.paused.is_some(),
+            can_pause: self.can_pause(),
         }
     }
 }
@@ -252,8 +282,8 @@ fn insert_row(
 ) -> rusqlite::Result<i64> {
     conn.execute(
         "INSERT INTO focus_sessions (label, kind, planned_secs, day, start_time, block_distracting,
-                                     mode, subject, goal_text, goal_id, profile_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                                     mode, subject, goal_text, goal_id, profile_id, task)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             plan.label.trim(),
             if phase == Phase::Focus {
@@ -276,6 +306,7 @@ fn insert_row(
                 .filter(|s| !s.is_empty()),
             plan.goal_id,
             plan.profile_id,
+            plan.task,
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -314,6 +345,8 @@ struct SavedFocus {
     end: String,
     #[serde(default)]
     run: Option<RunLink>,
+    #[serde(default)]
+    paused: Option<String>,
 }
 
 /// Saves (or clears) the running session.
@@ -328,6 +361,7 @@ fn persist(conn: &Connection, active: Option<&ActiveFocus>) -> rusqlite::Result<
                 start: db::fmt_time(a.start),
                 end: db::fmt_time(a.end),
                 run: a.run.clone(),
+                paused: a.paused.map(db::fmt_time),
             })
             .ok()
         })
@@ -440,8 +474,9 @@ pub fn resume(
         end,
         stop_requested: None,
         run: s.run,
+        paused: s.paused.as_deref().and_then(db::parse_time),
     };
-    if at >= active.end {
+    if active.paused.is_none() && at >= active.end {
         let seen: i64 = conn
             .query_row(
                 "SELECT actual_secs FROM focus_sessions WHERE id = ?1 AND end_time IS NULL",
@@ -633,6 +668,7 @@ fn begin(
         end: at + Duration::seconds(secs),
         stop_requested: None,
         run,
+        paused: None,
     };
     // A session joined from another device is in the history once, on that device.
     if !a.run.as_ref().is_some_and(|r| r.joined) {
@@ -696,6 +732,12 @@ pub fn blocking_session(
         .and_then(|raw| serde_json::from_str::<SavedFocus>(&raw).ok());
     if let Some(s) = saved {
         if let Some(end) = db::parse_time(&s.end) {
+            // Paused: blocking goes on; the end moves along (in 10-minute steps,
+            // so the phone's plan isn't rewritten all the time).
+            let end = match s.paused.as_deref().and_then(db::parse_time) {
+                Some(p) => end + Duration::minutes(((at - p).num_minutes().max(0) / 10 + 1) * 10),
+                None => end,
+            };
             let open_on_breaks = s
                 .plan
                 .profile_id
@@ -881,6 +923,7 @@ pub fn follow_runs(
                 origin: origin.clone(),
                 devices,
             }),
+            paused: None,
         };
         let Ok(mut f) = shared.focus.lock() else {
             return Ok(None);
@@ -982,7 +1025,11 @@ pub fn stop(conn: &Connection, shared: &Shared, phrase: Option<&str>) -> Result<
     let mut f = shared.focus.lock().map_err(|e| e.to_string())?;
     if let Some(a) = f.as_ref() {
         can_stop(a, phrase, at)?;
-        close_row(conn, a.session_id, a.start, at.min(a.end), false).map_err(|e| e.to_string())?;
+        // Paused: its time was saved when it was paused.
+        if a.paused.is_none() {
+            close_row(conn, a.session_id, a.start, at.min(a.end), false)
+                .map_err(|e| e.to_string())?;
+        }
         if let Some(r) = &a.run {
             end_run(conn, &r.id, true).map_err(|e| e.to_string())?;
         }
@@ -991,6 +1038,56 @@ pub fn stop(conn: &Connection, shared: &Shared, phrase: Option<&str>) -> Result<
     drop(f);
     persist(conn, None).map_err(|e| e.to_string())?;
     apply_blocks(shared, None);
+    Ok(())
+}
+
+/// Pauses the session (#103): the time so far is saved and the timer stands
+/// still. Blocking stays on, so a pause isn't a way around it.
+pub fn pause(conn: &Connection, shared: &Shared, at: NaiveDateTime) -> Result<(), String> {
+    let mut f = shared.focus.lock().map_err(|e| e.to_string())?;
+    let a = f.as_mut().ok_or("No session is running")?;
+    if a.paused.is_some() || at >= a.end {
+        return Ok(());
+    }
+    if !a.can_pause() {
+        return Err(if a.run.is_some() {
+            "A session running on several devices can't be paused".into()
+        } else if a.phase == Phase::Break {
+            "Breaks can't be paused".into()
+        } else {
+            "This session's blocking profile is strict, so it can't be paused".into()
+        });
+    }
+    close_row(conn, a.session_id, a.start, at, false).map_err(|e| e.to_string())?;
+    conn.execute(
+        "UPDATE focus_sessions SET paused = 1 WHERE id = ?1",
+        params![a.session_id],
+    )
+    .map_err(|e| e.to_string())?;
+    a.paused = Some(at);
+    let current = f.clone();
+    drop(f);
+    persist(conn, current.as_ref()).map_err(|e| e.to_string())
+}
+
+/// Goes on after a pause: the rest of the round is a new row in the history,
+/// so paused time never counts.
+pub fn unpause(conn: &Connection, shared: &Shared, at: NaiveDateTime) -> Result<(), String> {
+    let mut f = shared.focus.lock().map_err(|e| e.to_string())?;
+    let a = f.as_mut().ok_or("No session is running")?;
+    let Some(paused) = a.paused else {
+        return Ok(());
+    };
+    let left = (a.end - paused).num_seconds().max(1);
+    a.session_id = insert_row(conn, &a.plan, a.phase, left, at, a.blocking_now())
+        .map_err(|e| e.to_string())?;
+    a.start = at;
+    a.end = at + Duration::seconds(left);
+    a.paused = None;
+    let current = f.clone();
+    drop(f);
+    persist(conn, current.as_ref()).map_err(|e| e.to_string())?;
+    apply_blocks(shared, current.as_ref());
     Ok(())
 }
 
@@ -1018,6 +1115,9 @@ pub fn tick(
         return Ok(None);
     };
 
+    if active.paused.is_some() {
+        return Ok(None);
+    }
     if at < active.end {
         if save_progress {
             conn.execute(
@@ -1130,6 +1230,8 @@ pub struct FocusRecord {
     pub planned_secs: i64,
     pub actual_secs: i64,
     pub completed: bool,
+    /// This stretch ended in a pause (the session went on later).
+    pub paused: bool,
 }
 
 pub fn history(
@@ -1138,7 +1240,7 @@ pub fn history(
     limit: i64,
 ) -> rusqlite::Result<Vec<FocusRecord>> {
     let mut stmt = conn.prepare(
-        "SELECT id, label, mode, subject, goal_text, goal_id, day, start_time, end_time, planned_secs, actual_secs, completed
+        "SELECT id, label, mode, subject, goal_text, goal_id, day, start_time, end_time, planned_secs, actual_secs, completed, paused
          FROM focus_sessions WHERE kind = 'focus' AND end_time IS NOT NULL AND (?1 IS NULL OR mode = ?1)
          ORDER BY start_time DESC LIMIT ?2",
     )?;
@@ -1156,6 +1258,7 @@ pub fn history(
             planned_secs: r.get(9)?,
             actual_secs: r.get(10)?,
             completed: r.get::<_, i64>(11)? != 0,
+            paused: r.get::<_, i64>(12)? != 0,
         })
     })?;
     let out = rows.collect();
@@ -1367,7 +1470,76 @@ mod tests {
             subject: None,
             goal_text: None,
             goal_id: None,
+            task: None,
+            task_title: None,
         }
+    }
+
+    #[test]
+    fn paused_time_never_counts_and_strict_sessions_cant_pause() {
+        let conn = db::open_in_memory().unwrap();
+        let shared = Shared::new(false, 300);
+        let mut p = plan(1, 0, 0);
+        p.mode = "study".into();
+        start(&conn, &shared, p.clone(), vec![]).unwrap();
+        let t0 = shared.focus.lock().unwrap().as_ref().unwrap().start;
+        pause(&conn, &shared, t0 + Duration::minutes(10)).unwrap();
+        let st = shared
+            .focus
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .status(t0 + Duration::minutes(40));
+        assert!(st.paused && !st.can_pause);
+        assert_eq!((st.remaining_secs, st.total_secs), (15 * 60, 25 * 60));
+        // Long past the planned end, and after a restart: still paused.
+        let late = t0 + Duration::minutes(60);
+        assert!(tick(&conn, &shared, late, true).unwrap().is_none());
+        assert!(blocking_session(&conn, late).unwrap().is_some());
+        *shared.focus.lock().unwrap() = None;
+        resume(&conn, &shared, late).unwrap();
+        assert!(shared
+            .focus
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .paused
+            .is_some());
+        unpause(&conn, &shared, late).unwrap();
+        let end = late + Duration::minutes(15);
+        assert!(tick(&conn, &shared, end, true).unwrap().is_some());
+        let h = history(&conn, Some("study"), 10).unwrap();
+        assert_eq!(h.iter().map(|r| r.actual_secs).sum::<i64>(), 25 * 60);
+        assert_eq!(h.iter().filter(|r| r.completed).count(), 1);
+        assert_eq!(h.iter().filter(|r| r.paused).count(), 1);
+
+        // Ending a paused session keeps what was counted.
+        start(&conn, &shared, p, vec![]).unwrap();
+        let t1 = shared.focus.lock().unwrap().as_ref().unwrap().start;
+        pause(&conn, &shared, t1 + Duration::minutes(5)).unwrap();
+        stop(&conn, &shared, None).unwrap();
+        let newest: i64 = conn
+            .query_row(
+                "SELECT actual_secs FROM focus_sessions ORDER BY id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(newest, 300);
+
+        conn.execute(
+            "UPDATE block_profiles SET end_early = 'strict' WHERE name = 'Study Mode'",
+            [],
+        )
+        .unwrap();
+        let mut strict = plan(1, 0, 0);
+        strict.profile_id = Some(profile_id(&conn, "Study Mode"));
+        start(&conn, &shared, strict, vec![]).unwrap();
+        let t2 = shared.focus.lock().unwrap().as_ref().unwrap().start;
+        let e = pause(&conn, &shared, t2 + Duration::minutes(1)).unwrap_err();
+        assert!(e.contains("strict"), "{e}");
     }
 
     fn profile_id(conn: &Connection, name: &str) -> i64 {
@@ -1399,6 +1571,7 @@ mod tests {
             start: "2026-11-18 09:00:00".into(),
             end: "2026-11-18 09:25:00".into(),
             run: None,
+            paused: None,
         };
         db::set_setting(&conn, ACTIVE_KEY, &serde_json::to_string(&saved).unwrap()).unwrap();
         assert!(
@@ -1463,7 +1636,8 @@ mod tests {
         stop(&conn, &shared, None).unwrap();
         assert_eq!(label(&shared).as_deref(), Some("Focus first"));
         // Skipped: nothing blocked.
-        crate::focusfirst::skip_today(&conn, Some(STOP_PHRASE), now()).unwrap();
+        crate::focusfirst::skip_today(&conn, Some(crate::focusfirst::GIVE_UP_PHRASE), now())
+            .unwrap();
         refresh_focus_first(&conn, &shared, now()).unwrap();
         assert_eq!(label(&shared), None);
     }

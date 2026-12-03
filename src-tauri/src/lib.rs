@@ -36,6 +36,7 @@ mod profiles;
 mod progress;
 mod quotes;
 mod schedules;
+mod study;
 mod sync;
 mod tracker;
 mod update;
@@ -353,6 +354,13 @@ pub fn run() {
             commands::override_limit,
             commands::preview_profile,
             commands::request_stop_focus,
+            commands::pause_focus,
+            commands::unpause_focus,
+            commands::get_study,
+            commands::save_study_subject,
+            commands::save_study_task,
+            commands::save_study_entry,
+            commands::delete_study_item,
             commands::get_profiles,
             commands::save_profile,
             commands::delete_profile,

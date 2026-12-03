@@ -910,6 +910,8 @@ not json
                 subject: None,
                 goal_text: None,
                 goal_id: None,
+                task: None,
+                task_title: None,
             },
             vec![],
         )

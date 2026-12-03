@@ -16,7 +16,7 @@ pub const DEFAULT_IDLE_THRESHOLD_SECS: u64 = 300;
 
 /// The newest schema version `migrate` produces.
 #[cfg(test)]
-pub const SCHEMA_VERSION: i64 = 16;
+pub const SCHEMA_VERSION: i64 = 17;
 
 pub fn fmt_time(t: NaiveDateTime) -> String {
     t.format(TIME_FMT).to_string()
@@ -399,6 +399,21 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
              CREATE INDEX IF NOT EXISTS idx_urges_day ON urges(day);
              CREATE INDEX IF NOT EXISTS idx_urges_key ON urges(key, at);
              PRAGMA user_version = 16;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
+    }
+
+    if version < 17 {
+        // A session's study task (#102), and whether this stretch ended in a
+        // pause rather than early (#103).
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE focus_sessions ADD COLUMN task TEXT;
+             ALTER TABLE focus_sessions ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
+             PRAGMA user_version = 17;
              COMMIT;",
         )
         .inspect_err(|_| {
@@ -1249,6 +1264,7 @@ mod tests {
                  DROP TABLE focus_events;
                  ALTER TABLE usage_limits DROP COLUMN day_secs; ALTER TABLE usage_limits DROP COLUMN period;
                  DROP TABLE urges;
+                 ALTER TABLE focus_sessions DROP COLUMN task; ALTER TABLE focus_sessions DROP COLUMN paused;
                  PRAGMA user_version = 8;",
             )
             .unwrap();

@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Study subjects and tasks** (#101, #102): subjects with a colour, icon and weekly goal; tasks with deadlines and
+  notes that you can pick when you start studying. Subject names you already used appear by themselves, and renaming
+  a subject keeps its history. They sync to your other devices.
+- **Study time added by hand** (#104): for a book or a class. Time that was tracked already never counts twice.
+- **Pause and resume** focus and study sessions (#103), also from the floating timer (#105). Paused time doesn't
+  count and blocking stays on; strict sessions, breaks and sessions on several devices can't be paused.
+- **Study page in tabs** (Study, Tasks, Subjects, Time, Notes) with a study streak and the last 14 days.
 - **App groups** (#6): one limit for several apps and websites together (for example "Social": Instagram, Reddit
   and x.com). Usage of all members counts toward the limit, and all of them are blocked when it runs out, on every
   device that syncs.
@@ -18,7 +25,7 @@ All notable changes to this project are documented here. The format follows
   Set a goal for the week (distracting time under a number of hours); a notification on Sunday evening sums up
   the week.
 - **Focus first on some devices only**: choose which of your devices it applies on (for example only the
-  phone), instead of always all of them. Taking a device off while it's blocking takes "I want to stop".
+  phone), instead of always all of them. Taking a device off while it's blocking takes "I want to give up".
 - **Pause before distractions** (#32): opening an app or website in a distracting category first shows a short
   breathing pause ("Do you really want to open it?"), on Windows, in the browser and on Android. Off by default
   (Usage Limits).
@@ -32,6 +39,7 @@ All notable changes to this project are documented here. The format follows
   (weekends highlighted) and for each of the last 12 months.
 
 ### Changed
+- **Focus first** now asks for "I want to give up" instead of "I want to stop".
 - **Pair the browser extension once** (#16): FocusTrack now only answers browsers that paired with a code, so
   other extensions and programs on the computer can't read your usage or send fake activity. After updating,
   update the extension too (reload it from the `extension` folder), then open Settings → Website tracking →

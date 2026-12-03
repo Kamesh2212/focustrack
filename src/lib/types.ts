@@ -344,6 +344,55 @@ export interface FocusPlan {
   subject: string | null;
   goalText: string | null;
   goalId: number | null;
+  /** Study task (#102). */
+  task?: string | null;
+  taskTitle?: string | null;
+}
+
+export interface StudySubject {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  weeklyGoalMins: number | null;
+  archived: boolean;
+  todaySecs: number;
+  weekSecs: number;
+  totalSecs: number;
+}
+
+export interface StudyTask {
+  id: string;
+  subjectId: string | null;
+  title: string;
+  due: string | null;
+  notes: string;
+  doneAt: string | null;
+  totalSecs: number;
+}
+
+export interface StudyEntry {
+  id: string;
+  start: string;
+  end: string;
+  subjectId: string | null;
+  taskId: string | null;
+  note: string;
+  /** Without what was tracked already or overlaps another entry. */
+  countedSecs: number;
+}
+
+export interface StudyData {
+  subjects: StudySubject[];
+  tasks: StudyTask[];
+  entries: StudyEntry[];
+  todaySecs: number;
+  weekSecs: number;
+  weekTrackedSecs: number;
+  weekManualSecs: number;
+  streakDays: number;
+  bestStreak: number;
+  days: { day: string; trackedSecs: number; manualSecs: number }[];
 }
 
 export interface FocusStatus {
@@ -367,6 +416,8 @@ export interface FocusStatus {
   plan: FocusPlan;
   /** Running on several devices. */
   run: FocusRun | null;
+  paused: boolean;
+  canPause: boolean;
 }
 
 export interface FocusRun {
@@ -503,6 +554,8 @@ export interface FocusRecord {
   plannedSecs: number;
   actualSecs: number;
   completed: boolean;
+  /** This stretch ended in a pause. */
+  paused?: boolean;
 }
 
 export interface FocusOverview {

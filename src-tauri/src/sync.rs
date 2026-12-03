@@ -532,7 +532,7 @@ fn collect_pending(
 
     let mut stmt = conn.prepare(&format!(
         "SELECT uuid, day, version, label, kind, planned_secs, start_time, end_time, actual_secs, completed,
-                mode, subject, goal_text, block_distracting
+                mode, subject, goal_text, block_distracting, task, paused
          FROM focus_sessions WHERE device_id = {own} AND version > synced_version ORDER BY id LIMIT ?1"
     ))?;
     let rows = stmt.query_map(params![lim], |r| {
@@ -543,7 +543,8 @@ fn collect_pending(
             json!({ "label": s(r, 3)?, "kind": s(r, 4)?, "plannedSecs": r.get::<_, i64>(5)?,
                     "start": s(r, 6)?, "end": r.get::<_, Option<String>>(7)?, "actualSecs": r.get::<_, i64>(8)?,
                     "completed": r.get::<_, i64>(9)? != 0, "mode": s(r, 10)?, "subject": r.get::<_, Option<String>>(11)?,
-                    "goalText": r.get::<_, Option<String>>(12)?, "blocking": r.get::<_, i64>(13)? != 0 }),
+                    "goalText": r.get::<_, Option<String>>(12)?, "blocking": r.get::<_, i64>(13)? != 0,
+                    "task": r.get::<_, Option<String>>(14)?, "paused": r.get::<_, i64>(15)? != 0 }),
         ))
     })?;
     for row in rows {
@@ -1121,13 +1122,14 @@ fn apply_one(conn: &Connection, env: &Envelope, b: &Value) -> rusqlite::Result<b
         kind::FOCUS => {
             conn.execute(
                 "INSERT INTO focus_sessions (label, kind, planned_secs, day, start_time, end_time, actual_secs, completed,
-                     block_distracting, mode, subject, goal_text, uuid, device_id, version, synced_version)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)
+                     block_distracting, mode, subject, goal_text, uuid, device_id, version, synced_version, task, paused)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16, ?17)
                  ON CONFLICT(uuid) DO UPDATE SET label = excluded.label, kind = excluded.kind, planned_secs = excluded.planned_secs,
                      day = excluded.day, start_time = excluded.start_time, end_time = excluded.end_time,
                      actual_secs = excluded.actual_secs, completed = excluded.completed,
                      block_distracting = excluded.block_distracting, mode = excluded.mode, subject = excluded.subject,
-                     goal_text = excluded.goal_text, version = excluded.version, synced_version = excluded.synced_version",
+                     goal_text = excluded.goal_text, task = excluded.task, paused = excluded.paused,
+                     version = excluded.version, synced_version = excluded.synced_version",
                 params![
                     str_of(b, "label"),
                     if str_of(b, "kind") == "break" { "break" } else { "focus" },
@@ -1143,7 +1145,9 @@ fn apply_one(conn: &Connection, env: &Envelope, b: &Value) -> rusqlite::Result<b
                     opt_str(b, "goalText"),
                     env.id,
                     dev,
-                    v
+                    v,
+                    opt_str(b, "task"),
+                    bool_of(b, "paused")
                 ],
             )?;
         }
@@ -2900,6 +2904,58 @@ mod tests {
         assert_eq!(l.members.len(), 2, "the group stays");
     }
 
+    #[test]
+    fn study_subjects_tasks_and_manual_time_sync() {
+        use crate::study::{self, Entry, Subject, Task};
+        let (mut a, mut b) = pair();
+        let s = study::save_subject(
+            &a.conn,
+            Subject {
+                name: "Maths".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let t = study::save_task(
+            &a.conn,
+            Task {
+                title: "Limits".into(),
+                subject_id: Some(s.id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let e = study::save_entry(
+            &a.conn,
+            Entry {
+                start: db::fmt_time(at((8, 0))),
+                end: db::fmt_time(at((9, 0))),
+                subject_id: Some(s.id.clone()),
+                task_id: Some(t.id.clone()),
+                ..Default::default()
+            },
+            at((12, 0)),
+        )
+        .unwrap();
+        a.sync();
+        b.sync();
+        let o = study::overview(&b.conn, at((12, 0)).date()).unwrap();
+        assert_eq!(o.subjects[0].total_secs, 3600);
+        assert_eq!(o.tasks[0].total_secs, 3600);
+        // B renames the subject and deletes the entry; A follows.
+        let mut renamed = o.subjects[0].subject.clone();
+        renamed.name = "Mathematics".into();
+        study::save_subject(&b.conn, renamed).unwrap();
+        study::delete_entry(&b.conn, &e.id).unwrap();
+        b.sync();
+        a.sync();
+        let o = study::overview(&a.conn, at((12, 0)).date()).unwrap();
+        assert_eq!(o.subjects.len(), 1);
+        assert_eq!(o.subjects[0].subject.name, "Mathematics");
+        assert_eq!(o.subjects[0].total_secs, 0);
+        assert!(o.entries.is_empty());
+    }
+
     fn profile(name: &str, sites: &[&str]) -> crate::profiles::Profile {
         crate::profiles::Profile {
             id: None,
@@ -3063,6 +3119,8 @@ mod tests {
             subject: None,
             goal_text: None,
             goal_id: None,
+            task: None,
+            task_title: None,
         }
     }
 
@@ -3335,7 +3393,7 @@ mod tests {
         focusfirst::set(&a.conn, c, None, now()).unwrap();
         assert!(focusfirst::status(&a.conn, now()).unwrap().blocking);
         thread::sleep(Duration::from_millis(5));
-        focusfirst::skip_today(&a.conn, Some(crate::focus::STOP_PHRASE), now()).unwrap();
+        focusfirst::skip_today(&a.conn, Some(focusfirst::GIVE_UP_PHRASE), now()).unwrap();
         a.sync();
         b.sync();
         assert!(focusfirst::status(&b.conn, now()).unwrap().skipped_today);

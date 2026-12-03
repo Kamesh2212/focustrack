@@ -1,17 +1,18 @@
 //! "Focus first": every day, distracting apps and websites stay blocked until
 //! you've done a set amount of productive work (productive-category time on
 //! any synced device). The setting syncs to every device, so the phone blocks
-//! too. Turning it off, loosening it or skipping a day takes the stop phrase.
+//! too. Turning it off, loosening it or skipping a day takes "I want to give up".
 
 use crate::analytics;
 use crate::db;
-use crate::focus::STOP_PHRASE;
 use crate::profiles::BlockPreview;
 use chrono::{Datelike, NaiveDateTime, Weekday};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 const KEY: &str = "focus_first";
+/// What loosening or skipping Focus first (or quitting meanwhile) takes.
+pub const GIVE_UP_PHRASE: &str = "I want to give up";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -157,7 +158,7 @@ pub fn status(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Status>
 }
 
 fn phrase_ok(phrase: Option<&str>) -> bool {
-    phrase.is_some_and(|p| p.trim().eq_ignore_ascii_case(STOP_PHRASE))
+    phrase.is_some_and(|p| p.trim().eq_ignore_ascii_case(GIVE_UP_PHRASE))
 }
 
 /// Changes the setting. While it's blocking, anything that asks less of you
@@ -179,7 +180,7 @@ pub fn set(
     }
     let st = status(conn, now).map_err(|e| e.to_string())?;
     if st.blocking && st.config.looser(&new) && !phrase_ok(phrase) {
-        return Err(format!("Type \"{STOP_PHRASE}\" to loosen Focus first"));
+        return Err(format!("Type \"{GIVE_UP_PHRASE}\" to loosen Focus first"));
     }
     new.skipped_day = st.config.skipped_day;
     save(conn, &new).map_err(|e| e.to_string())?;
@@ -193,7 +194,9 @@ pub fn skip_today(
     now: NaiveDateTime,
 ) -> Result<Status, String> {
     if !phrase_ok(phrase) {
-        return Err(format!("Type \"{STOP_PHRASE}\" to skip Focus first today"));
+        return Err(format!(
+            "Type \"{GIVE_UP_PHRASE}\" to skip Focus first today"
+        ));
     }
     let mut c = load(conn).map_err(|e| e.to_string())?;
     c.skipped_day = Some(crate::limits::limit_day(conn, now).map_err(|e| e.to_string())?);
@@ -284,7 +287,7 @@ mod tests {
         // Taking a device off while it blocks needs the phrase; all devices doesn't.
         assert!(set(&conn, only(&["laptop"]), None, at(9)).is_err());
         assert!(set(&conn, only(&[]), None, at(9)).unwrap().blocking);
-        assert!(set(&conn, only(&["laptop"]), Some(STOP_PHRASE), at(9)).is_ok());
+        assert!(set(&conn, only(&["laptop"]), Some(GIVE_UP_PHRASE), at(9)).is_ok());
     }
 
     #[test]
@@ -323,7 +326,7 @@ mod tests {
         )
         .unwrap();
         assert!(skip_today(&conn, None, at(9)).is_err());
-        let st = skip_today(&conn, Some(STOP_PHRASE), at(9)).unwrap();
+        let st = skip_today(&conn, Some(GIVE_UP_PHRASE), at(9)).unwrap();
         assert!(st.skipped_today && !st.blocking);
         // Skipped (not blocking): turning it off no longer needs the phrase.
         assert!(!set(&conn, off, None, at(9)).unwrap().config.enabled);
