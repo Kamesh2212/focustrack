@@ -142,12 +142,21 @@ async function checker() {
       await chrome.scripting.registerContentScripts([
         { id: "leetcode", js: ["leetcode.js"], matches: ["https://leetcode.com/*"], runAt: "document_idle" },
       ]);
+      // Pages that were open already.
+      for (const tab of await chrome.tabs.query({ url: "https://leetcode.com/*" })) {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["leetcode.js"] }).catch(() => {});
+      }
     }
     return true;
-  } catch {
+  } catch (e) {
+    console.warn("FocusTrack: can't check LeetCode results", e);
     return false;
   }
 }
+
+// Allowed (or taken back) anywhere: start, and tell FocusTrack, right away.
+chrome.permissions.onAdded?.addListener(() => checker().then(() => beat()));
+chrome.permissions.onRemoved?.addListener(() => beat());
 
 /** One request to the app, with a timeout. Throws a short, user-readable reason on failure. */
 async function send(s) {
@@ -242,6 +251,12 @@ chrome.runtime.onInstalled.addListener(() => beat());
 
 // The popup and side panel ask for a fresh heartbeat and get its outcome.
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg?.type === "leetcode-step") {
+    if (sender.id === chrome.runtime.id) {
+      chrome.storage.session.set({ leetcodeStep: { step: String(msg.step), detail: String(msg.detail ?? ""), at: Date.now() } });
+    }
+    return false;
+  }
   if (msg?.type === "leetcode-result") {
     // The problem is the one in the tab's own address.
     const url = sender.tab?.url ?? "";
@@ -252,7 +267,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         if (r.opened) beat(); // the site opens right away
         reply(r);
       },
-      () => reply(null),
+      (e) => reply({ error: e?.notPaired ? "this browser isn't paired" : String(e?.message ?? e) }),
     );
     return true;
   }

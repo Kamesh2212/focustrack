@@ -452,3 +452,16 @@ textarea {
 .row .btn {
   flex: 1;
 }
+
+.checks {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  text-align: left;
+}
+.checks li {
+  padding: 4px 0;
+}
+.checks .ok {
+  color: #10b981;
+}

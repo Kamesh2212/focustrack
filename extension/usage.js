@@ -49,6 +49,30 @@ export const fetchSummary = async () => call("/summary", { headers: await authHe
 const post = async (path, body) =>
   call(path, { method: "POST", headers: { ...(await authHeaders()), "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+/** Access for reading LeetCode results (#108). */
+export const LEETCODE = { origins: ["https://leetcode.com/*"], permissions: ["scripting"] };
+
+/** Which steps of the result check work, in order. */
+export async function checkSteps() {
+  const allowed = await chrome.permissions.contains(LEETCODE).catch(() => false);
+  const { connected, lastError, leetcodeStep: s } = await chrome.storage.session.get(["connected", "lastError", "leetcodeStep"]);
+  const last = {
+    page: "LeetCode page seen. Press Submit there to test it.",
+    submit: "Submit seen. Waiting for LeetCode's result…",
+    result: `Result read: ${s?.detail}.`,
+    none: `Submit seen, but ${s?.detail}. Please report this.`,
+  }[s?.step];
+  const paired = !!(await getToken());
+  return [
+    { ok: allowed, text: allowed ? "Allowed on leetcode.com." : "Not allowed on leetcode.com yet." },
+    {
+      ok: connected === true && paired,
+      text: !paired ? "This browser isn't paired with FocusTrack." : connected === true ? "Connected to FocusTrack." : `Not connected to FocusTrack${lastError ? `: ${lastError}` : ""}.`,
+    },
+    { ok: !!s, text: last ?? "No LeetCode page seen yet: open or reload a problem." },
+  ];
+}
+
 /** Adds a LeetCode problem to FocusTrack's list (#107). */
 export async function addProblem(slug, title, difficulty) {
   const res = await fetch(`${BASE}/problem`, {

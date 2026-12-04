@@ -1,4 +1,4 @@
-import { WIDGETS, addProblem, el, fetchSummary, hasHostAccess, loadLayout, renderPairing, requestHostAccess } from "./usage.js";
+import { WIDGETS, addProblem, checkSteps, el, fetchSummary, hasHostAccess, loadLayout, renderPairing, requestHostAccess } from "./usage.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -82,8 +82,6 @@ $("open-panel").addEventListener("click", async () => {
 // LeetCode (#107, #108): add the problem in this tab to FocusTrack's list, and
 // allow reading results there. Nothing on the page is read here: the tab's
 // address and title are enough.
-const LEETCODE = { origins: ["https://leetcode.com/*"], permissions: ["scripting"] };
-
 async function renderLeetcode() {
   const root = $("leetcode");
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -91,17 +89,13 @@ async function renderLeetcode() {
   if (!slug) return;
   const note = el("p", { class: "small muted" });
   const parts = [];
-  if (!(await chrome.permissions.contains(LEETCODE).catch(() => true))) {
-    const allow = el("button", { type: "button", class: "btn wide" }, "Let FocusTrack check my results");
-    allow.addEventListener("click", async () => {
-      const ok = await chrome.permissions.request(LEETCODE).catch(() => false);
-      if (ok) {
-        await chrome.runtime.sendMessage({ type: "refresh" }).catch(() => {});
-        allow.replaceWith(el("p", { class: "small" }, "On. Reload this page once."));
-      }
-    });
-    parts.push(allow, el("p", { class: "small muted" }, "After you press Submit, it reads only whether LeetCode accepted it. Needed for verified challenges and solve to unlock."));
-  }
+  const steps = await checkSteps();
+  const open = el("button", { type: "button", class: "btn wide" }, steps[0].ok ? "Result check: details" : "Let FocusTrack check my results");
+  open.addEventListener("click", () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL("allow.html") });
+    window.close();
+  });
+  parts.push(open, el("p", { class: "small muted" }, (steps.find((x) => !x.ok) ?? steps.at(-1)).text));
   const title = (tab.title ?? "").replace(/\s*[-–|]\s*LeetCode.*$/i, "").trim();
   parts.push(el("p", { class: "small" }, "Add this problem to FocusTrack:"));
   const row = el("div", { class: "row" });
