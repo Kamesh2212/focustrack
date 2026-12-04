@@ -1574,7 +1574,7 @@ pub fn sync_once(handle: &SyncHandle, conn: &mut Connection) -> Result<(), SyncE
     Ok(())
 }
 
-pub fn spawn(handle: Arc<SyncHandle>, db_path: PathBuf, shared: Arc<crate::tracker::Shared>) {
+pub fn spawn(handle: Arc<SyncHandle>, db_path: PathBuf, shared: Arc<crate::state::Shared>) {
     thread::Builder::new()
         .name("focustrack-sync".into())
         .spawn(move || {
@@ -3092,8 +3092,8 @@ mod tests {
         use crate::focus;
         let (mut a, mut b) = pair();
         let (sa, sb) = (
-            crate::tracker::Shared::new(false, 300),
-            crate::tracker::Shared::new(false, 300),
+            crate::state::Shared::new(false, 300),
+            crate::state::Shared::new(false, 300),
         );
         let study: i64 = a
             .conn
@@ -3172,8 +3172,8 @@ mod tests {
     fn a_focus_session_for_other_devices_leaves_this_one_alone() {
         use crate::focus;
         let (mut a, mut b) = pair();
-        let sb = crate::tracker::Shared::new(false, 300);
-        let sa = crate::tracker::Shared::new(false, 300);
+        let sb = crate::state::Shared::new(false, 300);
+        let sa = crate::state::Shared::new(false, 300);
         focus::start(&a.conn, &sa, focus_plan(), vec!["some-other-device".into()]).unwrap();
         a.sync();
         b.sync();

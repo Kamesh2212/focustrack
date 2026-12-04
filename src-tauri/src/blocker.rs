@@ -18,10 +18,12 @@
 //! session or extend a limit.
 
 use crate::categories::browser_family;
+use crate::identity::is_protected_name;
 use crate::identity::Target;
 use crate::notify;
 use crate::platform;
-use crate::tracker::Shared;
+use crate::state::AppBlocks;
+use crate::state::Shared;
 use chrono::{Local, NaiveDateTime, Timelike};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
@@ -57,65 +59,6 @@ fn next_step(elapsed: Duration, dialog_open: bool, was_waiting: bool) -> Step {
 }
 const ADMIN_NOTICE_EVERY: Duration = Duration::from_secs(30 * 60);
 
-/// Never blocked, whatever a profile or limit says.
-pub const PROTECTED: &[&str] = &[
-    "focustrack.exe",
-    "explorer.exe",
-    "taskmgr.exe",
-    "dwm.exe",
-    "csrss.exe",
-    "winlogon.exe",
-    "lsass.exe",
-    "services.exe",
-    "svchost.exe",
-    "smss.exe",
-    "wininit.exe",
-    "fontdrvhost.exe",
-    "sihost.exe",
-    "ctfmon.exe",
-    "runtimebroker.exe",
-    "searchhost.exe",
-    "searchapp.exe",
-    "startmenuexperiencehost.exe",
-    "shellexperiencehost.exe",
-    "textinputhost.exe",
-    "applicationframehost.exe",
-    "lockapp.exe",
-    "systemsettings.exe",
-    "securityhealthsystray.exe",
-    "msedgewebview2.exe",
-    "conhost.exe",
-    "dllhost.exe",
-    "audiodg.exe",
-    "spoolsv.exe",
-    "logonui.exe",
-    "userinit.exe",
-    "consent.exe",
-    "mmc.exe",
-    "regedit.exe",
-    "cmd.exe",
-    "powershell.exe",
-    "pwsh.exe",
-    "windowsterminal.exe",
-    "openconsole.exe",
-    "msiexec.exe",
-];
-
-#[derive(Debug, Clone, Default)]
-pub struct AppBlocks {
-    /// Limit reached: what to block, and when enforcement starts.
-    pub limit: Vec<(Target, NaiveDateTime)>,
-    /// Blocked by the focus session's profile.
-    pub focus: Vec<Target>,
-    /// "Allow only" focus profiles: the apps that may be in front.
-    pub allow_only: Option<Vec<Target>>,
-    /// Shown in notifications, e.g. "Deep work until 17:30".
-    pub focus_label: Option<String>,
-    /// Browser families without a connected FocusTrack extension, closed while
-    /// a focus block runs and sites can't be blocked any other way (#9).
-    pub unprotected_browsers: Vec<String>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reason {
     Limit(String),
@@ -143,11 +86,6 @@ fn own_exe() -> String {
                 .map(|n| n.to_string_lossy().to_ascii_lowercase())
         })
         .unwrap_or_default()
-}
-
-/// Windows components and core tools are never blocked.
-pub fn is_protected_name(exe_lower: &str) -> bool {
-    PROTECTED.contains(&exe_lower)
 }
 
 fn is_protected(p: &ProcInfo, pid: u32, own: &str) -> bool {
@@ -645,7 +583,7 @@ mod tests {
         // Chrome's extension reports in: Chrome is fine.
         shared.browsers.lock().unwrap().insert(
             "chrome".into(),
-            crate::browser::BrowserReport {
+            crate::state::BrowserReport {
                 domain: None,
                 focused: true,
                 at: now(),

@@ -8,11 +8,11 @@
 //! Ending early follows the profile's rule: allowed, confirm with a phrase,
 //! or strict (request, wait a minute, then confirm).
 
-use crate::blocker::AppBlocks;
 use crate::db;
 use crate::notify;
 use crate::profiles::{self, AppRef, BlockPreview, Profile, STOP_PHRASE, STRICT_WAIT_SECS};
-use crate::tracker::Shared;
+use crate::state::AppBlocks;
+use crate::state::Shared;
 use chrono::{Duration, Local, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -21,98 +21,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct FocusPlan {
-    pub label: String,
-    pub focus_mins: u32,
-    /// 0 = no breaks
-    pub break_mins: u32,
-    /// Every 4th break; 0 = same as `break_mins`
-    pub long_break_mins: u32,
-    pub rounds: u32,
-    /// Blocking profile; None = nothing blocked.
-    #[serde(default)]
-    pub profile_id: Option<i64>,
-    /// `focus` | `study`
-    #[serde(default = "default_mode")]
-    pub mode: String,
-    #[serde(default)]
-    pub subject: Option<String>,
-    /// Free-text goal ("Finish the assignment") or a linked goal.
-    #[serde(default)]
-    pub goal_text: Option<String>,
-    #[serde(default)]
-    pub goal_id: Option<i64>,
-    /// Study task (its ID, the same on every device; #102).
-    #[serde(default)]
-    pub task: Option<String>,
-    /// The task's title, to show.
-    #[serde(default)]
-    pub task_title: Option<String>,
-}
-
-fn default_mode() -> String {
-    "focus".into()
-}
-
-impl FocusPlan {
-    pub fn validate(&self) -> Result<(), String> {
-        if !(1..=240).contains(&self.focus_mins) {
-            return Err("Focus time must be between 1 and 240 minutes".into());
-        }
-        if self.break_mins > 60 || self.long_break_mins > 90 {
-            return Err("Breaks can be at most 60 minutes (90 for long breaks)".into());
-        }
-        if !(1..=12).contains(&self.rounds) {
-            return Err("Rounds must be between 1 and 12".into());
-        }
-        if self.label.trim().is_empty() || self.label.len() > 80 {
-            return Err("Give the session a short name".into());
-        }
-        if self.mode != "focus" && self.mode != "study" {
-            return Err("Unknown session mode".into());
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Phase {
-    Focus,
-    Break,
-}
-
-#[derive(Debug, Clone)]
-pub struct ActiveFocus {
-    pub plan: FocusPlan,
-    pub profile: Option<Profile>,
-    pub preview: Option<BlockPreview>,
-    pub phase: Phase,
-    pub round: u32,
-    pub session_id: i64,
-    pub start: NaiveDateTime,
-    pub end: NaiveDateTime,
-    pub stop_requested: Option<NaiveDateTime>,
-    /// Shared with other devices (#71).
-    pub run: Option<RunLink>,
-    /// Paused since (#103): the timer stands still, blocking stays on.
-    pub paused: Option<NaiveDateTime>,
-}
-
-/// A session running on several devices (#71).
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct RunLink {
-    pub id: String,
-    /// Started on another device, which keeps it in the history.
-    pub joined: bool,
-    /// Name of the device that started it.
-    pub origin: String,
-    /// Device IDs taking part; "*" means all of them.
-    pub devices: Vec<String>,
-}
+pub use crate::focus_session::{ActiveFocus, FocusPlan, Phase, RunLink};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1382,7 +1291,7 @@ fn focus_first_notices(
     {
         return;
     }
-    let Ok(day) = crate::limits::limit_day(conn, now()) else {
+    let Ok(day) = crate::clock::limit_day(conn, now()) else {
         return;
     };
     let left = crate::focusfirst::fmt_left(st.target_secs - st.productive_secs);

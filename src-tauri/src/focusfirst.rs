@@ -120,7 +120,7 @@ fn profile_of(conn: &Connection, c: &Config) -> rusqlite::Result<Option<(i64, St
 
 pub fn status(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Status> {
     let config = load(conn)?;
-    let day = crate::limits::limit_day(conn, now)?;
+    let day = crate::clock::limit_day(conn, now)?;
     let me = crate::device::id(conn)?;
     let applies_today =
         config.enabled && config.on_device(&me) && !(config.weekdays_only && is_weekend(&day));
@@ -185,7 +185,7 @@ pub fn skip_today(
         ));
     }
     let mut c = load(conn).map_err(|e| e.to_string())?;
-    c.skipped_day = Some(crate::limits::limit_day(conn, now).map_err(|e| e.to_string())?);
+    c.skipped_day = Some(crate::clock::limit_day(conn, now).map_err(|e| e.to_string())?);
     save(conn, &c).map_err(|e| e.to_string())?;
     status(conn, now).map_err(|e| e.to_string())
 }

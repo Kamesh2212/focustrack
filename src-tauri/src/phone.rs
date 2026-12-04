@@ -492,7 +492,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
             }
         }),
     };
-    let day = crate::limits::limit_day(conn, now)?;
+    let day = crate::clock::limit_day(conn, now)?;
     let per_day = db::load_settings(conn)?.overrides_per_day;
     let used: i64 = conn.query_row(
         "SELECT COALESCE(SUM(count), 0) FROM limit_overrides WHERE day = ?1",
@@ -616,7 +616,7 @@ pub fn write_blocks(
 pub fn extend_limit(data_dir: &std::path::Path, limit_id: i64) -> Result<(), String> {
     let conn = db::open(&data_dir.join("focustrack.db")).map_err(|e| e.to_string())?;
     let now = Local::now().naive_local();
-    let day = crate::limits::limit_day(&conn, now).map_err(|e| e.to_string())?;
+    let day = crate::clock::limit_day(&conn, now).map_err(|e| e.to_string())?;
     let per_day = db::load_settings(&conn)
         .map_err(|e| e.to_string())?
         .overrides_per_day;
@@ -814,7 +814,7 @@ not json
         assert_eq!(import_urges(&conn, &dir).unwrap(), 2);
         assert!(!dir.join("urges.jsonl").exists());
         assert_eq!(import_urges(&conn, &dir).unwrap(), 0, "nothing new");
-        let day = crate::limits::limit_day(&conn, now).unwrap();
+        let day = crate::clock::limit_day(&conn, now).unwrap();
         let s = crate::mindful::summary(&conn, &day, &day).unwrap();
         assert_eq!((s.resisted, s.opened), (1, 1));
         let _ = std::fs::remove_dir_all(&dir);
@@ -888,7 +888,7 @@ not json
         assert_eq!(plan.extensions_left, 1);
 
         // A focus session with Study Mode blocks Instagram (Social Media) on the phone.
-        let shared = crate::tracker::Shared::new(false, 300);
+        let shared = crate::state::Shared::new(false, 300);
         let study: i64 = conn
             .query_row(
                 "SELECT id FROM block_profiles WHERE name = 'Study Mode'",

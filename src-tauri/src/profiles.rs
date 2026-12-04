@@ -7,8 +7,8 @@
 //!   may be used; everything else is blocked. Browsers stay open and are
 //!   filtered per website.
 
-use crate::blocker::is_protected_name;
 use crate::categories::{browser_family, default_category_for, DOMAIN_MAP};
+use crate::identity::is_protected_name;
 use crate::installed::InstalledApp;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};

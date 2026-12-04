@@ -10,9 +10,8 @@
 //! can be extended by 15 minutes a few times a day (configurable).
 
 use crate::analytics;
-use crate::blocker;
 use crate::db;
-use crate::tracker::Shared;
+use crate::state::Shared;
 use chrono::{Datelike, Duration, Local, NaiveDateTime, NaiveTime, Timelike};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -247,11 +246,6 @@ pub fn limit_status(conn: &Connection, day: &str) -> rusqlite::Result<Vec<LimitS
 pub fn current_status(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Vec<LimitStatus>> {
     let (day, extra) = crate::clock::limit_days(conn, now)?;
     limit_status_days(conn, &day, extra.as_deref())
-}
-
-/// The day limits and their "+15 min" extensions count against right now.
-pub fn limit_day(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<String> {
-    Ok(crate::clock::limit_days(conn, now)?.0)
 }
 
 /// Limit status for `day`; usage recorded under `extra` counts too.
@@ -674,7 +668,7 @@ fn check(
         b.limit = enforced
             .iter()
             .flat_map(|(l, from)| l.app_targets().into_iter().map(move |t| (t, *from)))
-            .filter(|(t, _)| !blocker::is_protected_name(&t.exe))
+            .filter(|(t, _)| !crate::identity::is_protected_name(&t.exe))
             .collect();
     }
 
@@ -777,7 +771,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                         eprintln!("[limits] could not record the clock change: {e}");
                     }
                 }
-                match limit_day(&conn, now()) {
+                match crate::clock::limit_day(&conn, now()) {
                     Ok(d) if d != day => {
                         day = d;
                         first_reached.clear();
@@ -1013,7 +1007,10 @@ mod tests {
         let ls = current_status(&conn, tomorrow(9, 35)).unwrap();
         assert_eq!(ls[0].used_secs, 35 * 60);
         assert!(ls[0].exceeded(), "still the real 18th");
-        assert_eq!(limit_day(&conn, tomorrow(9, 35)).unwrap(), "2026-11-18");
+        assert_eq!(
+            crate::clock::limit_day(&conn, tomorrow(9, 35)).unwrap(),
+            "2026-11-18"
+        );
 
         // Real midnight (the clock shows the 20th): a new day, as usual.
         let next = at(0, 5) + chrono::Duration::days(2);

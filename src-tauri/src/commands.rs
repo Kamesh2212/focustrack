@@ -4,7 +4,7 @@ use crate::analytics::{self as an, AppUsage, CategoryUsage, DayTotal, SiteUsage}
 use crate::browser;
 use crate::db;
 use crate::limits::{self, LimitStatus};
-use crate::tracker::LiveStatus;
+use crate::state::LiveStatus;
 use crate::AppState;
 #[cfg(desktop)]
 use crate::TrayPause;
@@ -1058,7 +1058,7 @@ pub fn set_limit(
 #[tauri::command]
 pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
-    let day = limits::limit_day(&conn, Local::now().naive_local()).map_err(err)?;
+    let day = crate::clock::limit_day(&conn, Local::now().naive_local()).map_err(err)?;
     let per_day = db::load_settings(&conn).map_err(err)?.overrides_per_day;
     crate::limits::override_limit(&conn, id, &day, per_day)?;
     // Unblock right away rather than waiting for the next limits check.
@@ -1575,7 +1575,7 @@ pub fn set_pause(
 
 /// The pause window asks what it's pausing.
 #[tauri::command]
-pub fn pause_status(state: State<'_, AppState>) -> Option<crate::pause::PauseRequest> {
+pub fn pause_status(state: State<'_, AppState>) -> Option<crate::state::PauseRequest> {
     state.shared.pause.lock().ok().and_then(|p| p.clone())
 }
 

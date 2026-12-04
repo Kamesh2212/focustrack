@@ -77,7 +77,7 @@ docs/                   requirements, roadmap, audit
 ### Threads and shared state
 
 Each loop runs on its own thread with its **own SQLite connection** (WAL mode + busy timeout). They share an
-`Arc<tracker::Shared>` holding atomics (paused, idle threshold, settings flags), the live status, the latest
+`Arc<state::Shared>` (`state.rs`, plain data with no behaviour) holding atomics (paused, idle threshold, settings flags), the live status, the latest
 browser reports, block lists and the active focus session. The UI's commands use one more connection behind
 a mutex.
 

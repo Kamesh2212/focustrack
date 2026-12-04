@@ -6,10 +6,10 @@
 //! This thread also records urges the blocker reports (it has no database).
 
 use crate::mindful::{self, Urge};
-use crate::tracker::Shared;
+use crate::state::Shared;
+use crate::state::{PauseRequest, PauseSites};
 use crate::{db, platform};
 use chrono::{Duration, Local, NaiveDateTime};
-use serde::Serialize;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -22,32 +22,6 @@ pub const LABEL: &str = "pause";
 const REFRESH_SECS: u64 = 15;
 /// A pause nobody answers (the window was closed some other way) is dropped.
 const GIVE_UP_SECS: u64 = 180;
-
-/// The pause on screen right now.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PauseRequest {
-    /// Exe name, lowercase.
-    pub key: String,
-    pub name: String,
-    pub secs: u32,
-    pub allow_mins: u32,
-    /// Urges so far today (before this one).
-    pub today: i64,
-    #[serde(skip)]
-    pub pid: u32,
-    #[serde(skip)]
-    pub shown: Option<Instant>,
-}
-
-/// For the extension: the sites that get a pause, or None when it's off.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PauseSites {
-    pub sites: Vec<String>,
-    pub secs: u32,
-    pub allow_mins: u32,
-}
 
 fn now() -> NaiveDateTime {
     Local::now().naive_local()
@@ -68,7 +42,7 @@ fn drain_urges(conn: &rusqlite::Connection, shared: &Shared) {
 }
 
 fn urges_today(conn: &rusqlite::Connection) -> i64 {
-    let day = crate::limits::limit_day(conn, now()).unwrap_or_default();
+    let day = crate::clock::limit_day(conn, now()).unwrap_or_default();
     conn.query_row("SELECT COUNT(*) FROM urges WHERE day = ?1", [day], |r| {
         r.get(0)
     })

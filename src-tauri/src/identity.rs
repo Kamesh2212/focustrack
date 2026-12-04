@@ -178,6 +178,55 @@ pub fn folder_name(exe_path: &str) -> Option<String> {
         .filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("bin"))
 }
 
+/// Never blocked, whatever a profile or limit says.
+pub const PROTECTED: &[&str] = &[
+    "focustrack.exe",
+    "explorer.exe",
+    "taskmgr.exe",
+    "dwm.exe",
+    "csrss.exe",
+    "winlogon.exe",
+    "lsass.exe",
+    "services.exe",
+    "svchost.exe",
+    "smss.exe",
+    "wininit.exe",
+    "fontdrvhost.exe",
+    "sihost.exe",
+    "ctfmon.exe",
+    "runtimebroker.exe",
+    "searchhost.exe",
+    "searchapp.exe",
+    "startmenuexperiencehost.exe",
+    "shellexperiencehost.exe",
+    "textinputhost.exe",
+    "applicationframehost.exe",
+    "lockapp.exe",
+    "systemsettings.exe",
+    "securityhealthsystray.exe",
+    "msedgewebview2.exe",
+    "conhost.exe",
+    "dllhost.exe",
+    "audiodg.exe",
+    "spoolsv.exe",
+    "logonui.exe",
+    "userinit.exe",
+    "consent.exe",
+    "mmc.exe",
+    "regedit.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "windowsterminal.exe",
+    "openconsole.exe",
+    "msiexec.exe",
+];
+
+/// Windows components and core tools are never blocked.
+pub fn is_protected_name(exe_lower: &str) -> bool {
+    PROTECTED.contains(&exe_lower)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

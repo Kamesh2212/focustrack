@@ -9,36 +9,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// Modules still in a cycle. Being reworked: `tracker::Shared` moves to its own
-/// module, the background loops move out of `focus` and `limits`, and the
-/// media card reads timers from a shared list.
-const KNOWN_CYCLE_MODULES: &[&str] = &[
-    "blocker",
-    "browser",
-    "challenges",
-    "focus",
-    "focusfirst",
-    "goals",
-    "limits",
-    "mediacard",
-    "mindful",
-    "pause",
-    "popup",
-    "profiles",
-    "progress",
-    "schedules",
-    "tracker",
-];
+/// Modules still in a cycle. Being reworked: the background loops move out of
+/// `focus` and `limits`, and the media card reads timers from a shared list.
+const KNOWN_CYCLE_MODULES: &[&str] = &["focus", "limits", "mediacard", "progress"];
 
 /// Modules that use each other directly.
-const KNOWN_MUTUAL_PAIRS: &[(&str, &str)] = &[
-    ("blocker", "tracker"),
-    ("browser", "tracker"),
-    ("focus", "mediacard"),
-    ("focus", "tracker"),
-    ("limits", "progress"),
-    ("pause", "tracker"),
-];
+const KNOWN_MUTUAL_PAIRS: &[(&str, &str)] = &[("focus", "mediacard"), ("limits", "progress")];
 
 type Graph = BTreeMap<String, BTreeSet<String>>;
 

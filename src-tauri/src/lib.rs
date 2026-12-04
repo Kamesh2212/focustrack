@@ -19,6 +19,7 @@ mod crash;
 mod db;
 mod device;
 mod focus;
+mod focus_session;
 mod focusfirst;
 mod goals;
 mod hosts;
@@ -41,6 +42,7 @@ mod progress;
 mod quotes;
 mod schedules;
 mod shared_store;
+mod state;
 mod study;
 mod sync;
 mod tracker;
@@ -57,7 +59,7 @@ use tauri::{AppHandle, Manager, WindowEvent};
 
 pub struct AppState {
     pub db: Mutex<rusqlite::Connection>,
-    pub shared: Arc<tracker::Shared>,
+    pub shared: Arc<crate::state::Shared>,
     pub data_dir: PathBuf,
     pub sync: Arc<sync::SyncHandle>,
 }
@@ -223,7 +225,7 @@ pub fn run() {
 
             let conn = db::open(&db_path)?;
             let settings = db::load_settings(&conn)?;
-            let shared = Arc::new(tracker::Shared::new(
+            let shared = Arc::new(crate::state::Shared::new(
                 settings.paused,
                 settings.idle_threshold_secs,
             ));

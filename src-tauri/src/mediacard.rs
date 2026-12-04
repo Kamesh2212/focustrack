@@ -6,7 +6,7 @@
 //! pause pause the session where that's allowed; next and previous switch
 //! between timers when there are several. Laptop only.
 
-use crate::tracker::Shared;
+use crate::state::Shared;
 use chrono::NaiveDateTime;
 use rusqlite::Connection;
 

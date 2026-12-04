@@ -15,7 +15,8 @@
 //!     #16), so other extensions and local programs can't use the API. A
 //!     browser pairs once with a code from Settings (`/v1/pair`).
 
-use crate::tracker::Shared;
+use crate::state::BrowserReport;
+use crate::state::Shared;
 use chrono::{Local, NaiveDateTime, Timelike};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
@@ -27,13 +28,6 @@ use tiny_http::{Header, Method, Request, Response, Server};
 /// A report older than this is ignored (extensions resend every 30 s).
 pub const FRESH_SECS: i64 = 75;
 pub const BROWSERS: &[&str] = &["chrome", "edge", "brave", "firefox", "opera", "vivaldi"];
-
-#[derive(Debug, Clone)]
-pub struct BrowserReport {
-    pub domain: Option<String>,
-    pub focused: bool,
-    pub at: NaiveDateTime,
-}
 
 #[derive(Deserialize)]
 struct Heartbeat {
@@ -64,7 +58,7 @@ struct HeartbeatReply<'a> {
     focus_allow_only: Option<&'a [String]>,
     focus_ends_at: Option<String>,
     /// #32: sites that get a breathing pause first (None: the pause is off).
-    pause: Option<crate::pause::PauseSites>,
+    pause: Option<crate::state::PauseSites>,
     /// Blocked sites can be solved for now.
     unlock: bool,
 }

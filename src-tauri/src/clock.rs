@@ -119,6 +119,11 @@ pub fn limit_days(
     Ok((shift.real_day, extra))
 }
 
+/// The day limits and their "+15 min" extensions count against right now.
+pub fn limit_day(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<String> {
+    Ok(limit_days(conn, now)?.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

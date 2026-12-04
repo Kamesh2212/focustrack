@@ -120,7 +120,7 @@ pub fn record(conn: &Connection, u: &Urge, now: NaiveDateTime) -> rusqlite::Resu
     if recent {
         return Ok(false);
     }
-    let day = crate::limits::limit_day(conn, at)?;
+    let day = crate::clock::limit_day(conn, at)?;
     conn.execute(
         "INSERT INTO urges (at, day, kind, key, name, outcome) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
