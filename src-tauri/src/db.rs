@@ -1095,6 +1095,74 @@ pub fn delete_usage_before(conn: &Connection, day: &str) -> rusqlite::Result<usi
     Ok(a + b + c)
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub kind: String,
+}
+
+/// Every category, in the order they were made.
+pub fn categories(conn: &Connection) -> rusqlite::Result<Vec<Category>> {
+    let mut stmt = conn.prepare("SELECT id, name, color, kind FROM categories ORDER BY id")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Category {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            color: r.get(2)?,
+            kind: r.get(3)?,
+        })
+    })?;
+    let out = rows.collect();
+    out
+}
+
+/// A category's ID by name.
+pub fn category_id(conn: &Connection, name: &str) -> rusqlite::Result<i64> {
+    conn.query_row(
+        "SELECT id FROM categories WHERE name = ?1",
+        params![name],
+        |r| r.get(0),
+    )
+}
+
+/// Files an app under a category (None: no category).
+pub fn set_app_category(
+    conn: &Connection,
+    app_id: i64,
+    category_id: Option<i64>,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE applications SET category_id = ?1 WHERE id = ?2",
+        params![category_id, app_id],
+    )?;
+    Ok(())
+}
+
+/// Files a website under a category (None: no category).
+pub fn set_website_category(
+    conn: &Connection,
+    website_id: i64,
+    category_id: Option<i64>,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE websites SET category_id = ?1 WHERE id = ?2",
+        params![category_id, website_id],
+    )?;
+    Ok(())
+}
+
+/// The name an app is shown under.
+pub fn rename_app(conn: &Connection, app_id: i64, name: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE applications SET display_name = ?1 WHERE id = ?2",
+        params![name, app_id],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1486,5 +1554,41 @@ mod tests {
             )
             .unwrap();
         assert_eq!(cat, "Gaming");
+    }
+
+    #[test]
+    fn categories_and_what_apps_are_filed_under() {
+        let conn = open_in_memory().unwrap();
+        let all = categories(&conn).unwrap();
+        assert_eq!(all.len(), crate::categories::DEFAULT_CATEGORIES.len());
+        assert_eq!(all[0].name, "Productivity");
+        let study = category_id(&conn, "Study").unwrap();
+        assert!(category_id(&conn, "No such category").is_err());
+
+        let t = NaiveDate::from_ymd_opt(2026, 11, 18)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        let (app, _) = get_or_create_app(&conn, "anki.exe", "", || "anki".into(), t).unwrap();
+        set_app_category(&conn, app, Some(study)).unwrap();
+        rename_app(&conn, app, "Anki").unwrap();
+        let (name, cat): (String, Option<i64>) = conn
+            .query_row(
+                "SELECT display_name, category_id FROM applications WHERE id = ?1",
+                params![app],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((name.as_str(), cat), ("Anki", Some(study)));
+        let site = get_or_create_website(&conn, "ankiweb.net", t).unwrap();
+        set_website_category(&conn, site, None).unwrap();
+        let cat: Option<i64> = conn
+            .query_row(
+                "SELECT category_id FROM websites WHERE id = ?1",
+                params![site],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(cat, None);
     }
 }

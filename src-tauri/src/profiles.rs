@@ -312,6 +312,18 @@ pub fn preview(conn: &Connection, profile_id: i64) -> Result<(Profile, BlockPrev
     Ok((p, prev))
 }
 
+/// A profile's synced ID (the same on every device), from its local ID.
+pub fn uuid(conn: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT uuid FROM block_profiles WHERE id = ?1",
+            params![id],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,5 +444,18 @@ mod tests {
             .unwrap();
         delete(&conn, builtin.id.unwrap()).unwrap();
         assert!(get(&conn, builtin.id.unwrap()).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_profiles_synced_id_from_its_local_one() {
+        let conn = db::open_in_memory().unwrap();
+        let id: i64 = conn
+            .query_row("SELECT MIN(id) FROM block_profiles", [], |r| r.get(0))
+            .unwrap();
+        let synced = uuid(&conn, id)
+            .unwrap()
+            .expect("built-in profiles have one");
+        assert_eq!(synced.len(), 36);
+        assert_eq!(uuid(&conn, 9_999).unwrap(), None);
     }
 }

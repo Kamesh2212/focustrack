@@ -9,7 +9,6 @@ use crate::AppState;
 #[cfg(desktop)]
 use crate::TrayPause;
 use chrono::{Datelike, Duration, Local, Weekday};
-use rusqlite::params;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Manager, State};
@@ -125,15 +124,6 @@ pub fn get_live_status(state: State<'_, AppState>) -> LiveStatus {
 
 // ---------------------------------------------------------- applications
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Category {
-    pub id: i64,
-    pub name: String,
-    pub color: String,
-    pub kind: String,
-}
-
 /// Apps in the range. `combine`: the same app on several platforms is one row,
 /// with each device's part (#63); `device` limits it to some devices.
 #[tauri::command]
@@ -171,23 +161,9 @@ pub fn get_devices(
 }
 
 #[tauri::command]
-pub fn get_categories(state: State<'_, AppState>) -> CmdResult<Vec<Category>> {
+pub fn get_categories(state: State<'_, AppState>) -> CmdResult<Vec<db::Category>> {
     let conn = conn!(state);
-    let mut stmt = conn
-        .prepare("SELECT id, name, color, kind FROM categories ORDER BY id")
-        .map_err(err)?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok(Category {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                color: r.get(2)?,
-                kind: r.get(3)?,
-            })
-        })
-        .map_err(err)?;
-    let out: Result<Vec<_>, _> = rows.collect();
-    out.map_err(err)
+    db::categories(&conn).map_err(err)
 }
 
 #[tauri::command]
@@ -197,12 +173,7 @@ pub fn set_app_category(
     category_id: Option<i64>,
 ) -> CmdResult<()> {
     let conn = conn!(state);
-    conn.execute(
-        "UPDATE applications SET category_id = ?1 WHERE id = ?2",
-        params![category_id, app_id],
-    )
-    .map_err(err)?;
-    Ok(())
+    db::set_app_category(&conn, app_id, category_id).map_err(err)
 }
 
 #[tauri::command]
@@ -212,12 +183,7 @@ pub fn rename_app(state: State<'_, AppState>, app_id: i64, name: String) -> CmdR
         return Err("Name cannot be empty".into());
     }
     let conn = conn!(state);
-    conn.execute(
-        "UPDATE applications SET display_name = ?1 WHERE id = ?2",
-        params![name, app_id],
-    )
-    .map_err(err)?;
-    Ok(())
+    db::rename_app(&conn, app_id, name).map_err(err)
 }
 
 // --------------------------------------------------------------- reports
@@ -351,73 +317,6 @@ pub fn get_monthly(
 
 // --------------------------------------------------------------- history
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionRow {
-    pub id: i64,
-    pub app_name: String,
-    pub exe_name: String,
-    pub category: String,
-    pub color: String,
-    pub day: String,
-    pub start: String,
-    pub end: String,
-    pub secs: i64,
-}
-
-const SITE_HISTORY_SQL: &str = "
-    SELECT s.id, w.domain, s.browser, COALESCE(c.name, 'Other'), COALESCE(c.color, '#94a3b8'),
-           s.day, s.start_time, s.end_time, s.duration_secs
-    FROM website_sessions s
-    JOIN websites w ON w.id = s.website_id
-    LEFT JOIN categories c ON c.id = w.category_id
-    WHERE s.day BETWEEN ?1 AND ?2 AND s.duration_secs > 0
-      AND (?3 = '' OR w.domain LIKE '%' || ?3 || '%' OR c.name LIKE '%' || ?3 || '%')
-    ORDER BY s.start_time DESC
-    LIMIT ?4";
-
-const HISTORY_SQL: &str = "
-    SELECT s.id, a.display_name, a.exe_name, COALESCE(c.name, 'Other'), COALESCE(c.color, '#94a3b8'),
-           s.day, s.start_time, s.end_time, s.duration_secs
-    FROM usage_sessions s
-    JOIN applications a ON a.id = s.app_id
-    LEFT JOIN categories c ON c.id = a.category_id
-    WHERE s.day BETWEEN ?1 AND ?2 AND s.duration_secs > 0
-      AND (?3 = '' OR a.display_name LIKE '%' || ?3 || '%' OR a.exe_name LIKE '%' || ?3 || '%'
-           OR c.name LIKE '%' || ?3 || '%')
-    ORDER BY s.start_time DESC
-    LIMIT ?4";
-
-fn query_history(
-    conn: &rusqlite::Connection,
-    websites: bool,
-    from: &str,
-    to: &str,
-    search: &str,
-    limit: i64,
-) -> rusqlite::Result<Vec<SessionRow>> {
-    let mut stmt = conn.prepare(if websites {
-        SITE_HISTORY_SQL
-    } else {
-        HISTORY_SQL
-    })?;
-    let rows = stmt.query_map(params![from, to, search.trim(), limit], |r| {
-        Ok(SessionRow {
-            id: r.get(0)?,
-            app_name: r.get(1)?,
-            exe_name: r.get(2)?,
-            category: r.get(3)?,
-            color: r.get(4)?,
-            day: r.get(5)?,
-            start: r.get(6)?,
-            end: r.get(7)?,
-            secs: r.get(8)?,
-        })
-    })?;
-    let out = rows.collect();
-    out
-}
-
 #[tauri::command]
 pub fn get_history(
     state: State<'_, AppState>,
@@ -426,12 +325,12 @@ pub fn get_history(
     search: Option<String>,
     limit: Option<i64>,
     kind: Option<String>,
-) -> CmdResult<Vec<SessionRow>> {
+) -> CmdResult<Vec<an::SessionRow>> {
     an::parse_day(&from)?;
     an::parse_day(&to)?;
     let conn = conn!(state);
     let websites = kind.as_deref() == Some("websites");
-    query_history(
+    an::history(
         &conn,
         websites,
         &from,
@@ -465,7 +364,7 @@ pub fn export_csv(
     let websites = kind.as_deref() == Some("websites");
     let rows = {
         let conn = conn!(state);
-        query_history(
+        an::history(
             &conn,
             websites,
             &from,
@@ -714,22 +613,7 @@ pub fn set_focus_first(
     let now = Local::now().naive_local();
     // The UI knows profiles by their local ID; the setting keeps the synced one.
     if let Some(id) = profile_id {
-        config.profile = conn
-            .query_row(
-                "SELECT uuid FROM block_profiles WHERE id = ?1",
-                params![id],
-                |r| r.get(0),
-            )
-            .map(Some)
-            .or_else(|e| {
-                if e == rusqlite::Error::QueryReturnedNoRows {
-                    Ok(None)
-                } else {
-                    Err(e)
-                }
-            })
-            .map_err(err)?
-            .flatten();
+        config.profile = crate::profiles::uuid(&conn, id).map_err(err)?;
     }
     crate::focusfirst::set(&conn, config, phrase.as_deref(), now)?;
     let (st, _) = crate::focus::refresh_focus_first(&conn, &state.shared, now).map_err(err)?;
@@ -814,12 +698,7 @@ pub fn set_website_category(
     category_id: Option<i64>,
 ) -> CmdResult<()> {
     let conn = conn!(state);
-    conn.execute(
-        "UPDATE websites SET category_id = ?1 WHERE id = ?2",
-        params![category_id, website_id],
-    )
-    .map_err(err)?;
-    Ok(())
+    db::set_website_category(&conn, website_id, category_id).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -973,85 +852,21 @@ pub fn set_limit(
     day_secs: Option<Vec<Option<i64>>>,
     period: Option<String>,
 ) -> CmdResult<()> {
-    let reach = reach.unwrap_or_else(|| "device".into());
-    // #31: a limit per weekday, or a weekly budget. Not given (an older
-    // caller): they stay as they are.
-    let period = period.filter(|p| !p.is_empty());
-    if period.as_deref().is_some_and(|p| p != "day" && p != "week") {
-        return Err("A limit is per day or per week".into());
-    }
-    let day_secs = day_secs
-        .map(|d| crate::limits::clean_day_secs(&d))
-        .transpose()?
-        .map(|d| serde_json::to_string(&d).unwrap_or_else(|_| "[]".into()));
-    let max = if period.as_deref() == Some("week") {
-        7 * 24 * 3600
-    } else {
-        24 * 3600
-    };
-    // App groups (#6): a name and the group's other apps and websites.
-    let label = label
-        .map(|l| l.trim().to_string())
-        .filter(|l| !l.is_empty());
-    if label.as_ref().is_some_and(|l| l.chars().count() > 60) {
-        return Err("A group name can be at most 60 characters".into());
-    }
-    if reach != "device" && reach != "all" {
-        return Err("A limit applies to this device or all devices".into());
-    }
-    if !crate::limits::ACTIONS.contains(&action.as_str()) {
-        return Err(format!("unknown limit action: {action}"));
-    }
-    if target_type != "app" && target_type != "website" {
-        return Err("target must be an app or a website".into());
-    }
-    if !(60..=max).contains(&daily_limit_secs) {
-        return Err(if max > 24 * 3600 {
-            "A weekly limit must be between 1 minute and 168 hours".into()
-        } else {
-            "Limit must be between 1 minute and 24 hours".into()
-        });
-    }
-    if !(10..=99).contains(&warn_pct) {
-        return Err("Warning must be between 10% and 99%".into());
-    }
     let conn = conn!(state);
-    let own_key: String = conn
-        .query_row(
-            "SELECT COALESCE((SELECT exe_name FROM applications WHERE ?1 = 'app' AND id = ?2),
-                             (SELECT domain FROM websites WHERE ?1 = 'website' AND id = ?2), '')",
-            params![target_type, target_id],
-            |r| r.get(0),
-        )
-        .map_err(err)?;
-    // Not given (an older caller): the group stays as it is.
-    let members = members
-        .map(|m| crate::limits::clean_members(&m, Some((own_key.as_str(), target_type.as_str()))))
-        .transpose()?
-        .map(|m| serde_json::to_string(&m).unwrap_or_else(|_| "[]".into()));
-    conn.execute(
-        "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, warn_pct, block, action, enabled, reach,
-             label, members, day_secs, period)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, COALESCE(?10, '[]'), COALESCE(?11, '[]'), COALESCE(?12, 'day'))
-         ON CONFLICT(target_type, target_id) DO UPDATE SET
-           daily_limit_secs = excluded.daily_limit_secs, warn_pct = excluded.warn_pct,
-           block = excluded.block, action = excluded.action, enabled = excluded.enabled,
-           reach = excluded.reach, label = excluded.label,
-           members = COALESCE(?10, usage_limits.members),
-           day_secs = COALESCE(?11, usage_limits.day_secs),
-           period = COALESCE(?12, usage_limits.period)",
-        params![target_type, target_id, daily_limit_secs, warn_pct, action != "notify", action, enabled, reach, label, members, day_secs, period],
-    )
-    .map_err(err)?;
-    let id: i64 = conn
-        .query_row(
-            "SELECT id FROM usage_limits WHERE target_type = ?1 AND target_id = ?2",
-            params![target_type, target_id],
-            |r| r.get(0),
-        )
-        .map_err(err)?;
-    // A changed limit may need to warn again today.
-    db::clear_limit_notifications(&conn, id).map_err(err)
+    let limit = limits::LimitInput {
+        target_type,
+        target_id,
+        daily_limit_secs,
+        warn_pct,
+        action,
+        enabled,
+        reach,
+        label,
+        members,
+        day_secs,
+        period,
+    };
+    limits::save(&conn, limit)
 }
 
 /// Adds 15 minutes to a limit for today (limited number per day).
@@ -1062,15 +877,7 @@ pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let per_day = db::load_settings(&conn).map_err(err)?.overrides_per_day;
     crate::limits::override_limit(&conn, id, &day, per_day)?;
     // Unblock right away rather than waiting for the next limits check.
-    let key: Option<String> = conn
-        .query_row(
-            "SELECT COALESCE(a.exe_name, w.domain) FROM usage_limits l
-             LEFT JOIN applications a ON l.target_type = 'app' AND a.id = l.target_id
-             LEFT JOIN websites w ON l.target_type = 'website' AND w.id = l.target_id WHERE l.id = ?1",
-            params![id],
-            |r| r.get(0),
-        )
-        .map_err(err)?;
+    let key = limits::target_key(&conn, id).map_err(err)?;
     if let Some(k) = key {
         // The limit's own app or site and its group's (#6).
         let group = limits::current_status(&conn, Local::now().naive_local())
@@ -1095,9 +902,7 @@ pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
 #[tauri::command]
 pub fn delete_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
-    conn.execute("DELETE FROM usage_limits WHERE id = ?1", params![id])
-        .map_err(err)?;
-    db::clear_limit_notifications(&conn, id).map_err(err)
+    limits::delete(&conn, id).map_err(err)
 }
 
 // -------------------------------------------------------- installed apps
@@ -1763,64 +1568,16 @@ pub fn set_goal(
     enabled: bool,
     title: Option<String>,
 ) -> CmdResult<()> {
-    if !crate::goals::KINDS.contains(&kind.as_str()) {
-        return Err(format!("unknown goal type: {kind}"));
-    }
-    let title = title
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty());
-    if title.as_ref().is_some_and(|t| t.len() > 120) {
-        return Err("Keep the goal name under 120 characters".into());
-    }
-    if kind == "custom" && title.is_none() {
-        return Err("Describe the goal, e.g. \"Read 20 pages\"".into());
-    }
-    let needs_category = kind.ends_with("_category");
-    if needs_category != category_id.is_some() {
-        return Err(if needs_category {
-            "Choose a category".into()
-        } else {
-            "This goal has no category".into()
-        });
-    }
-    let valid = match kind.as_str() {
-        "custom" => true,
-        "min_focus_sessions" => (1..=20).contains(&target),
-        _ => (60..=24 * 3600).contains(&target),
-    };
-    let target = if kind == "custom" { 0 } else { target };
-    if !valid {
-        return Err("That target is out of range".into());
-    }
     let conn = conn!(state);
-    match id {
-        Some(id) => {
-            conn.execute(
-                "UPDATE goals SET kind = ?1, category_id = ?2, target = ?3, enabled = ?4, title = ?5 WHERE id = ?6",
-                params![kind, category_id, target, enabled, title, id],
-            )
-            .map_err(err)?;
-            conn.execute(
-                "DELETE FROM sent_notifications WHERE key LIKE ?1",
-                params![format!("goal:{id}:%")],
-            )
-            .map_err(err)?;
-            // The changed goal may be achieved again, on any device.
-            conn.execute(
-                "DELETE FROM shared_notices WHERE key LIKE 'goal:' || (SELECT uuid FROM goals WHERE id = ?1) || ':%'",
-                params![id],
-            )
-            .map_err(err)?;
-        }
-        None => {
-            conn.execute(
-                "INSERT INTO goals (kind, category_id, target, enabled, title) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![kind, category_id, target, enabled, title],
-            )
-            .map_err(err)?;
-        }
-    }
-    Ok(())
+    let goal = crate::goals::GoalInput {
+        id,
+        kind,
+        category_id,
+        target,
+        enabled,
+        title,
+    };
+    crate::goals::save(&conn, goal)
 }
 
 /// Ticks or unticks a custom goal for today.
@@ -1833,14 +1590,7 @@ pub fn toggle_goal(state: State<'_, AppState>, id: i64) -> CmdResult<bool> {
 #[tauri::command]
 pub fn delete_goal(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
-    conn.execute("DELETE FROM goals WHERE id = ?1", params![id])
-        .map_err(err)?;
-    conn.execute(
-        "DELETE FROM sent_notifications WHERE key LIKE ?1",
-        params![format!("goal:{id}:%")],
-    )
-    .map_err(err)?;
-    Ok(())
+    crate::goals::delete(&conn, id).map_err(err)
 }
 
 // -------------------------------------------------------------- insights
@@ -1962,11 +1712,7 @@ pub fn open_url(app: AppHandle, url: String) -> CmdResult<()> {
 #[tauri::command]
 pub fn get_study_time(state: State<'_, AppState>) -> CmdResult<(i64, i64)> {
     let conn = conn!(state);
-    let study: i64 = conn
-        .query_row("SELECT id FROM categories WHERE name = 'Study'", [], |r| {
-            r.get(0)
-        })
-        .map_err(err)?;
+    let study = db::category_id(&conn, "Study").map_err(err)?;
     let today = Local::now().date_naive();
     let mut week = 0;
     for i in 0..7 {

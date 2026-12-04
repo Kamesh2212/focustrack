@@ -876,6 +876,119 @@ pub fn average_of_active_days(days: &[DayTotal]) -> i64 {
     }
 }
 
+/// A recorded app or website session, for the history list and CSV export.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRow {
+    pub id: i64,
+    pub app_name: String,
+    pub exe_name: String,
+    pub category: String,
+    pub color: String,
+    pub day: String,
+    pub start: String,
+    pub end: String,
+    pub secs: i64,
+}
+
+const SITE_HISTORY_SQL: &str = "
+    SELECT s.id, w.domain, s.browser, COALESCE(c.name, 'Other'), COALESCE(c.color, '#94a3b8'),
+           s.day, s.start_time, s.end_time, s.duration_secs
+    FROM website_sessions s
+    JOIN websites w ON w.id = s.website_id
+    LEFT JOIN categories c ON c.id = w.category_id
+    WHERE s.day BETWEEN ?1 AND ?2 AND s.duration_secs > 0
+      AND (?3 = '' OR w.domain LIKE '%' || ?3 || '%' OR c.name LIKE '%' || ?3 || '%')
+    ORDER BY s.start_time DESC
+    LIMIT ?4";
+
+const HISTORY_SQL: &str = "
+    SELECT s.id, a.display_name, a.exe_name, COALESCE(c.name, 'Other'), COALESCE(c.color, '#94a3b8'),
+           s.day, s.start_time, s.end_time, s.duration_secs
+    FROM usage_sessions s
+    JOIN applications a ON a.id = s.app_id
+    LEFT JOIN categories c ON c.id = a.category_id
+    WHERE s.day BETWEEN ?1 AND ?2 AND s.duration_secs > 0
+      AND (?3 = '' OR a.display_name LIKE '%' || ?3 || '%' OR a.exe_name LIKE '%' || ?3 || '%'
+           OR c.name LIKE '%' || ?3 || '%')
+    ORDER BY s.start_time DESC
+    LIMIT ?4";
+
+pub fn history(
+    conn: &Connection,
+    websites: bool,
+    from: &str,
+    to: &str,
+    search: &str,
+    limit: i64,
+) -> rusqlite::Result<Vec<SessionRow>> {
+    let mut stmt = conn.prepare(if websites {
+        SITE_HISTORY_SQL
+    } else {
+        HISTORY_SQL
+    })?;
+    let rows = stmt.query_map(params![from, to, search.trim(), limit], |r| {
+        Ok(SessionRow {
+            id: r.get(0)?,
+            app_name: r.get(1)?,
+            exe_name: r.get(2)?,
+            category: r.get(3)?,
+            color: r.get(4)?,
+            day: r.get(5)?,
+            start: r.get(6)?,
+            end: r.get(7)?,
+            secs: r.get(8)?,
+        })
+    })?;
+    let out = rows.collect();
+    out
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DayKinds {
+    pub day: String,
+    pub productive_secs: i64,
+    pub neutral_secs: i64,
+    pub distracting_secs: i64,
+}
+
+/// Screen time per day split by category kind, with browser time split by
+/// website (zero-filled).
+pub fn daily_kinds(
+    conn: &Connection,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> rusqlite::Result<Vec<DayKinds>> {
+    let mut map: HashMap<String, DayKinds> = HashMap::new();
+    for CatRow { day, cat } in category_rows(conn, &fmt_day(from), &fmt_day(to))? {
+        let (kind, secs) = (cat.kind, cat.secs);
+        let e = map.entry(day.clone()).or_insert(DayKinds {
+            day,
+            productive_secs: 0,
+            neutral_secs: 0,
+            distracting_secs: 0,
+        });
+        match kind.as_str() {
+            "productive" => e.productive_secs += secs,
+            "distracting" => e.distracting_secs += secs,
+            _ => e.neutral_secs += secs,
+        }
+    }
+    Ok(days_between(from, to)
+        .into_iter()
+        .map(|d| {
+            let key = fmt_day(d);
+            map.remove(&key).unwrap_or(DayKinds {
+                day: key,
+                productive_secs: 0,
+                neutral_secs: 0,
+                distracting_secs: 0,
+            })
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1140,49 +1253,63 @@ mod tests {
         assert_eq!(average_of_active_days(&[mk(0), mk(100), mk(300)]), 200);
         assert_eq!(average_of_active_days(&[mk(0)]), 0);
     }
-}
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct DayKinds {
-    pub day: String,
-    pub productive_secs: i64,
-    pub neutral_secs: i64,
-    pub distracting_secs: i64,
-}
-
-/// Screen time per day split by category kind, with browser time split by
-/// website (zero-filled).
-pub fn daily_kinds(
-    conn: &Connection,
-    from: NaiveDate,
-    to: NaiveDate,
-) -> rusqlite::Result<Vec<DayKinds>> {
-    let mut map: HashMap<String, DayKinds> = HashMap::new();
-    for CatRow { day, cat } in category_rows(conn, &fmt_day(from), &fmt_day(to))? {
-        let (kind, secs) = (cat.kind, cat.secs);
-        let e = map.entry(day.clone()).or_insert(DayKinds {
-            day,
-            productive_secs: 0,
-            neutral_secs: 0,
-            distracting_secs: 0,
-        });
-        match kind.as_str() {
-            "productive" => e.productive_secs += secs,
-            "distracting" => e.distracting_secs += secs,
-            _ => e.neutral_secs += secs,
+    #[test]
+    fn history_lists_apps_or_websites_newest_first_and_searches() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let (code, _) =
+            crate::db::get_or_create_app(&conn, "code.exe", "", || "VS Code".into(), at(18, 9, 0))
+                .unwrap();
+        let (game, _) =
+            crate::db::get_or_create_app(&conn, "steam.exe", "", || "Steam".into(), at(18, 9, 0))
+                .unwrap();
+        for (app, h) in [(code, 9), (game, 10), (code, 11)] {
+            let id = crate::db::insert_usage(&conn, app, at(18, h, 0)).unwrap();
+            crate::db::update_span(
+                &conn,
+                crate::db::SpanKind::Usage,
+                id,
+                at(18, h, 0),
+                at(18, h, 30),
+            )
+            .unwrap();
         }
+        let site = crate::db::get_or_create_website(&conn, "docs.rs", at(18, 12, 0)).unwrap();
+        let visit =
+            crate::db::insert_website_session(&conn, site, "chrome", at(18, 12, 0)).unwrap();
+        crate::db::update_span(
+            &conn,
+            crate::db::SpanKind::Website,
+            visit,
+            at(18, 12, 0),
+            at(18, 12, 5),
+        )
+        .unwrap();
+
+        let apps = history(&conn, false, "2026-11-18", "2026-11-18", "", 10).unwrap();
+        let names: Vec<&str> = apps.iter().map(|r| r.app_name.as_str()).collect();
+        assert_eq!(names, ["VS Code", "Steam", "VS Code"], "newest first");
+        assert_eq!(apps[0].secs, 1800);
+        let found = history(&conn, false, "2026-11-18", "2026-11-18", " steam ", 10).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            history(&conn, false, "2026-11-18", "2026-11-18", "", 2)
+                .unwrap()
+                .len(),
+            2,
+            "the limit"
+        );
+        let sites = history(&conn, true, "2026-11-18", "2026-11-18", "", 10).unwrap();
+        assert_eq!(
+            (
+                sites.len(),
+                sites[0].app_name.as_str(),
+                sites[0].exe_name.as_str()
+            ),
+            (1, "docs.rs", "chrome")
+        );
+        assert!(history(&conn, false, "2026-11-19", "2026-11-19", "", 10)
+            .unwrap()
+            .is_empty());
     }
-    Ok(days_between(from, to)
-        .into_iter()
-        .map(|d| {
-            let key = fmt_day(d);
-            map.remove(&key).unwrap_or(DayKinds {
-                day: key,
-                productive_secs: 0,
-                neutral_secs: 0,
-                distracting_secs: 0,
-            })
-        })
-        .collect())
 }

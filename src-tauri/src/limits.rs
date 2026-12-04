@@ -712,6 +712,139 @@ pub fn check(
     Ok(())
 }
 
+/// A limit as the user sets it, checked by [`save`].
+pub struct LimitInput {
+    /// `app` | `website`
+    pub target_type: String,
+    pub target_id: i64,
+    pub daily_limit_secs: i64,
+    pub warn_pct: i64,
+    pub action: String,
+    pub enabled: bool,
+    /// `device` (default) | `all`
+    pub reach: Option<String>,
+    /// App groups (#6): the group's name.
+    pub label: Option<String>,
+    /// App groups (#6): the group's other apps and websites; None keeps them.
+    pub members: Option<Vec<LimitMember>>,
+    /// #31: seconds per weekday; None keeps them.
+    pub day_secs: Option<Vec<Option<i64>>>,
+    /// #31: `day` | `week`; None keeps it.
+    pub period: Option<String>,
+}
+
+/// Checks a limit and creates or updates it (one per app or website).
+pub fn save(conn: &Connection, limit: LimitInput) -> Result<(), String> {
+    let LimitInput {
+        target_type,
+        target_id,
+        daily_limit_secs,
+        warn_pct,
+        action,
+        enabled,
+        reach,
+        label,
+        members,
+        day_secs,
+        period,
+    } = limit;
+    let reach = reach.unwrap_or_else(|| "device".into());
+    // #31: a limit per weekday, or a weekly budget. Not given (an older
+    // caller): they stay as they are.
+    let period = period.filter(|p| !p.is_empty());
+    if period.as_deref().is_some_and(|p| p != "day" && p != "week") {
+        return Err("A limit is per day or per week".into());
+    }
+    let day_secs = day_secs
+        .map(|d| clean_day_secs(&d))
+        .transpose()?
+        .map(|d| serde_json::to_string(&d).unwrap_or_else(|_| "[]".into()));
+    let max = if period.as_deref() == Some("week") {
+        7 * 24 * 3600
+    } else {
+        24 * 3600
+    };
+    // App groups (#6): a name and the group's other apps and websites.
+    let label = label
+        .map(|l| l.trim().to_string())
+        .filter(|l| !l.is_empty());
+    if label.as_ref().is_some_and(|l| l.chars().count() > 60) {
+        return Err("A group name can be at most 60 characters".into());
+    }
+    if reach != "device" && reach != "all" {
+        return Err("A limit applies to this device or all devices".into());
+    }
+    if !ACTIONS.contains(&action.as_str()) {
+        return Err(format!("unknown limit action: {action}"));
+    }
+    if target_type != "app" && target_type != "website" {
+        return Err("target must be an app or a website".into());
+    }
+    if !(60..=max).contains(&daily_limit_secs) {
+        return Err(if max > 24 * 3600 {
+            "A weekly limit must be between 1 minute and 168 hours".into()
+        } else {
+            "Limit must be between 1 minute and 24 hours".into()
+        });
+    }
+    if !(10..=99).contains(&warn_pct) {
+        return Err("Warning must be between 10% and 99%".into());
+    }
+    let own_key: String = conn
+        .query_row(
+            "SELECT COALESCE((SELECT exe_name FROM applications WHERE ?1 = 'app' AND id = ?2),
+                             (SELECT domain FROM websites WHERE ?1 = 'website' AND id = ?2), '')",
+            params![target_type, target_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    // Not given (an older caller): the group stays as it is.
+    let members = members
+        .map(|m| clean_members(&m, Some((own_key.as_str(), target_type.as_str()))))
+        .transpose()?
+        .map(|m| serde_json::to_string(&m).unwrap_or_else(|_| "[]".into()));
+    conn.execute(
+        "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, warn_pct, block, action, enabled, reach,
+             label, members, day_secs, period)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, COALESCE(?10, '[]'), COALESCE(?11, '[]'), COALESCE(?12, 'day'))
+         ON CONFLICT(target_type, target_id) DO UPDATE SET
+           daily_limit_secs = excluded.daily_limit_secs, warn_pct = excluded.warn_pct,
+           block = excluded.block, action = excluded.action, enabled = excluded.enabled,
+           reach = excluded.reach, label = excluded.label,
+           members = COALESCE(?10, usage_limits.members),
+           day_secs = COALESCE(?11, usage_limits.day_secs),
+           period = COALESCE(?12, usage_limits.period)",
+        params![target_type, target_id, daily_limit_secs, warn_pct, action != "notify", action, enabled, reach, label, members, day_secs, period],
+    )
+    .map_err(|e| e.to_string())?;
+    let id: i64 = conn
+        .query_row(
+            "SELECT id FROM usage_limits WHERE target_type = ?1 AND target_id = ?2",
+            params![target_type, target_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    // A changed limit may need to warn again today.
+    db::clear_limit_notifications(conn, id).map_err(|e| e.to_string())
+}
+
+/// Deletes a limit.
+pub fn delete(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM usage_limits WHERE id = ?1", params![id])?;
+    db::clear_limit_notifications(conn, id)
+}
+
+/// The exe name or domain a limit is for.
+pub fn target_key(conn: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
+    conn.query_row(
+        "SELECT COALESCE(a.exe_name, w.domain) FROM usage_limits l
+         LEFT JOIN applications a ON l.target_type = 'app' AND a.id = l.target_id
+         LEFT JOIN websites w ON l.target_type = 'website' AND w.id = l.target_id WHERE l.id = ?1",
+        params![id],
+        |r| r.get(0),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1116,5 +1249,134 @@ mod tests {
             })
             .collect();
         assert!(clean_members(&many, None).is_err());
+    }
+
+    fn input(target_id: i64, secs: i64) -> LimitInput {
+        LimitInput {
+            target_type: "app".into(),
+            target_id,
+            daily_limit_secs: secs,
+            warn_pct: 80,
+            action: "block".into(),
+            enabled: true,
+            reach: None,
+            label: None,
+            members: None,
+            day_secs: None,
+            period: None,
+        }
+    }
+
+    #[test]
+    fn limits_are_checked_before_saving() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let (app, _) =
+            crate::db::get_or_create_app(&conn, "steam.exe", "", || "Steam".into(), at(9, 0))
+                .unwrap();
+        let refused = |l: LimitInput| save(&conn, l).unwrap_err();
+        assert!(refused(LimitInput {
+            action: "explode".into(),
+            ..input(app, 3600)
+        })
+        .contains("unknown limit action"));
+        assert!(refused(LimitInput {
+            reach: Some("planet".into()),
+            ..input(app, 3600)
+        })
+        .contains("this device or all"));
+        assert!(refused(LimitInput {
+            target_type: "printer".into(),
+            ..input(app, 3600)
+        })
+        .contains("an app or a website"));
+        assert!(refused(LimitInput {
+            period: Some("month".into()),
+            ..input(app, 3600)
+        })
+        .contains("per day or per week"));
+        assert!(refused(LimitInput {
+            label: Some("x".repeat(61)),
+            ..input(app, 3600)
+        })
+        .contains("60 characters"));
+        assert!(refused(input(app, 59)).contains("between 1 minute and 24 hours"));
+        assert!(refused(input(app, 25 * 3600)).contains("between 1 minute and 24 hours"));
+        assert!(refused(LimitInput {
+            warn_pct: 100,
+            ..input(app, 3600)
+        })
+        .contains("10% and 99%"));
+        let count = || {
+            conn.query_row("SELECT COUNT(*) FROM usage_limits", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+        };
+        assert_eq!(count(), 0, "nothing saved");
+
+        // A weekly budget may go past a day.
+        save(
+            &conn,
+            LimitInput {
+                period: Some("week".into()),
+                ..input(app, 30 * 3600)
+            },
+        )
+        .unwrap();
+        assert_eq!(count(), 1);
+    }
+
+    #[test]
+    fn one_limit_per_app_and_a_changed_limit_warns_again() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let (app, _) =
+            crate::db::get_or_create_app(&conn, "steam.exe", "", || "Steam".into(), at(9, 0))
+                .unwrap();
+        save(&conn, input(app, 3600)).unwrap();
+        let id: i64 = conn
+            .query_row("SELECT id FROM usage_limits", [], |r| r.get(0))
+            .unwrap();
+        crate::db::mark_notified(&conn, &format!("limit:{id}:warn"), "2026-11-18").unwrap();
+
+        save(
+            &conn,
+            LimitInput {
+                label: Some("  Games ".into()),
+                ..input(app, 1800)
+            },
+        )
+        .unwrap();
+        let (n, secs, label): (i64, i64, String) = conn
+            .query_row(
+                "SELECT COUNT(*), MAX(daily_limit_secs), MAX(label) FROM usage_limits",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (n, secs, label.as_str()),
+            (1, 1800, "Games"),
+            "updated in place"
+        );
+        let warned = |conn: &Connection| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM sent_notifications WHERE key LIKE 'limit:%'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(warned(&conn), 0, "may warn again today");
+        assert_eq!(target_key(&conn, id).unwrap().as_deref(), Some("steam.exe"));
+
+        crate::db::mark_notified(&conn, &format!("limit:{id}:warn"), "2026-11-18").unwrap();
+        delete(&conn, id).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM usage_limits", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(warned(&conn), 0);
     }
 }

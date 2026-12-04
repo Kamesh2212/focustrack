@@ -294,6 +294,99 @@ pub fn check_id(goal_uuid: &str, day: &str) -> String {
     focustrack_sync_proto::name_id("goal_check", &format!("{goal_uuid}|{day}"))
 }
 
+/// A goal as the user sets it, checked by [`save`].
+pub struct GoalInput {
+    /// None: a new goal.
+    pub id: Option<i64>,
+    /// One of [`KINDS`].
+    pub kind: String,
+    pub category_id: Option<i64>,
+    /// Seconds, or sessions for `min_focus_sessions`; ignored for `custom`.
+    pub target: i64,
+    pub enabled: bool,
+    pub title: Option<String>,
+}
+
+/// Checks a goal and creates or updates it. A changed goal can be reached
+/// (and announced) again today, on any device.
+pub fn save(conn: &Connection, goal: GoalInput) -> Result<(), String> {
+    let GoalInput {
+        id,
+        kind,
+        category_id,
+        target,
+        enabled,
+        title,
+    } = goal;
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(format!("unknown goal type: {kind}"));
+    }
+    let title = title
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty());
+    if title.as_ref().is_some_and(|t| t.len() > 120) {
+        return Err("Keep the goal name under 120 characters".into());
+    }
+    if kind == "custom" && title.is_none() {
+        return Err("Describe the goal, e.g. \"Read 20 pages\"".into());
+    }
+    let needs_category = kind.ends_with("_category");
+    if needs_category != category_id.is_some() {
+        return Err(if needs_category {
+            "Choose a category".into()
+        } else {
+            "This goal has no category".into()
+        });
+    }
+    let valid = match kind.as_str() {
+        "custom" => true,
+        "min_focus_sessions" => (1..=20).contains(&target),
+        _ => (60..=24 * 3600).contains(&target),
+    };
+    let target = if kind == "custom" { 0 } else { target };
+    if !valid {
+        return Err("That target is out of range".into());
+    }
+    match id {
+        Some(id) => {
+            conn.execute(
+                "UPDATE goals SET kind = ?1, category_id = ?2, target = ?3, enabled = ?4, title = ?5 WHERE id = ?6",
+                params![kind, category_id, target, enabled, title, id],
+            )
+            .map_err(|e| e.to_string())?;
+            conn.execute(
+                "DELETE FROM sent_notifications WHERE key LIKE ?1",
+                params![format!("goal:{id}:%")],
+            )
+            .map_err(|e| e.to_string())?;
+            // The changed goal may be achieved again, on any device.
+            conn.execute(
+                "DELETE FROM shared_notices WHERE key LIKE 'goal:' || (SELECT uuid FROM goals WHERE id = ?1) || ':%'",
+                params![id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        None => {
+            conn.execute(
+                "INSERT INTO goals (kind, category_id, target, enabled, title) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![kind, category_id, target, enabled, title],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Deletes a goal and forgets that it was announced.
+pub fn delete(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM goals WHERE id = ?1", params![id])?;
+    conn.execute(
+        "DELETE FROM sent_notifications WHERE key LIKE ?1",
+        params![format!("goal:{id}:%")],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,5 +509,114 @@ mod tests {
             "resets the next day"
         );
         assert!(!toggle_check(&conn, g.id, "2026-11-18").unwrap());
+    }
+
+    fn goal(kind: &str, category: Option<i64>, target: i64, title: Option<&str>) -> GoalInput {
+        GoalInput {
+            id: None,
+            kind: kind.into(),
+            category_id: category,
+            target,
+            enabled: true,
+            title: title.map(String::from),
+        }
+    }
+
+    #[test]
+    fn goals_are_checked_before_saving() {
+        let conn = db::open_in_memory().unwrap();
+        let study = db::category_id(&conn, "Study").unwrap();
+        let refused = |g: GoalInput| save(&conn, g).unwrap_err();
+        assert!(refused(goal("nap_daily", None, 3600, None)).contains("unknown goal type"));
+        assert!(refused(goal("custom", None, 0, None)).contains("Describe the goal"));
+        assert!(refused(goal("custom", None, 0, Some(&"x".repeat(121)))).contains("under 120"));
+        assert_eq!(
+            refused(goal("min_category", None, 3600, None)),
+            "Choose a category"
+        );
+        assert_eq!(
+            refused(goal("max_screen", Some(study), 3600, None)),
+            "This goal has no category"
+        );
+        assert_eq!(
+            refused(goal("max_screen", None, 30, None)),
+            "That target is out of range"
+        );
+        assert_eq!(
+            refused(goal("min_focus_sessions", None, 21, None)),
+            "That target is out of range"
+        );
+        let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM goals"), 0, "nothing saved");
+
+        save(
+            &conn,
+            goal("min_category", Some(study), 7200, Some("  Revise  ")),
+        )
+        .unwrap();
+        save(&conn, goal("custom", None, 999, Some("Read 20 pages"))).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM goals"), 2);
+        assert_eq!(
+            count("SELECT target FROM goals WHERE kind = 'custom'"),
+            0,
+            "custom goals have no target"
+        );
+        let title: String = conn
+            .query_row(
+                "SELECT title FROM goals WHERE kind = 'min_category'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(title, "Revise");
+    }
+
+    #[test]
+    fn an_edited_goal_can_be_announced_again_and_a_deleted_one_is_forgotten() {
+        let conn = db::open_in_memory().unwrap();
+        save(&conn, goal("max_screen", None, 3600, None)).unwrap();
+        let id: i64 = conn
+            .query_row("SELECT id FROM goals", [], |r| r.get(0))
+            .unwrap();
+        let uuid: String = conn
+            .query_row("SELECT uuid FROM goals", [], |r| r.get(0))
+            .unwrap();
+        db::mark_notified_everywhere(
+            &conn,
+            &format!("goal:{id}:done"),
+            &format!("goal:{uuid}:done"),
+            "2026-11-18",
+        )
+        .unwrap();
+        let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM shared_notices"), 1);
+
+        save(
+            &conn,
+            GoalInput {
+                id: Some(id),
+                target: 7200,
+                ..goal("max_screen", None, 0, None)
+            },
+        )
+        .unwrap();
+        assert_eq!(count("SELECT target FROM goals"), 7200);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM sent_notifications WHERE key LIKE 'goal:%'"),
+            0
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM shared_notices"),
+            0,
+            "on every device"
+        );
+
+        db::mark_notified(&conn, &format!("goal:{id}:done"), "2026-11-18").unwrap();
+        delete(&conn, id).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM goals"), 0);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM sent_notifications WHERE key LIKE 'goal:%'"),
+            0
+        );
     }
 }
