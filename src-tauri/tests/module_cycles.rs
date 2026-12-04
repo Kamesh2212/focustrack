@@ -43,20 +43,58 @@ fn used_modules(code: &str) -> BTreeSet<String> {
     out
 }
 
-fn graph(src: &Path) -> Graph {
-    let mut files = BTreeMap::new();
-    for entry in std::fs::read_dir(src).expect("src folder") {
-        let path = entry.expect("dir entry").path();
+fn rust_files(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut out: Vec<_> = std::fs::read_dir(dir)
+        .expect("readable folder")
+        .map(|e| e.expect("dir entry").path())
+        .filter(|p| p.extension().is_some_and(|e| e == "rs"))
+        .collect();
+    out.sort();
+    out
+}
+
+fn shipped(path: &Path) -> String {
+    let text = std::fs::read_to_string(path).expect("readable source");
+    production_code(&text).to_string()
+}
+
+/// Each module's production code: a file `src/name.rs`, or a folder
+/// `src/name/` whose files (except its `tests.rs`) make up one module.
+fn modules(src: &Path) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for path in rust_files(src) {
         let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
-        if path.extension().is_some_and(|e| e == "rs") && name != "main" {
-            let text = std::fs::read_to_string(&path).expect("readable source");
-            files.insert(name.to_string(), text);
+        if name != "main" {
+            out.insert(name.to_string(), shipped(&path));
         }
     }
+    for entry in std::fs::read_dir(src).expect("src folder") {
+        let dir = entry.expect("dir entry").path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let name = dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+        let code: String = rust_files(&dir)
+            .iter()
+            .filter(|p| p.file_stem().is_some_and(|s| s != "tests"))
+            .map(|p| shipped(p))
+            .collect::<Vec<_>>()
+            .join("\n");
+        out.insert(name, code);
+    }
+    out
+}
+
+fn graph(src: &Path) -> Graph {
+    let files = modules(src);
     files
         .iter()
         .map(|(name, text)| {
-            let uses = used_modules(production_code(text))
+            let uses = used_modules(text)
                 .into_iter()
                 .filter(|m| m != name && files.contains_key(m))
                 .collect();
