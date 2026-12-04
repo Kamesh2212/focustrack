@@ -17,6 +17,9 @@ All notable changes to this project are documented here. The format follows
   your submission, after you press Submit, and nothing else.
 - **Solve to unlock** (computers only, off by default): opening something Focus first blocks gives you a LeetCode
   problem; solving it within 20 minutes opens that app or site for 10 minutes, a few times a day.
+- **Timers in Windows' media card** (computers): sessions and their breaks, LeetCode challenges, apps opened by
+  solving and Focus first count down live in the card music players use. Pause there pauses the session; next and
+  previous switch timers. It can be turned off in Settings.
 - **Study time added by hand** (#104): for a book or a class. Time that was tracked already never counts twice.
 - **Pause and resume** focus and study sessions (#103), also from the floating timer (#105). Paused time doesn't
   count and blocking stays on; strict sessions, breaks and sessions on several devices can't be paused.

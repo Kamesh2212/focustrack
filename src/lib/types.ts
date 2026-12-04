@@ -239,6 +239,8 @@ export interface Settings {
   notificationsEnabled: boolean;
   /** A motivational quote when something is blocked. */
   showQuotes: boolean;
+  /** Timers in Windows' media card. */
+  mediaCard: boolean;
   breakReminderMins: number;
   websiteTracking: boolean;
   overridesPerDay: number;

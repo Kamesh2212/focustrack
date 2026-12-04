@@ -177,6 +177,14 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
             <Toggle label="Show motivational quotes" checked={s.showQuotes} onChange={(on) => run(() => api.setShowQuotes(on))} />
           </Row>
           {!phone && (
+          <Row
+            title="Timers in Windows' media card"
+            desc="Sessions, LeetCode challenges, unlocked apps and Focus first count down live in the card music players use (volume and quick settings, lock screen). Its pause button pauses the session; next switches timers. Your keyboard's media keys may control it too."
+          >
+            <Toggle label="Timers in Windows' media card" checked={s.mediaCard} onChange={(on) => run(() => api.setMediaCard(on))} />
+          </Row>
+          )}
+          {!phone && (
           <Row title="Break reminder" desc="Remind me after this much continuous computer use. A 5-minute break resets it.">
             <select
               value={s.breakReminderMins}

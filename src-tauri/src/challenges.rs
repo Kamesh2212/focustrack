@@ -590,16 +590,29 @@ pub fn set_unlock_config(
 
 /// What's unlocked on this device right now.
 pub fn open_unlocks(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Vec<Unlock>> {
+    Ok(open_until(conn, now)?.into_iter().map(|(u, _)| u).collect())
+}
+
+/// What's unlocked on this device right now, and until when.
+pub fn open_until(
+    conn: &Connection,
+    now: NaiveDateTime,
+) -> rusqlite::Result<Vec<(Unlock, NaiveDateTime)>> {
     let me = me(conn);
-    // Not from the future either (the clock was set back).
-    let open = |c: &Challenge| {
-        ended(c).is_some_and(|e| e <= now && now < e + Duration::minutes(UNLOCK_OPEN_MINS))
-    };
     Ok(all(conn)?
         .into_iter()
-        .filter(|c| c.device == me && c.outcome == "accepted" && c.verified && open(c))
-        .filter_map(|c| c.unlock)
+        .filter(|c| c.device == me && c.outcome == "accepted" && c.verified)
+        .filter_map(|c| {
+            let until = ended(&c)? + Duration::minutes(UNLOCK_OPEN_MINS);
+            // Not from the future either (the clock was set back).
+            (ended(&c)? <= now && now < until).then_some((c.unlock?, until))
+        })
         .collect())
+}
+
+/// The challenge running on this device, if any.
+pub fn running_here(conn: &Connection) -> Option<Challenge> {
+    running(&every(conn).ok()?, &me(conn))
 }
 
 /// Unlocks left today, or why there can't be one now.

@@ -93,6 +93,7 @@ export const api = {
   setDashboardLayout: (layout: string) => call<void>("set_dashboard_layout", { layout }),
   deleteLimit: (id: number) => call<void>("delete_limit", { id }),
   setNotificationsEnabled: (enabled: boolean) => call<void>("set_notifications_enabled", { enabled }),
+  setMediaCard: (enabled: boolean) => call<void>("set_media_card", { enabled }),
   setShowQuotes: (enabled: boolean) => call<void>("set_show_quotes", { enabled }),
   setSystemSiteBlocking: (enabled: boolean) => call<void>("set_system_site_blocking", { enabled }),
   clearSiteBlocks: () => call<void>("clear_site_blocks"),

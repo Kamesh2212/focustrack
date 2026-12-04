@@ -1447,6 +1447,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 Err(e) => eprintln!("[focus] could not resume the session: {e}"),
             }
             let mut ticks: u64 = 0;
+            let mut card = crate::mediacard::Card::new();
             loop {
                 if shared.shutdown.load(Ordering::SeqCst) {
                     break;
@@ -1464,6 +1465,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 if ticks % 10 == 1 {
                     match refresh_focus_first(&conn, &shared, now()) {
                         Ok((st, _)) => {
+                            card.set_focus_first(Some(st.clone()));
                             schedule_notice(&app, &conn, &shared);
                             focus_first_notices(&app, &conn, &shared, &st)
                         }
@@ -1500,6 +1502,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                     Ok(None) => {}
                     Err(e) => eprintln!("[focus] tick failed: {e}"),
                 }
+                card.update(&app, &conn, &shared);
                 thread::sleep(std::time::Duration::from_secs(1));
             }
         })

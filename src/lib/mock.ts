@@ -335,6 +335,7 @@ const settings: Settings & { systemSiteBlocking?: boolean } = {
   goalReminder: "20:00",
   dashboardLayout: "",
   notificationsEnabled: true,
+  mediaCard: true,
   showQuotes: true,
   breakReminderMins: 120,
   websiteTracking: true,
@@ -742,6 +743,9 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       }
       case "delete_limit":
         limits = limits.filter((l) => l.id !== a.id);
+        return null;
+      case "set_media_card":
+        settings.mediaCard = a.enabled;
         return null;
       case "set_notifications_enabled":
         settings.notificationsEnabled = a.enabled;

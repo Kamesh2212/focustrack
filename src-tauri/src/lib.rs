@@ -25,6 +25,7 @@ mod identity;
 mod insights;
 mod installed;
 mod limits;
+mod mediacard;
 mod mindful;
 mod notes;
 mod pairing;
@@ -325,6 +326,7 @@ pub fn run() {
             commands::delete_all_data,
             commands::delete_data_older_than,
             commands::set_notifications_enabled,
+            commands::set_media_card,
             commands::set_show_quotes,
             commands::set_system_site_blocking,
             commands::clear_site_blocks,
