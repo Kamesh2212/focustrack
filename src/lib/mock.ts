@@ -584,6 +584,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return CATEGORIES;
       case "get_challenges":
         return { tracks: [{ id: "leetcode", name: "LeetCode", topics: ["Arrays", "Graphs", "Trees"], count: 1889 }], active: mockChallenge, history: mockResults };
+      case "get_running_challenge":
+        return mockChallenge;
       case "start_challenge": {
         const c = a.choice as { item: string | null; limitMins: number };
         const i = MOCK_ITEMS.find((x) => x.id === c.item) ?? MOCK_ITEMS[1];

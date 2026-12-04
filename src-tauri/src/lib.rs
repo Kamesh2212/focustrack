@@ -373,6 +373,7 @@ pub fn run() {
             commands::pause_focus,
             commands::unpause_focus,
             commands::get_challenges,
+            commands::get_running_challenge,
             commands::find_problems,
             commands::add_problem,
             commands::remove_problem,

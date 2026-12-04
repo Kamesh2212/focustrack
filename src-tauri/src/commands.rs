@@ -1247,6 +1247,16 @@ pub fn get_challenges(state: State<'_, AppState>) -> CmdResult<crate::challenges
     crate::challenges::overview(&conn).map_err(err)
 }
 
+/// The challenge running on this device, for the timer pop-up. It doesn't end
+/// challenges whose time is up: the limits thread does, with a notification.
+#[tauri::command]
+pub fn get_running_challenge(
+    state: State<'_, AppState>,
+) -> CmdResult<Option<crate::challenges::Challenge>> {
+    let conn = conn!(state);
+    Ok(crate::challenges::running_here(&conn))
+}
+
 #[tauri::command]
 pub fn start_challenge(
     state: State<'_, AppState>,
@@ -1257,6 +1267,7 @@ pub fn start_challenge(
     }
     let conn = conn!(state);
     let c = crate::challenges::start(&conn, &choice, Local::now().naive_local())?;
+    // The focus thread shows the timer pop-up (see `popup::Follow`).
     state.sync.wake();
     Ok(c)
 }
@@ -1421,7 +1432,7 @@ pub async fn start_focus(
     if status.run.is_some() {
         state.sync.wake();
     }
-    crate::popup::open(&app);
+    // The focus thread shows the timer pop-up (see `popup::Follow`).
     // Phones with blocking on show their own "… is on" notification (timer and
     // quote) for the whole session instead.
     #[cfg(target_os = "android")]
@@ -1725,14 +1736,10 @@ pub fn show_main_window(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn stop_focus(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    phrase: Option<String>,
-) -> CmdResult<()> {
+pub fn stop_focus(state: State<'_, AppState>, phrase: Option<String>) -> CmdResult<()> {
     let conn = conn!(state);
     crate::focus::stop(&conn, &state.shared, phrase.as_deref())?;
-    crate::popup::close(&app);
+    // The focus thread removes the pop-up unless a challenge still runs.
     state.sync.wake();
     Ok(())
 }

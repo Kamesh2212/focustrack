@@ -118,6 +118,8 @@ export const api = {
   deleteStudy: (kind: "subject" | "task" | "entry", id: string) => call<void>("delete_study_item", { kind, id }),
   /** Timed challenges (#107): computers only. */
   challenges: () => call<ChallengeData>("get_challenges"),
+  /** The challenge running on this computer, for the timer pop-up (cheap; doesn't end late ones). */
+  runningChallenge: () => call<Challenge | null>("get_running_challenge"),
   findProblems: (choice: { track: string; difficulty: string; topic: string }, text: string) =>
     call<{ total: number; items: Problem[] }>("find_problems", { choice, text }),
   addProblem: (link: string, difficulty: string) => call<Problem>("add_problem", { link, difficulty }),

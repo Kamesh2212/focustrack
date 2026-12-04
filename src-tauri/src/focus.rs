@@ -1425,6 +1425,20 @@ fn focus_first_notices(
     }
 }
 
+/// Timers the pop-up follows (see [`crate::popup::Follow`]). A session is one
+/// timer for all its rounds and breaks, so hiding the pop-up lasts until the
+/// session ends.
+fn popup_timers(conn: &Connection, shared: &Shared) -> Vec<String> {
+    let mut keys = Vec::new();
+    if status(shared).is_some() {
+        keys.push("focus".to_string());
+    }
+    if let Some(c) = crate::challenges::running_here(conn) {
+        keys.push(format!("challenge:{}", c.id));
+    }
+    keys
+}
+
 pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
     thread::Builder::new()
         .name("focustrack-focus".into())
@@ -1438,7 +1452,6 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
             };
             match resume(&conn, &shared, now()) {
                 Ok(Some((title, body))) => {
-                    crate::popup::open(&app);
                     if shared.notifications_enabled.load(Ordering::SeqCst) {
                         notify(&app, &title, &body);
                     }
@@ -1447,6 +1460,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 Err(e) => eprintln!("[focus] could not resume the session: {e}"),
             }
             let mut ticks: u64 = 0;
+            let mut popup = crate::popup::Follow::default();
             let mut card = crate::mediacard::Card::new(
                 db_path
                     .parent()
@@ -1480,11 +1494,6 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 if ticks.is_multiple_of(3) {
                     match follow_runs(&conn, &shared, now()) {
                         Ok(Some((title, body))) => {
-                            if status(&shared).is_some() {
-                                crate::popup::open(&app);
-                            } else {
-                                crate::popup::close(&app);
-                            }
                             if shared.notifications_enabled.load(Ordering::SeqCst) {
                                 notify(&app, &title, &body);
                             }
@@ -1497,15 +1506,15 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 app_unlock(&app, &conn, &shared);
                 match tick(&conn, &shared, now(), ticks.is_multiple_of(15)) {
                     Ok(Some((title, body))) => {
-                        if status(&shared).is_none() {
-                            crate::popup::close(&app);
-                        }
                         if shared.notifications_enabled.load(Ordering::SeqCst) {
                             notify(&app, &title, &body);
                         }
                     }
                     Ok(None) => {}
                     Err(e) => eprintln!("[focus] tick failed: {e}"),
+                }
+                if let Some(change) = popup.update(popup_timers(&conn, &shared)) {
+                    crate::popup::apply(&app, change);
                 }
                 card.update(&app, &conn, &shared);
                 thread::sleep(std::time::Duration::from_secs(1));

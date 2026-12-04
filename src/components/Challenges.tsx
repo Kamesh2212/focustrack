@@ -2,25 +2,29 @@ import { useState } from "react";
 import { CheckCircle2, Clock, ExternalLink, Flag, Play, Shuffle, XCircle } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad, useNow } from "../lib/hooks";
-import { clock, dayLabel, fmtDuration } from "../lib/format";
+import { clock, countdown, dayLabel, fmtDuration, tsMs } from "../lib/format";
 import type { Challenge, ChallengeData } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, Segmented, cx } from "./ui";
 import { Numbers } from "./Numbers";
 
 const field = "rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
-const DIFFICULTY: Record<string, string> = {
+/** Under this, the time left turns red. */
+export const TIME_LOW_SECS = 5 * 60;
+/** Seconds left on a running challenge at `nowMs`. */
+export const challengeSecsLeft = (c: Challenge, nowMs: number) =>
+  Math.max(0, Math.round((tsMs(c.start) + c.limitMins * 60_000 - nowMs) / 1000));
+export const DIFFICULTY: Record<string, string> = {
   easy: "text-emerald-600 dark:text-emerald-400",
   medium: "text-amber-600 dark:text-amber-400",
   hard: "text-rose-600 dark:text-rose-400",
 };
 const OUTCOME: Record<string, string> = { accepted: "Accepted", not_accepted: "Not accepted", timed_out: "Timed out", given_up: "Given up" };
-const ms = (ts: string) => new Date(ts.replace(" ", "T")).getTime();
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Running({ c, onDone }: { c: Challenge; onDone: () => void }) {
   const now = useNow(1000);
   const [error, setError] = useState<string | null>(null);
-  const left = Math.max(0, Math.round((ms(c.start) + c.limitMins * 60_000 - now) / 1000));
+  const left = challengeSecsLeft(c, now);
   const run = async (action: () => Promise<unknown>, done = true) => {
     setError(null);
     try {
@@ -40,9 +44,7 @@ function Running({ c, onDone }: { c: Challenge; onDone: () => void }) {
             <span className={DIFFICULTY[c.difficulty]}>{cap(c.difficulty)}</span> · {c.topics.join(", ")}
           </div>
         </div>
-        <div className={cx("tabular text-4xl font-semibold", left < 300 && "text-rose-600 dark:text-rose-400")}>
-          {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
-        </div>
+        <div className={cx("tabular text-4xl font-semibold", left < TIME_LOW_SECS && "text-rose-600 dark:text-rose-400")}>{countdown(left)}</div>
       </div>
       <p className="mt-3 text-sm text-slate-500">
         {c.unlock
@@ -206,7 +208,7 @@ export function Challenges({ onChange }: { onChange: () => void }) {
   };
   if (!d) return <ErrorNote error={error} />;
   const accepted = d.history.filter((c) => c.outcome === "accepted");
-  const times = accepted.map((c) => (c.end ? (ms(c.end) - ms(c.start)) / 1000 : 0));
+  const times = accepted.map((c) => (c.end ? (tsMs(c.end) - tsMs(c.start)) / 1000 : 0));
   return (
     <div className="grid grid-cols-1 gap-4">
       <ErrorNote error={error} />
@@ -230,7 +232,7 @@ export function Challenges({ onChange }: { onChange: () => void }) {
                   <div className="truncate font-medium">{c.title}</div>
                   <div className="truncate text-xs text-slate-500">
                     <span className={DIFFICULTY[c.difficulty]}>{cap(c.difficulty)}</span> · {dayLabel(c.start.slice(0, 10))} {clock(c.start)}
-                    {c.end && ` · ${fmtDuration((ms(c.end) - ms(c.start)) / 1000)} of ${c.limitMins}m`}
+                    {c.end && ` · ${fmtDuration((tsMs(c.end) - tsMs(c.start)) / 1000)} of ${c.limitMins}m`}
                   </div>
                 </div>
                 <div className="text-right">
