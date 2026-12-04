@@ -239,29 +239,6 @@ fn header(req: &Request, name: &'static str) -> Option<String> {
         .map(|h| h.value.as_str().to_string())
 }
 
-/// A paired browser's request (#16)? Otherwise the status and body to answer
-/// (401 "not paired"), and the attempt is noted so the app can offer to pair.
-fn authorised(
-    req: &Request,
-    conn: Option<&rusqlite::Connection>,
-    shared: &Shared,
-) -> Result<(), (u16, &'static str)> {
-    if header(req, "X-FocusTrack").is_none() {
-        return Err((403, r#"{"error":"missing header"}"#));
-    }
-    let token = header(req, "X-FocusTrack-Token");
-    if conn
-        .and_then(|c| crate::pairing::check(c, token.as_deref()))
-        .is_some()
-    {
-        return Ok(());
-    }
-    if let Ok(mut seen) = shared.unpaired_seen.lock() {
-        *seen = Some(now());
-    }
-    Err((401, r#"{"error":"not paired"}"#))
-}
-
 fn leetcode(
     conn: &rusqlite::Connection,
     shared: &Shared,
@@ -323,6 +300,214 @@ fn leetcode(
     }
 }
 
+/// Who may call a route.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Access {
+    /// Anyone past the origin check: the extension asks whether the app runs.
+    Open,
+    /// Requests with the `X-FocusTrack` header, which a web page can't send
+    /// without a CORS preflight that fails.
+    Header,
+    /// Paired extensions only (#16).
+    Paired,
+}
+
+/// A route's answer: an HTTP status and a JSON body.
+struct Reply {
+    status: u16,
+    body: String,
+}
+
+impl Reply {
+    fn json(value: &impl Serialize) -> Reply {
+        Reply {
+            status: 200,
+            body: serde_json::to_string(value).unwrap_or_default(),
+        }
+    }
+
+    fn error(status: u16, message: impl std::fmt::Display) -> Reply {
+        Reply {
+            status,
+            body: serde_json::json!({ "error": message.to_string() }).to_string(),
+        }
+    }
+}
+
+/// What a route gets once the shared checks passed.
+struct Call<'a> {
+    shared: &'a Shared,
+    conn: Option<&'a rusqlite::Connection>,
+    body: &'a str,
+}
+
+impl Call<'_> {
+    /// The body as JSON; null when it isn't JSON.
+    fn json(&self) -> serde_json::Value {
+        serde_json::from_str(self.body).unwrap_or_default()
+    }
+}
+
+const KIB: usize = 1024;
+
+struct Route {
+    method: Method,
+    path: &'static str,
+    access: Access,
+    /// Bytes of the request body read (more is cut off); 0 reads none.
+    max_body: usize,
+    run: fn(&Call) -> Reply,
+}
+
+/// The local API. Every route is checked the same way (see [`answer`]).
+const ROUTES: &[Route] = &[
+    Route {
+        method: Method::Get,
+        path: "/v1/status",
+        access: Access::Open,
+        max_body: 0,
+        run: status,
+    },
+    Route {
+        method: Method::Get,
+        path: "/v1/summary",
+        access: Access::Paired,
+        max_body: 0,
+        run: usage_summary,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/show",
+        access: Access::Header,
+        max_body: 0,
+        run: show,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/pair",
+        access: Access::Header,
+        max_body: 4 * KIB,
+        run: pair,
+    },
+    Route {
+        method: Method::Get,
+        path: "/v1/quote",
+        access: Access::Paired,
+        max_body: 0,
+        run: quote,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/goals/toggle",
+        access: Access::Paired,
+        max_body: 32 * KIB,
+        run: toggle_goal,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/notes",
+        access: Access::Paired,
+        max_body: 32 * KIB,
+        run: add_note,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/heartbeat",
+        access: Access::Paired,
+        max_body: 16 * KIB,
+        run: heartbeat,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/unlock",
+        access: Access::Paired,
+        max_body: 4 * KIB,
+        run: unlock,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/challenge",
+        access: Access::Paired,
+        max_body: 4 * KIB,
+        run: challenge_result,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/problem",
+        access: Access::Paired,
+        max_body: 4 * KIB,
+        run: add_problem,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/urge",
+        access: Access::Paired,
+        max_body: 4 * KIB,
+        run: urge,
+    },
+];
+
+/// A paired browser's request (#16)? Otherwise the answer to give: 403
+/// without the header, 401 "not paired", and the attempt is noted so the app
+/// can offer to pair.
+fn authorised(
+    req: &Request,
+    conn: Option<&rusqlite::Connection>,
+    shared: &Shared,
+) -> Result<(), Reply> {
+    if header(req, "X-FocusTrack").is_none() {
+        return Err(Reply::error(403, "missing header"));
+    }
+    let token = header(req, "X-FocusTrack-Token");
+    if conn
+        .and_then(|c| crate::pairing::check(c, token.as_deref()))
+        .is_some()
+    {
+        return Ok(());
+    }
+    if let Ok(mut seen) = shared.unpaired_seen.lock() {
+        *seen = Some(now());
+    }
+    Err(Reply::error(401, "not paired"))
+}
+
+/// Finds the route and runs it after the checks every route shares: who is
+/// asking, then the body (up to the route's limit).
+fn answer(req: &mut Request, shared: &Shared, conn: Option<&rusqlite::Connection>) -> Reply {
+    let Some(route) = ROUTES
+        .iter()
+        .find(|r| r.method == *req.method() && r.path == req.url())
+    else {
+        return Reply::error(404, "not found");
+    };
+    let allowed = match route.access {
+        Access::Open => Ok(()),
+        Access::Header if header(req, "X-FocusTrack").is_none() => {
+            Err(Reply::error(403, "missing header"))
+        }
+        Access::Header => Ok(()),
+        Access::Paired => authorised(req, conn, shared),
+    };
+    if let Err(reply) = allowed {
+        return reply;
+    }
+    let mut body = String::new();
+    if route.max_body > 0
+        && req
+            .as_reader()
+            .take(route.max_body as u64)
+            .read_to_string(&mut body)
+            .is_err()
+    {
+        return Reply::error(400, "bad body");
+    }
+    (route.run)(&Call {
+        shared,
+        conn,
+        body: &body,
+    })
+}
+
 fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>) {
     let origin = header(&req, "Origin");
     let origin_ok = origin_allowed(origin.as_deref());
@@ -340,346 +525,230 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
         origin_ok && host_ok
     );
     if !origin_ok || !host_ok {
-        let _ = req.respond(json_response(&cors, 403, r#"{"error":"forbidden"}"#.into()));
+        let _ = req.respond(json_response(
+            &cors,
+            403,
+            Reply::error(403, "forbidden").body,
+        ));
         return;
     }
+    // Preflights get CORS headers only for extension origins, so web pages fail them.
+    if *req.method() == Method::Options {
+        let _ = req.respond(with_cors(Response::empty(204), &cors, true));
+        return;
+    }
+    let reply = answer(&mut req, shared, conn);
+    let _ = req.respond(json_response(&cors, reply.status, reply.body));
+}
 
-    let method = req.method().clone();
-    let url = req.url().to_string();
-    match (method, url.as_str()) {
-        (Method::Get, "/v1/status") => {
-            let body = serde_json::json!({
-                "app": "focustrack",
-                "version": env!("CARGO_PKG_VERSION"),
-                "tracking": shared.website_tracking.load(Ordering::SeqCst),
-                // Extensions must pair before anything else works (#16).
-                "pairing": true,
-                "mediaCard": crate::mediacard::state(),
-            });
-            let _ = req.respond(json_response(&cors, 200, body.to_string()));
+// ------------------------------------------------------------------ routes
+
+/// Whether FocusTrack runs; extensions must pair before anything else works.
+fn status(c: &Call) -> Reply {
+    Reply::json(&serde_json::json!({
+        "app": "focustrack",
+        "version": env!("CARGO_PKG_VERSION"),
+        "tracking": c.shared.website_tracking.load(Ordering::SeqCst),
+        "pairing": true,
+        "mediaCard": crate::mediacard::state(),
+    }))
+}
+
+/// Today's usage for the side panel and popup.
+fn usage_summary(c: &Call) -> Reply {
+    let Some(conn) = c.conn else {
+        return Reply::error(500, "database unavailable");
+    };
+    match summary(conn, c.shared) {
+        Ok(s) => Reply::json(&s),
+        Err(e) => Reply::error(500, e),
+    }
+}
+
+/// A second FocusTrack start (without administrator rights) asks this one to
+/// show its window.
+fn show(c: &Call) -> Reply {
+    c.shared.show_requested.store(true, Ordering::SeqCst);
+    Reply::json(&serde_json::json!({ "ok": true }))
+}
+
+/// Pairing (#16): the code from FocusTrack → Settings gets a token, once.
+fn pair(c: &Call) -> Reply {
+    #[derive(Deserialize)]
+    struct Pair {
+        code: String,
+        browser: String,
+    }
+    let Ok(p) = serde_json::from_str::<Pair>(c.body) else {
+        return Reply::error(400, "bad json");
+    };
+    let browser = if BROWSERS.contains(&p.browser.as_str()) {
+        p.browser
+    } else {
+        "browser".into()
+    };
+    let result = match (c.conn, c.shared.pairing.lock()) {
+        (Some(conn), Ok(mut open)) => {
+            crate::pairing::claim(conn, &mut open, &p.code, &browser, now())
         }
-        (Method::Get, "/v1/summary") => {
-            // Usage data: extension-only (the header forces a CORS preflight for web pages).
-            if let Err((code, body)) = authorised(&req, conn, shared) {
-                let _ = req.respond(json_response(&cors, code, body.into()));
-                return;
-            }
-            let body = conn
-                .ok_or_else(|| "database unavailable".to_string())
-                .and_then(|c| summary(c, shared).map_err(|e| e.to_string()))
-                .and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string()));
-            let _ = match body {
-                Ok(b) => req.respond(json_response(&cors, 200, b)),
-                Err(e) => req.respond(json_response(
-                    &cors,
-                    500,
-                    serde_json::json!({ "error": e }).to_string(),
-                )),
-            };
-        }
-        // A second FocusTrack start (without administrator rights) asks this
-        // one to show its window. Needs the header like every action.
-        (Method::Post, "/v1/show") => {
-            if header(&req, "X-FocusTrack").is_none() {
-                let _ = req.respond(json_response(
-                    &cors,
-                    403,
-                    r#"{"error":"missing header"}"#.into(),
-                ));
-                return;
-            }
-            shared.show_requested.store(true, Ordering::SeqCst);
-            let _ = req.respond(json_response(&cors, 200, r#"{"ok":true}"#.into()));
-        }
-        // Pairing (#16): the code from FocusTrack → Settings gets a token, once.
-        (Method::Post, "/v1/pair") => {
-            if header(&req, "X-FocusTrack").is_none() {
-                let _ = req.respond(json_response(
-                    &cors,
-                    403,
-                    r#"{"error":"missing header"}"#.into(),
-                ));
-                return;
-            }
-            let mut body = String::new();
-            if req
-                .as_reader()
-                .take(4 * 1024)
-                .read_to_string(&mut body)
-                .is_err()
-            {
-                let _ = req.respond(json_response(&cors, 400, r#"{"error":"bad body"}"#.into()));
-                return;
-            }
-            #[derive(Deserialize)]
-            struct Pair {
-                code: String,
-                browser: String,
-            }
-            let Ok(p) = serde_json::from_str::<Pair>(&body) else {
-                let _ = req.respond(json_response(&cors, 400, r#"{"error":"bad json"}"#.into()));
-                return;
-            };
-            let browser = if BROWSERS.contains(&p.browser.as_str()) {
-                p.browser
-            } else {
-                "browser".into()
-            };
-            let result = match (conn, shared.pairing.lock()) {
-                (Some(c), Ok(mut open)) => {
-                    crate::pairing::claim(c, &mut open, &p.code, &browser, now())
-                }
-                _ => Err(crate::pairing::ClaimError::NoPairing),
-            };
-            let _ = match result {
-                Ok(token) => req.respond(json_response(
-                    &cors,
-                    200,
-                    serde_json::json!({ "token": token }).to_string(),
-                )),
-                Err(crate::pairing::ClaimError::WrongCode) => req.respond(json_response(
-                    &cors,
-                    403,
-                    r#"{"error":"wrong code"}"#.into(),
-                )),
-                Err(crate::pairing::ClaimError::TooManyTries) => req.respond(json_response(
-                    &cors,
-                    429,
-                    r#"{"error":"too many tries"}"#.into(),
-                )),
-                Err(crate::pairing::ClaimError::NoPairing) => req.respond(json_response(
-                    &cors,
-                    409,
-                    r#"{"error":"no pairing open"}"#.into(),
-                )),
-            };
-        }
-        // A motivational quote for the blocked page (#49); null when turned off.
-        (Method::Get, "/v1/quote") => {
-            if let Err((code, body)) = authorised(&req, conn, shared) {
-                let _ = req.respond(json_response(&cors, code, body.into()));
-                return;
-            }
-            let body =
-                serde_json::to_string(&crate::quotes::pick(240)).unwrap_or_else(|_| "null".into());
-            let _ = req.respond(json_response(&cors, 200, body));
-        }
-        (Method::Post, "/v1/goals/toggle") | (Method::Post, "/v1/notes") => {
-            if let Err((code, body)) = authorised(&req, conn, shared) {
-                let _ = req.respond(json_response(&cors, code, body.into()));
-                return;
-            }
-            let mut body = String::new();
-            if req
-                .as_reader()
-                .take(32 * 1024)
-                .read_to_string(&mut body)
-                .is_err()
-            {
-                let _ = req.respond(json_response(&cors, 400, r#"{"error":"bad body"}"#.into()));
-                return;
-            }
-            let Some(conn) = conn else {
-                let _ = req.respond(json_response(
-                    &cors,
-                    500,
-                    r#"{"error":"database unavailable"}"#.into(),
-                ));
-                return;
-            };
-            let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-            let result = if url == "/v1/notes" {
-                let text = v
-                    .get("text")
-                    .and_then(|t| t.as_str())
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
-                if text.is_empty() {
-                    Err("empty note".to_string())
-                } else {
-                    let title: String =
-                        text.lines().next().unwrap_or("").chars().take(60).collect();
-                    let session = shared
-                        .focus
-                        .lock()
-                        .ok()
-                        .and_then(|f| f.as_ref().map(|a| a.session_id));
-                    crate::notes::create(
-                        conn,
-                        crate::notes::QUICK_NOTEBOOK,
-                        &title,
-                        &text,
-                        session,
-                        now(),
-                    )
-                    .map(|n| serde_json::json!({ "id": n.id }))
-                }
-            } else {
-                match v.get("id").and_then(|i| i.as_i64()) {
-                    Some(id) => crate::goals::toggle_check(
-                        conn,
-                        id,
-                        &crate::analytics::fmt_day(now().date()),
-                    )
-                    .map(|done| serde_json::json!({ "done": done }))
-                    .map_err(|e| e.to_string()),
-                    None => Err("missing id".to_string()),
-                }
-            };
-            let _ = match result {
-                Ok(v) => req.respond(json_response(&cors, 200, v.to_string())),
-                Err(e) => req.respond(json_response(
-                    &cors,
-                    400,
-                    serde_json::json!({ "error": e }).to_string(),
-                )),
-            };
-        }
-        (Method::Post, "/v1/heartbeat") => {
-            if let Err((code, body)) = authorised(&req, conn, shared) {
-                let _ = req.respond(json_response(&cors, code, body.into()));
-                return;
-            }
-            let mut body = String::new();
-            if req
-                .as_reader()
-                .take(16 * 1024)
-                .read_to_string(&mut body)
-                .is_err()
-            {
-                let _ = req.respond(json_response(&cors, 400, r#"{"error":"bad body"}"#.into()));
-                return;
-            }
-            let beat: Heartbeat = match serde_json::from_str(&body) {
-                Ok(b) => b,
-                Err(_) => {
-                    let _ =
-                        req.respond(json_response(&cors, 400, r#"{"error":"bad json"}"#.into()));
-                    return;
-                }
-            };
-            if !BROWSERS.contains(&beat.browser.as_str()) {
-                let _ = req.respond(json_response(
-                    &cors,
-                    400,
-                    r#"{"error":"unknown browser"}"#.into(),
-                ));
-                return;
-            }
-            if beat.checker {
-                if let Ok(mut c) = shared.checker_seen.lock() {
-                    *c = Some(now());
-                }
-            }
-            let tracking = shared.website_tracking.load(Ordering::SeqCst);
-            if let Ok(mut map) = shared.browsers.lock() {
-                let report = BrowserReport {
-                    domain: if tracking {
-                        beat.domain.as_deref().and_then(normalize_domain)
-                    } else {
-                        None
-                    },
-                    focused: beat.focused,
-                    at: now(),
-                };
-                map.insert(beat.browser, report);
-            }
-            let blocked = shared
-                .blocklist
-                .lock()
-                .map(|b| b.clone())
-                .unwrap_or_default();
-            let focus = crate::focus::status(shared);
-            let focus_blocked = shared
-                .focus_blocklist
-                .lock()
-                .map(|b| b.clone())
-                .unwrap_or_default();
-            let allow_only = shared.focus_allow_sites.lock().ok().and_then(|b| b.clone());
-            let reply = HeartbeatReply {
-                tracking,
-                blocked: &blocked,
-                focus_blocked: &focus_blocked,
-                focus_allow_only: allow_only.as_deref(),
-                focus_ends_at: focus.map(|f| f.plan_ends_at),
-                pause: shared.pause_sites.lock().ok().and_then(|p| p.clone()),
-                unlock: crate::focus::can_unlock(shared, now())
-                    && conn.is_some_and(|c| crate::challenges::unlock_left(c, now()).is_ok()),
-            };
-            let _ = req.respond(json_response(
-                &cors,
-                200,
-                serde_json::to_string(&reply).unwrap_or_default(),
-            ));
-        }
-        // LeetCode (#107, #108): solve to unlock a blocked site, the result of a
-        // submission, or a problem to add to the list.
-        (Method::Post, "/v1/unlock" | "/v1/challenge" | "/v1/problem") => {
-            if let Err((code, body)) = authorised(&req, conn, shared) {
-                let _ = req.respond(json_response(&cors, code, body.into()));
-                return;
-            }
-            let mut body = String::new();
-            let read = req.as_reader().take(4 * 1024).read_to_string(&mut body);
-            let v: serde_json::Value = read
-                .ok()
-                .and_then(|_| serde_json::from_str(&body).ok())
-                .unwrap_or_default();
-            let result = match conn {
-                Some(c) => leetcode(c, shared, &url, &v),
-                None => Err("database unavailable".into()),
-            };
-            let _ = match result {
-                Ok(v) => req.respond(json_response(&cors, 200, v.to_string())),
-                Err(e) => req.respond(json_response(
-                    &cors,
-                    409,
-                    serde_json::json!({ "error": e }).to_string(),
-                )),
-            };
-        }
-        // #32: the blocked page was shown, or the pause page answered.
-        (Method::Post, "/v1/urge") => {
-            if let Err((code, body)) = authorised(&req, conn, shared) {
-                let _ = req.respond(json_response(&cors, code, body.into()));
-                return;
-            }
-            let mut body = String::new();
-            let urge = req
-                .as_reader()
-                .take(4 * 1024)
-                .read_to_string(&mut body)
-                .ok()
-                .and_then(|_| serde_json::from_str::<UrgeBody>(&body).ok())
-                .and_then(|u| {
-                    let domain = normalize_domain(&u.domain)?;
-                    Some(crate::mindful::Urge {
-                        kind: "site".into(),
-                        key: domain.clone(),
-                        name: domain,
-                        outcome: u.outcome,
-                        at: None,
-                    })
-                });
-            let Some(urge) = urge else {
-                let _ = req.respond(json_response(&cors, 400, r#"{"error":"bad urge"}"#.into()));
-                return;
-            };
-            if let Ok(mut q) = shared.urge_queue.lock() {
-                q.push(urge);
-            }
-            let _ = req.respond(json_response(&cors, 200, r#"{"ok":true}"#.into()));
-        }
-        // No CORS headers: web pages' preflights fail, which is the point.
-        // Preflights get CORS headers only for extension origins, so web pages fail them.
-        (Method::Options, _) => {
-            let _ = req.respond(with_cors(Response::empty(204), &cors, true));
-        }
-        _ => {
-            let _ = req.respond(json_response(&cors, 404, r#"{"error":"not found"}"#.into()));
+        _ => Err(crate::pairing::ClaimError::NoPairing),
+    };
+    use crate::pairing::ClaimError;
+    match result {
+        Ok(token) => Reply::json(&serde_json::json!({ "token": token })),
+        Err(ClaimError::WrongCode) => Reply::error(403, "wrong code"),
+        Err(ClaimError::TooManyTries) => Reply::error(429, "too many tries"),
+        Err(ClaimError::NoPairing) => Reply::error(409, "no pairing open"),
+    }
+}
+
+/// A motivational quote for the blocked page (#49); null when turned off.
+fn quote(_: &Call) -> Reply {
+    Reply::json(&crate::quotes::pick(240))
+}
+
+/// A goal ticked off (or not) from the side panel.
+fn toggle_goal(c: &Call) -> Reply {
+    let Some(conn) = c.conn else {
+        return Reply::error(500, "database unavailable");
+    };
+    let Some(id) = c.json().get("id").and_then(|i| i.as_i64()) else {
+        return Reply::error(400, "missing id");
+    };
+    match crate::goals::toggle_check(conn, id, &crate::analytics::fmt_day(now().date())) {
+        Ok(done) => Reply::json(&serde_json::json!({ "done": done })),
+        Err(e) => Reply::error(400, e),
+    }
+}
+
+/// A quick note from the side panel, linked to the running focus session.
+fn add_note(c: &Call) -> Reply {
+    let Some(conn) = c.conn else {
+        return Reply::error(500, "database unavailable");
+    };
+    let v = c.json();
+    let text = v.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
+    if text.is_empty() {
+        return Reply::error(400, "empty note");
+    }
+    let title: String = text.lines().next().unwrap_or("").chars().take(60).collect();
+    let session = c
+        .shared
+        .focus
+        .lock()
+        .ok()
+        .and_then(|f| f.as_ref().map(|a| a.session_id));
+    match crate::notes::create(
+        conn,
+        crate::notes::QUICK_NOTEBOOK,
+        &title,
+        text,
+        session,
+        now(),
+    ) {
+        Ok(n) => Reply::json(&serde_json::json!({ "id": n.id })),
+        Err(e) => Reply::error(400, e),
+    }
+}
+
+/// The active tab's domain, every 30 s and on changes; the answer says what
+/// to block.
+fn heartbeat(c: &Call) -> Reply {
+    let Ok(beat) = serde_json::from_str::<Heartbeat>(c.body) else {
+        return Reply::error(400, "bad json");
+    };
+    if !BROWSERS.contains(&beat.browser.as_str()) {
+        return Reply::error(400, "unknown browser");
+    }
+    let shared = c.shared;
+    if beat.checker {
+        if let Ok(mut seen) = shared.checker_seen.lock() {
+            *seen = Some(now());
         }
     }
+    let tracking = shared.website_tracking.load(Ordering::SeqCst);
+    if let Ok(mut map) = shared.browsers.lock() {
+        let report = BrowserReport {
+            domain: if tracking {
+                beat.domain.as_deref().and_then(normalize_domain)
+            } else {
+                None
+            },
+            focused: beat.focused,
+            at: now(),
+        };
+        map.insert(beat.browser, report);
+    }
+    let blocked = shared
+        .blocklist
+        .lock()
+        .map(|b| b.clone())
+        .unwrap_or_default();
+    let focus = crate::focus::status(shared);
+    let focus_blocked = shared
+        .focus_blocklist
+        .lock()
+        .map(|b| b.clone())
+        .unwrap_or_default();
+    let allow_only = shared.focus_allow_sites.lock().ok().and_then(|b| b.clone());
+    Reply::json(&HeartbeatReply {
+        tracking,
+        blocked: &blocked,
+        focus_blocked: &focus_blocked,
+        focus_allow_only: allow_only.as_deref(),
+        focus_ends_at: focus.map(|f| f.plan_ends_at),
+        pause: shared.pause_sites.lock().ok().and_then(|p| p.clone()),
+        unlock: crate::focus::can_unlock(shared, now())
+            && c.conn
+                .is_some_and(|conn| crate::challenges::unlock_left(conn, now()).is_ok()),
+    })
+}
+
+/// LeetCode (#107, #108): solve to unlock a blocked site.
+fn unlock(c: &Call) -> Reply {
+    leetcode_reply(c, "/v1/unlock")
+}
+
+/// LeetCode's result of a submission, read on the user's page.
+fn challenge_result(c: &Call) -> Reply {
+    leetcode_reply(c, "/v1/challenge")
+}
+
+/// A LeetCode problem to add to the list.
+fn add_problem(c: &Call) -> Reply {
+    leetcode_reply(c, "/v1/problem")
+}
+
+fn leetcode_reply(c: &Call, path: &str) -> Reply {
+    let result = match c.conn {
+        Some(conn) => leetcode(conn, c.shared, path, &c.json()),
+        None => Err("database unavailable".into()),
+    };
+    match result {
+        Ok(v) => Reply::json(&v),
+        Err(e) => Reply::error(409, e),
+    }
+}
+
+/// #32: the blocked page was shown, or the pause page answered.
+fn urge(c: &Call) -> Reply {
+    let urge = serde_json::from_str::<UrgeBody>(c.body).ok().and_then(|u| {
+        let domain = normalize_domain(&u.domain)?;
+        Some(crate::mindful::Urge {
+            kind: "site".into(),
+            key: domain.clone(),
+            name: domain,
+            outcome: u.outcome,
+            at: None,
+        })
+    });
+    let Some(urge) = urge else {
+        return Reply::error(400, "bad urge");
+    };
+    if let Ok(mut q) = c.shared.urge_queue.lock() {
+        q.push(urge);
+    }
+    Reply::json(&serde_json::json!({ "ok": true }))
 }
 
 fn serve(server: &Server, shared: &Shared, conn: Option<&rusqlite::Connection>) {
