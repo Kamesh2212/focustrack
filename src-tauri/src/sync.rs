@@ -3380,4 +3380,272 @@ mod tests {
         assert_eq!(back.refresh_token, "token-123");
         assert_eq!(back.account_key.bytes(), key.bytes());
     }
+    // ------------------------------------------------------- wire snapshot
+
+    /// Replaces what changes from run to run (random IDs, clocks, today's date,
+    /// this computer's name, the app version) with stable placeholders.
+    struct Normalise {
+        ids: HashMap<String, String>,
+        today: String,
+        name: String,
+    }
+
+    impl Normalise {
+        fn new(conn: &Connection) -> Self {
+            Normalise {
+                ids: HashMap::new(),
+                today: super::today(),
+                name: device::name(conn),
+            }
+        }
+
+        fn id(&mut self, v: &str) -> String {
+            let n = self.ids.len() + 1;
+            self.ids
+                .entry(v.to_string())
+                .or_insert_with(|| format!("<id{n}>"))
+                .clone()
+        }
+
+        fn text(&mut self, v: &str) -> String {
+            let is_id = v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+            if is_id {
+                return self.id(v);
+            }
+            let v = v
+                .replace(&self.today, "<today>")
+                .replace(&self.name, "<device name>");
+            v.replace(env!("CARGO_PKG_VERSION"), "<version>")
+        }
+
+        fn value(&mut self, v: &Value) -> Value {
+            match v {
+                Value::String(s) => Value::String(self.text(s)),
+                Value::Array(a) => Value::Array(a.iter().map(|x| self.value(x)).collect()),
+                Value::Object(o) => {
+                    Value::Object(o.iter().map(|(k, x)| (k.clone(), self.value(x))).collect())
+                }
+                other => other.clone(),
+            }
+        }
+    }
+
+    /// One record of every kind, as a user would make them.
+    fn every_kind_of_record(conn: &Connection) {
+        let day = "2026-11-18";
+        let t = |h: u32, m: u32| {
+            chrono::NaiveDate::from_ymd_opt(2026, 11, 18)
+                .unwrap()
+                .and_hms_opt(h, m, 0)
+                .unwrap()
+        };
+        let (app, _) = db::get_or_create_app(
+            conn,
+            "code.exe",
+            r"C:\VS\code.exe",
+            || "VS Code".into(),
+            t(9, 0),
+        )
+        .unwrap();
+        let usage = db::insert_usage(conn, app, t(9, 0)).unwrap();
+        db::update_span(conn, db::SpanKind::Usage, usage, t(9, 0), t(9, 30)).unwrap();
+        let idle = db::insert_idle(conn, t(9, 30)).unwrap();
+        db::update_span(conn, db::SpanKind::Idle, idle, t(9, 30), t(9, 40)).unwrap();
+        let site = db::get_or_create_website(conn, "docs.rs", t(10, 0)).unwrap();
+        let visit = db::insert_website_session(conn, site, "chrome", t(10, 0)).unwrap();
+        db::update_span(conn, db::SpanKind::Website, visit, t(10, 0), t(10, 15)).unwrap();
+        conn.execute(
+            "INSERT INTO focus_sessions (label, kind, planned_secs, day, start_time, end_time, actual_secs,
+                 completed, block_distracting, mode, subject, goal_text, task, paused)
+             VALUES ('Deep work', 'focus', 1500, ?1, '2026-11-18 11:00:00', '2026-11-18 11:25:00', 1500,
+                 1, 1, 'study', 'Maths', 'Chapter 3', NULL, 0)",
+            params![day],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, warn_pct, action, label, members, period, day_secs)
+             VALUES ('app', ?1, 3600, 75, 'warn_then_block', 'Coding', '[]', 'day', '[]')",
+            params![app],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, action) VALUES ('website', ?1, 900, 'block')",
+            params![site],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO goals (kind, category_id, target, title, enabled)
+             VALUES ('min_category', (SELECT id FROM categories WHERE name = 'Study'), 7200, 'Study', 1)",
+            [],
+        )
+        .unwrap();
+        let goal: i64 = conn
+            .query_row("SELECT MAX(id) FROM goals", [], |r| r.get(0))
+            .unwrap();
+        crate::goals::toggle_check(conn, goal, day).unwrap();
+        // A goal that was deleted: a tombstone.
+        conn.execute(
+            "INSERT INTO goals (kind, target, enabled) VALUES ('max_screen', 3600, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute("DELETE FROM goals WHERE kind = 'max_screen'", [])
+            .unwrap();
+        crate::profiles::save(
+            conn,
+            &crate::profiles::Profile {
+                id: None,
+                name: "Exams".into(),
+                mode: "block".into(),
+                categories: vec!["Social Media".into()],
+                apps: vec!["steam.exe".into()],
+                sites: vec!["reddit.com".into()],
+                unblock_on_breaks: true,
+                end_early: "strict".into(),
+                builtin: false,
+            },
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO focus_runs (plan, profile_uuid, start_utc, planned_end_utc, devices, origin, ended_utc, ended_early)
+             VALUES (?1, NULL, 1763456400, 1763457900, '[\"*\"]', 'Laptop', 1763457000, 1)",
+            params![serde_json::to_string(&focus_plan()).unwrap()],
+        )
+        .unwrap();
+        crate::shared_store::set(
+            conn,
+            "focus_first",
+            &json!({"enabled": true, "targetMins": 60}),
+        )
+        .unwrap();
+        db::mark_notified_everywhere(conn, "goal:1:done", "goal:abc:done", day).unwrap();
+        conn.execute(
+            "UPDATE applications SET category_id = (SELECT id FROM categories WHERE name = 'Study') WHERE id = ?1",
+            params![app],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE websites SET category_id = (SELECT id FROM categories WHERE name = 'Education') WHERE id = ?1",
+            params![site],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO device_controls (target, uuid, pause_tracking, sync_enabled, hlc, version, synced_version)
+             VALUES ('6f1c2a5e-0000-4000-8000-000000000001', '6f1c2a5e-0000-4000-8000-000000000002', 1, 1, '1:0:x', 1, 0)",
+            [],
+        )
+        .unwrap();
+    }
+
+    /// The rows a device holds in every synced table, normalised.
+    fn synced_rows(conn: &Connection, n: &mut Normalise) -> Vec<String> {
+        let tables = [
+            "usage_sessions",
+            "idle_periods",
+            "website_sessions",
+            "focus_sessions",
+            "usage_limits",
+            "goals",
+            "goal_checks",
+            "block_profiles",
+            "focus_runs",
+            "shared_settings",
+            "shared_notices",
+            "device_controls",
+        ];
+        let mut out = Vec::new();
+        for t in tables {
+            let mut stmt = conn
+                .prepare(&format!("SELECT * FROM {t} ORDER BY rowid"))
+                .unwrap();
+            let cols: Vec<String> = stmt.column_names().map(|c| c.to_string()).collect();
+            let mut rows = stmt.query([]).unwrap();
+            while let Some(r) = rows.next().unwrap() {
+                let mut fields = Vec::new();
+                for (i, c) in cols.iter().enumerate() {
+                    let v: rusqlite::types::Value = r.get(i).unwrap();
+                    let shown = match v {
+                        rusqlite::types::Value::Null => "null".to_string(),
+                        _ if c == "hlc" || c == "cat_hlc" => "<hlc>".to_string(),
+                        rusqlite::types::Value::Text(s) => n.text(&s),
+                        rusqlite::types::Value::Integer(i) => i.to_string(),
+                        other => format!("{other:?}"),
+                    };
+                    fields.push(format!("{c}={shown}"));
+                }
+                out.push(format!("{t}: {}", fields.join(" ")));
+            }
+        }
+        for (t, key) in [("applications", "exe_name"), ("websites", "domain")] {
+            let mut stmt = conn
+                .prepare(&format!(
+                    "SELECT x.{key}, c.name FROM {t} x LEFT JOIN categories c ON c.id = x.category_id ORDER BY x.{key}"
+                ))
+                .unwrap();
+            let rows: Vec<String> = stmt
+                .query_map([], |r| {
+                    Ok(format!(
+                        "{t}: {}={:?} category={:?}",
+                        key,
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Option<String>>(1)?
+                    ))
+                })
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            out.extend(rows);
+        }
+        out
+    }
+
+    /// What sync sends for every kind of record, and what the other device
+    /// saves from it, must not change by accident: devices on older versions
+    /// read the same records. Update `testdata/sync_snapshot.txt` only for a
+    /// deliberate change of the format.
+    #[test]
+    fn what_is_sent_and_saved_stays_the_same() {
+        let a = db::open_in_memory().unwrap();
+        let b = db::open_in_memory().unwrap();
+        every_kind_of_record(&a);
+        let key = AccountKey::generate();
+        let mut n = Normalise::new(&a);
+
+        let sent = collect_pending(&a, &key, 10_000).unwrap();
+        let mut lines = vec!["# sent".to_string()];
+        for o in &sent {
+            let body: Value = o.env.open(&key).unwrap();
+            let id = n.text(&o.env.id);
+            let day = n.text(&o.env.day);
+            let body = n.value(&body);
+            lines.push(format!(
+                "{} {id} day={day} v={} hlc={} deleted={} {body}",
+                o.env.kind,
+                o.env.version,
+                o.env.hlc.is_some(),
+                o.env.deleted
+            ));
+        }
+        let envelopes: Vec<Envelope> = sent.into_iter().map(|o| o.env).collect();
+        let (applied, unreadable) = apply(&b, &key, &envelopes).unwrap();
+        lines.push(format!(
+            "# saved on the other device (applied {applied}, unreadable {unreadable})"
+        ));
+        lines.extend(synced_rows(&b, &mut n));
+        let actual = lines.join("\n") + "\n";
+
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/sync_snapshot.txt");
+        let expected = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        if actual != expected {
+            let out = path.with_extension("actual.txt");
+            std::fs::write(&out, &actual).unwrap();
+            panic!(
+                "sync records changed; compare {} with {} (rename it over the snapshot if the change is deliberate)",
+                out.display(),
+                path.display()
+            );
+        }
+    }
 }
