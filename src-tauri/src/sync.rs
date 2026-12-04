@@ -12,6 +12,7 @@
 //! simply stay pending until a push succeeds.
 
 use crate::db;
+use crate::device;
 use chrono::{Local, NaiveDateTime};
 use focustrack_sync_proto::api::{DeviceInfo, NewDevice};
 use focustrack_sync_proto::client::{self, Client, ClientError};
@@ -33,13 +34,6 @@ const FOCUS_RUN_SYNC_EVERY: Duration = Duration::from_secs(15);
 const BATCH: usize = 500;
 /// Detailed history a new device downloads (design D7).
 const FIRST_SYNC_DAYS: u32 = 35;
-/// This device's platform as other devices see it.
-#[cfg(target_os = "android")]
-pub const PLATFORM: &str = "android";
-#[cfg(target_os = "ios")]
-pub const PLATFORM: &str = "ios";
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub const PLATFORM: &str = "windows";
 
 // ------------------------------------------------------------------ secrets
 
@@ -226,37 +220,6 @@ fn setting(conn: &Connection, key: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-pub fn device_id(conn: &Connection) -> rusqlite::Result<String> {
-    Ok(db::get_setting(conn, "device_id")?.unwrap_or_default())
-}
-
-fn default_device_name() -> String {
-    std::env::var("COMPUTERNAME")
-        .map(|n| {
-            let mut c = n.to_lowercase();
-            if let Some(f) = c.get_mut(0..1) {
-                f.make_ascii_uppercase();
-            }
-            c
-        })
-        .unwrap_or_else(|_| {
-            if PLATFORM == "android" {
-                "Android phone".into()
-            } else {
-                "This PC".into()
-            }
-        })
-}
-
-/// This device's name (as shown to the user's other devices).
-pub fn device_name(conn: &Connection) -> String {
-    let base = setting(conn, "device_name").unwrap_or_else(default_device_name);
-    match crate::profile::name() {
-        Some(p) if setting(conn, "device_name").is_none() => format!("{base} ({p})"),
-        _ => base,
-    }
-}
-
 fn now() -> NaiveDateTime {
     Local::now().naive_local()
 }
@@ -280,8 +243,8 @@ pub fn refresh_status(handle: &SyncHandle, conn: &Connection) {
             |r| r.get(0),
         )
         .unwrap_or(0);
-    let dev = device_id(conn).unwrap_or_default();
-    let name = device_name(conn);
+    let dev = device::id(conn).unwrap_or_default();
+    let name = device::name(conn);
     let email = setting(conn, "sync_email");
     let server = setting(conn, "sync_server");
     let last_sync = setting(conn, "sync_last");
@@ -359,7 +322,7 @@ fn collect_pending(
     key: &AccountKey,
     limit: usize,
 ) -> rusqlite::Result<Vec<Outgoing>> {
-    let me = device_id(conn)?;
+    let me = device::id(conn)?;
     let mut out: Vec<Outgoing> = Vec::new();
     let own = db::OWN_DEVICE;
     let lim = limit as i64;
@@ -389,7 +352,7 @@ fn collect_pending(
     };
 
     // The device record (name and status), whenever it changed.
-    let name = device_name(conn);
+    let name = device::name(conn);
     let dev_version: i64 = setting(conn, "device_record_version")
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
@@ -406,7 +369,7 @@ fn collect_pending(
             false,
             json!({
                 "name": name,
-                "platform": PLATFORM,
+                "platform": device::PLATFORM,
                 "appVersion": env!("CARGO_PKG_VERSION"),
                 "paused": setting(conn, "paused").as_deref() == Some("1"),
                 "syncError": setting(conn, "sync_error"),
@@ -920,7 +883,7 @@ fn apply(
     key: &AccountKey,
     records: &[Envelope],
 ) -> rusqlite::Result<(usize, usize)> {
-    let me = device_id(conn)?;
+    let me = device::id(conn)?;
     let mut applied = 0;
     let mut unreadable = 0;
     let mut newest_seen: u64 = 0;
@@ -1521,7 +1484,7 @@ fn call<T>(
         .and_then(|s| s.as_ref().map(|s| s.refresh_token.clone()))
         .ok_or(SyncError::NotSignedIn)?;
     let token = match c.refresh(&focustrack_sync_proto::api::RefreshRequest {
-        device_id: device_id(conn)?,
+        device_id: device::id(conn)?,
         refresh_token: refresh,
     }) {
         Ok(t) => t.access_token,
@@ -1697,8 +1660,8 @@ pub fn spawn(handle: Arc<SyncHandle>, db_path: PathBuf, shared: Arc<crate::track
 
 fn new_device(conn: &Connection) -> rusqlite::Result<NewDevice> {
     Ok(NewDevice {
-        id: device_id(conn)?,
-        platform: PLATFORM.into(),
+        id: device::id(conn)?,
+        platform: device::PLATFORM.into(),
         app_version: env!("CARGO_PKG_VERSION").into(),
     })
 }
@@ -1759,7 +1722,7 @@ fn finish_sign_in(
     reset_for_account(conn).map_err(e)?;
     db::set_setting(conn, "sync_server", server).map_err(e)?;
     db::set_setting(conn, "sync_email", email).map_err(e)?;
-    db::set_setting(conn, "device_name", name.trim()).map_err(e)?;
+    db::set_setting(conn, device::NAME_KEY, name.trim()).map_err(e)?;
     db::set_setting(conn, "sync_enabled", "1").map_err(e)?;
     handle.set(|s| {
         s.state = "idle".into();
@@ -1869,7 +1832,7 @@ pub fn sign_in(
 pub fn sign_out(handle: &SyncHandle, conn: &Connection) -> Result<(), String> {
     let _running = handle.running.lock().unwrap_or_else(|e| e.into_inner());
     // Best effort: tell the server this device is gone.
-    let me = device_id(conn).unwrap_or_default();
+    let me = device::id(conn).unwrap_or_default();
     let _ = call(handle, conn, |c| c.remove_device(&me));
     vault::clear(&handle.data_dir);
     if let Ok(mut s) = handle.secrets.lock() {
@@ -1915,7 +1878,7 @@ fn device_signature(conn: &Connection) -> String {
     format!(
         "{}|{}|{}|{}",
         env!("CARGO_PKG_VERSION"),
-        device_name(conn),
+        device::name(conn),
         setting(conn, "paused").as_deref() == Some("1"),
         setting(conn, "sync_error").unwrap_or_default()
     )
@@ -1955,7 +1918,7 @@ fn apply_control(conn: &Connection, env: &Envelope, b: &Value) -> rusqlite::Resu
              synced_version = excluded.synced_version",
         params![target, env.id, pause, sync, env.hlc, env.version],
     )?;
-    if target == device_id(conn)? {
+    if target == device::id(conn)? {
         db::set_setting(conn, "paused", if pause { "1" } else { "0" })?;
         if !sync {
             db::set_setting(conn, "sync_enabled", "0")?;
@@ -1975,7 +1938,7 @@ pub fn set_device_control(
     sync_enabled: Option<bool>,
 ) -> Result<(), String> {
     let e = |e: rusqlite::Error| e.to_string();
-    let me = device_id(conn).map_err(e)?;
+    let me = device::id(conn).map_err(e)?;
     let current: Option<(i64, i64, i64)> = conn
         .query_row(
             "SELECT pause_tracking, sync_enabled, version FROM device_controls WHERE target = ?1",
@@ -2079,7 +2042,7 @@ pub fn devices(handle: &SyncHandle, conn: &Connection) -> Result<Vec<DeviceRow>,
                     .is_some_and(|t| (now - t.with_timezone(&chrono::Utc)).num_minutes() < 3);
             DeviceRow {
                 name: if d.current {
-                    device_name(conn)
+                    device::name(conn)
                 } else {
                     k.map(|k| k.0.clone())
                         .filter(|n| !n.is_empty())
@@ -2172,7 +2135,7 @@ pub fn delete_history(
         .unwrap_or(now.date() + chrono::Duration::days(1))
         .format(db::DAY_FMT)
         .to_string();
-    let me = device_id(conn).map_err(|e| e.to_string())?;
+    let me = device::id(conn).map_err(|e| e.to_string())?;
     let hlc = format!("{}:0:{me}", chrono::Utc::now().timestamp_millis());
     let purge = Envelope::seal(
         &key,
@@ -2274,7 +2237,7 @@ pub fn rename_device(handle: &SyncHandle, conn: &Connection, name: &str) -> Resu
     if name.is_empty() || name.chars().count() > 40 {
         return Err("Give this device a name of up to 40 characters".into());
     }
-    db::set_setting(conn, "device_name", name).map_err(|e| e.to_string())?;
+    db::set_setting(conn, device::NAME_KEY, name).map_err(|e| e.to_string())?;
     handle.wake();
     refresh_status(handle, conn);
     Ok(())
@@ -2349,7 +2312,7 @@ mod tests {
             sync_once(&self.handle, &mut self.conn).unwrap();
         }
         fn id(&self) -> String {
-            device_id(&self.conn).unwrap()
+            device::id(&self.conn).unwrap()
         }
         fn use_app(&self, exe: &str, from: (u32, u32), to: (u32, u32)) -> i64 {
             let (app, _) =
@@ -2610,7 +2573,7 @@ mod tests {
             .unwrap();
             println!("signed in");
         }
-        println!("device {}", device_id(&conn).unwrap());
+        println!("device {}", device::id(&conn).unwrap());
     }
 
     #[test]

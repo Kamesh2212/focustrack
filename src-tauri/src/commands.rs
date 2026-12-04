@@ -782,7 +782,7 @@ pub fn set_website_tracking(state: State<'_, AppState>, enabled: bool) -> CmdRes
 
 #[tauri::command]
 pub fn send_test_notification(app: AppHandle) {
-    limits::notify(
+    crate::notify::send(
         &app,
         "FocusTrack notifications are on",
         "This is how limit warnings and break reminders will look.",
@@ -1465,7 +1465,7 @@ pub async fn start_focus(
                     &status.plan_ends_at[11..16]
                 )
             });
-        crate::limits::notify(
+        crate::notify::send(
             &app,
             what,
             &format!(
@@ -2158,7 +2158,7 @@ pub async fn sync_rename_device(state: State<'_, AppState>, name: String) -> Cmd
 /// `windows`, `android`, … so the UI can show what applies on this device.
 #[tauri::command]
 pub fn get_platform() -> &'static str {
-    crate::sync::PLATFORM
+    crate::device::PLATFORM
 }
 
 /// Whether the phone lets FocusTrack read screen time (Android usage access).

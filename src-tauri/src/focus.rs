@@ -11,7 +11,7 @@
 use crate::blocker::AppBlocks;
 use crate::db;
 use crate::installed;
-use crate::limits::notify;
+use crate::notify;
 use crate::profiles::{self, AppRef, BlockPreview, Profile};
 use crate::tracker::Shared;
 use chrono::{Duration, Local, NaiveDateTime, Timelike};
@@ -720,7 +720,7 @@ fn create_run(
     Ok(RunLink {
         id,
         joined: false,
-        origin: crate::sync::device_name(conn),
+        origin: crate::device::name(conn),
         devices: devices.to_vec(),
     })
 }
@@ -758,7 +758,7 @@ pub fn blocking_session(
             }
         }
     }
-    let me = db::get_setting(conn, "device_id")?.unwrap_or_default();
+    let me = crate::device::id(conn)?;
     let rows: Vec<(String, i64, String, Option<i64>)> = conn
         .prepare(
             "SELECT r.plan, r.planned_end_utc, r.devices, (SELECT id FROM block_profiles WHERE uuid = r.profile_uuid)
@@ -847,7 +847,7 @@ pub fn follow_runs(
         )));
     }
 
-    let me = db::get_setting(conn, "device_id")?.unwrap_or_default();
+    let me = crate::device::id(conn)?;
     let rows: Vec<(String, String, Option<String>, i64, String, String)> = conn
         .prepare(
             "SELECT r.uuid, r.plan, r.profile_uuid, r.start_utc, r.devices, COALESCE(NULLIF(d.name, ''), 'another device')
@@ -1351,7 +1351,7 @@ fn app_unlock(app: &tauri::AppHandle, conn: &Connection, shared: &Shared) {
     };
     use tauri_plugin_opener::OpenerExt;
     let _ = app.opener().open_url(&c.url, None::<&str>);
-    notify(
+    notify::send(
         app,
         &format!("Solve \"{}\" to open {name}", c.title),
         &format!(
@@ -1371,7 +1371,7 @@ fn schedule_notice(app: &tauri::AppHandle, conn: &Connection, shared: &Shared) {
         return;
     };
     if db::mark_notified(conn, &format!("schedule:{}", a.id), &a.until).unwrap_or(false) {
-        notify(
+        notify::send(
             app,
             &format!("{} is on", a.name),
             &format!(
@@ -1401,7 +1401,7 @@ fn focus_first_notices(
     let left = crate::focusfirst::fmt_left(st.target_secs - st.productive_secs);
     if st.blocking {
         if db::mark_notified(conn, "focusfirst:start", &day).unwrap_or(false) {
-            notify(
+            notify::send(
                 app,
                 "Focus first",
                 &format!(
@@ -1417,7 +1417,7 @@ fn focus_first_notices(
         && db::mark_notified_everywhere(conn, "focusfirst:earned", "focusfirst:earned", &day)
             .unwrap_or(false)
     {
-        notify(
+        notify::send(
             app,
             "You earned it",
             "Your productive time for today is done. Distracting apps and sites are open again.",
@@ -1453,7 +1453,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
             match resume(&conn, &shared, now()) {
                 Ok(Some((title, body))) => {
                     if shared.notifications_enabled.load(Ordering::SeqCst) {
-                        notify(&app, &title, &body);
+                        notify::send(&app, &title, &body);
                     }
                 }
                 Ok(None) => {}
@@ -1495,7 +1495,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                     match follow_runs(&conn, &shared, now()) {
                         Ok(Some((title, body))) => {
                             if shared.notifications_enabled.load(Ordering::SeqCst) {
-                                notify(&app, &title, &body);
+                                notify::send(&app, &title, &body);
                             }
                         }
                         Ok(None) => {}
@@ -1507,7 +1507,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 match tick(&conn, &shared, now(), ticks.is_multiple_of(15)) {
                     Ok(Some((title, body))) => {
                         if shared.notifications_enabled.load(Ordering::SeqCst) {
-                            notify(&app, &title, &body);
+                            notify::send(&app, &title, &body);
                         }
                     }
                     Ok(None) => {}

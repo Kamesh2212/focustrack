@@ -236,8 +236,8 @@ pub fn goal_status(conn: &Connection, day: &str) -> rusqlite::Result<Vec<GoalSta
 
 /// This device and the other synced devices: (id, name).
 fn synced_devices(conn: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
-    let me = crate::db::get_setting(conn, "device_id")?.unwrap_or_default();
-    let mut out = vec![(me.clone(), crate::sync::device_name(conn))];
+    let me = crate::device::id(conn)?;
+    let mut out = vec![(me.clone(), crate::device::name(conn))];
     let mut stmt = conn.prepare("SELECT id, name FROM devices WHERE id != ?1 ORDER BY name")?;
     let rows = stmt.query_map(params![me], |r| Ok((r.get(0)?, r.get(1)?)))?;
     for row in rows {

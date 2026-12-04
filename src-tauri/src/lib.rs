@@ -17,6 +17,7 @@ mod clock;
 mod commands;
 mod crash;
 mod db;
+mod device;
 mod focus;
 mod focusfirst;
 mod goals;
@@ -28,6 +29,7 @@ mod limits;
 mod mediacard;
 mod mindful;
 mod notes;
+mod notify;
 mod pairing;
 mod pause;
 mod phone;
@@ -38,6 +40,7 @@ mod profiles;
 mod progress;
 mod quotes;
 mod schedules;
+mod shared_store;
 mod study;
 mod sync;
 mod tracker;
@@ -250,7 +253,7 @@ pub fn run() {
             // Manager, a crash): record it (#10). Phones close apps all the time.
             #[cfg(desktop)]
             if focus::note_unclean_exit(&conn, chrono::Local::now().naive_local())? {
-                limits::notify(
+                crate::notify::send(
                     app.handle(),
                     "FocusTrack was closed during a focus session",
                     "It's noted under Focus. The session carries on where it was.",
@@ -270,7 +273,7 @@ pub fn run() {
                 std::thread::spawn(move || {
                     admin::upgrade_task();
                     if admin::held_back() {
-                        limits::notify(
+                        crate::notify::send(
                             &handle,
                             "FocusTrack started without administrator rights",
                             "Windows didn't start it as administrator (its start-up task is from an older version). Open Profile → Settings → Administrator mode and choose Repair.",

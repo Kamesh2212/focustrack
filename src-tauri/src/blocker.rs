@@ -19,7 +19,7 @@
 
 use crate::categories::browser_family;
 use crate::identity::Target;
-use crate::limits::notify;
+use crate::notify;
 use crate::platform;
 use crate::tracker::Shared;
 use chrono::{Local, NaiveDateTime, Timelike};
@@ -346,7 +346,7 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                                     body = format!("{body}
 {q}");
                                 }
-                                notify(&app, &title, &body);
+                                notify::send(&app, &title, &body);
                                 notified.insert(lower, Instant::now());
                             }
                         }
@@ -355,7 +355,7 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                             let first = asked.insert(pid, (Instant::now(), true)).is_some_and(|(_, w)| !w);
                             if first {
                                 let name = reason_name(&reason);
-                                notify(
+                                notify::send(
                                     &app,
                                     &format!("{name} is asking you to save"),
                                     &format!("Save your work or close {name}. FocusTrack won't force it closed while it's asking."),
@@ -373,7 +373,7 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                                 let key = format!("admin:{lower}");
                                 if notified.get(&key).is_none_or(|t| t.elapsed() >= ADMIN_NOTICE_EVERY) {
                                     let name = reason_name(&reason);
-                                    notify(
+                                    notify::send(
                                         &app,
                                         &format!("FocusTrack can't close {name}"),
                                         &format!("{name} runs as administrator. Turn on Administrator mode in FocusTrack → Profile → Settings so it can be blocked."),

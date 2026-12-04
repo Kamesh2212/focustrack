@@ -9,9 +9,10 @@
 
 use crate::analytics::{fmt_day, parse_day};
 use crate::db;
+use crate::shared_store::{load, one, put};
 use chrono::{Duration, NaiveDate, NaiveDateTime};
-use rusqlite::{params, Connection, OptionalExtension};
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const SUBJECT: &str = "study.subject:";
@@ -111,50 +112,6 @@ pub struct Overview {
     pub best_streak: i64,
     /// The last 14 days, oldest first.
     pub days: Vec<StudyDay>,
-}
-
-pub(crate) fn load<T: DeserializeOwned>(
-    conn: &Connection,
-    prefix: &str,
-) -> rusqlite::Result<Vec<T>> {
-    let mut stmt = conn
-        .prepare("SELECT value FROM shared_settings WHERE substr(key, 1, ?2) = ?1 ORDER BY key")?;
-    let rows = stmt.query_map(params![prefix, prefix.len() as i64], |r| {
-        r.get::<_, String>(0)
-    })?;
-    Ok(rows
-        .filter_map(Result::ok)
-        .filter_map(|v| serde_json::from_str(&v).ok())
-        .collect())
-}
-
-pub(crate) fn one<T: DeserializeOwned>(conn: &Connection, prefix: &str, id: &str) -> Option<T> {
-    conn.query_row(
-        "SELECT value FROM shared_settings WHERE key = ?1",
-        params![format!("{prefix}{id}")],
-        |r| r.get::<_, String>(0),
-    )
-    .optional()
-    .ok()
-    .flatten()
-    .and_then(|v| serde_json::from_str(&v).ok())
-}
-
-pub(crate) fn put<T: Serialize>(
-    conn: &Connection,
-    prefix: &str,
-    id: &str,
-    v: &T,
-) -> Result<(), String> {
-    let key = format!("{prefix}{id}");
-    let value = serde_json::to_string(v).map_err(|e| e.to_string())?;
-    conn.execute(
-        "INSERT INTO shared_settings (key, value, uuid) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![key, value, focustrack_sync_proto::name_id("setting", &key)],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 fn id_or_new(id: &str) -> Result<String, String> {
@@ -494,6 +451,7 @@ pub fn overview(conn: &Connection, today: NaiveDate) -> rusqlite::Result<Overvie
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::params;
 
     fn at(d: u32, h: u32, m: u32) -> NaiveDateTime {
         NaiveDate::from_ymd_opt(2026, 12, d)

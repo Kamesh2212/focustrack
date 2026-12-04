@@ -6,6 +6,7 @@
 use crate::analytics;
 use crate::db;
 use crate::profiles::BlockPreview;
+use crate::shared_store;
 use chrono::{Datelike, NaiveDateTime, Weekday};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -79,26 +80,11 @@ pub struct Status {
 }
 
 pub fn load(conn: &Connection) -> rusqlite::Result<Config> {
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT value FROM shared_settings WHERE key = ?1",
-            params![KEY],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(raw
-        .and_then(|r| serde_json::from_str(&r).ok())
-        .unwrap_or_default())
+    Ok(shared_store::get(conn, KEY)?.unwrap_or_default())
 }
 
 fn save(conn: &Connection, c: &Config) -> rusqlite::Result<()> {
-    let value = serde_json::to_string(c).unwrap_or_default();
-    conn.execute(
-        "INSERT INTO shared_settings (key, value, uuid) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![KEY, value, focustrack_sync_proto::name_id("setting", KEY)],
-    )?;
-    Ok(())
+    shared_store::set(conn, KEY, c)
 }
 
 fn is_weekend(day: &str) -> bool {
@@ -135,7 +121,7 @@ fn profile_of(conn: &Connection, c: &Config) -> rusqlite::Result<Option<(i64, St
 pub fn status(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Status> {
     let config = load(conn)?;
     let day = crate::limits::limit_day(conn, now)?;
-    let me = db::get_setting(conn, "device_id")?.unwrap_or_default();
+    let me = crate::device::id(conn)?;
     let applies_today =
         config.enabled && config.on_device(&me) && !(config.weekdays_only && is_weekend(&day));
     let skipped_today = config.skipped_day.as_deref() == Some(day.as_str());

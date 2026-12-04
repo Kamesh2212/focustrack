@@ -658,7 +658,7 @@ pub fn device_totals(
     from: &str,
     to: &str,
 ) -> rusqlite::Result<Vec<DeviceTotal>> {
-    let me: String = crate::db::get_setting(conn, "device_id")?.unwrap_or_default();
+    let me: String = crate::device::id(conn)?;
     let mut map: HashMap<String, DeviceTotal> = HashMap::new();
     fn entry<'m>(
         map: &'m mut HashMap<String, DeviceTotal>,
@@ -715,8 +715,8 @@ pub fn device_totals(
         .into_values()
         .map(|mut d| {
             if d.current {
-                d.name = crate::sync::device_name(conn);
-                d.platform = crate::sync::PLATFORM.into();
+                d.name = crate::device::name(conn);
+                d.platform = crate::device::PLATFORM.into();
             } else if let Some((name, platform)) = known.get(&d.id) {
                 d.name = name.clone();
                 d.platform = platform.clone();
@@ -747,7 +747,7 @@ pub fn device_filter(
     if f != "desktop" && f != "mobile" {
         return Ok(Some(vec![f.to_string()]));
     }
-    let me: String = crate::db::get_setting(conn, "device_id")?.unwrap_or_default();
+    let me: String = crate::device::id(conn)?;
     let mut stmt = conn.prepare(
         "SELECT DISTINCT device_id FROM usage_sessions WHERE device_id IS NOT NULL
          UNION SELECT id FROM devices",

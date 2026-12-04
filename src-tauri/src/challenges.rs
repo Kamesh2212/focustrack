@@ -10,7 +10,7 @@
 
 use crate::db;
 use crate::profiles::BlockPreview;
-use crate::study::{load, one, put};
+use crate::shared_store::{load, one, put};
 use chrono::{Duration, NaiveDateTime};
 use rand::seq::SliceRandom;
 use rusqlite::Connection;
@@ -272,10 +272,7 @@ fn every(conn: &Connection) -> Result<Vec<Challenge>, String> {
 }
 
 fn me(conn: &Connection) -> String {
-    db::get_setting(conn, "device_id")
-        .ok()
-        .flatten()
-        .unwrap_or_default()
+    crate::device::id(conn).unwrap_or_default()
 }
 
 fn ended(c: &Challenge) -> Option<NaiveDateTime> {

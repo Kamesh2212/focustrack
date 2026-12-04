@@ -6,6 +6,7 @@
 
 use crate::analytics;
 use crate::db;
+use crate::shared_store;
 use chrono::{Datelike, Duration, NaiveDate, Timelike, Weekday};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -208,16 +209,7 @@ fn pct(now: i64, before: i64) -> i64 {
 }
 
 fn goals(conn: &Connection) -> rusqlite::Result<BTreeMap<String, i64>> {
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT value FROM shared_settings WHERE key = ?1",
-            params![GOALS_KEY],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(raw
-        .and_then(|r| serde_json::from_str(&r).ok())
-        .unwrap_or_default())
+    Ok(shared_store::get(conn, GOALS_KEY)?.unwrap_or_default())
 }
 
 /// Sets (or clears, with None) the goal for the week starting `week`
@@ -239,17 +231,7 @@ pub fn set_goal(conn: &Connection, week: NaiveDate, mins: Option<i64>) -> Result
         let oldest = all.keys().next().cloned().unwrap_or_default();
         all.remove(&oldest);
     }
-    conn.execute(
-        "INSERT INTO shared_settings (key, value, uuid) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![
-            GOALS_KEY,
-            serde_json::to_string(&all).unwrap_or_default(),
-            focustrack_sync_proto::name_id("setting", GOALS_KEY)
-        ],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(())
+    shared_store::set(conn, GOALS_KEY, &all).map_err(|e| e.to_string())
 }
 
 /// The review of the week starting `week` (a Monday), compared with the week

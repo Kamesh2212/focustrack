@@ -8,6 +8,7 @@
 
 use crate::focus::STOP_PHRASE;
 use crate::profiles::BlockPreview;
+use crate::shared_store;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -62,29 +63,11 @@ pub struct Status {
 }
 
 pub fn load(conn: &Connection) -> rusqlite::Result<Vec<Schedule>> {
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT value FROM shared_settings WHERE key = ?1",
-            params![KEY],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(raw
-        .and_then(|r| serde_json::from_str(&r).ok())
-        .unwrap_or_default())
+    Ok(shared_store::get(conn, KEY)?.unwrap_or_default())
 }
 
 fn save(conn: &Connection, list: &[Schedule]) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT INTO shared_settings (key, value, uuid) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![
-            KEY,
-            serde_json::to_string(list).unwrap_or_else(|_| "[]".into()),
-            focustrack_sync_proto::name_id("setting", KEY)
-        ],
-    )?;
-    Ok(())
+    shared_store::set(conn, KEY, &list)
 }
 
 fn hm(s: &str) -> Option<NaiveTime> {

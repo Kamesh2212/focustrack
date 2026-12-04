@@ -13,8 +13,9 @@
 //! happened: blocked, let go ("Not now") or opened anyway. Reports shows them.
 //! Kept on this device.
 
+use crate::shared_store;
 use chrono::NaiveDateTime;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
 const KEY: &str = "pause";
@@ -43,16 +44,7 @@ impl Default for PauseConfig {
 }
 
 pub fn load(conn: &Connection) -> rusqlite::Result<PauseConfig> {
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT value FROM shared_settings WHERE key = ?1",
-            params![KEY],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(raw
-        .and_then(|r| serde_json::from_str(&r).ok())
-        .unwrap_or_default())
+    Ok(shared_store::get(conn, KEY)?.unwrap_or_default())
 }
 
 pub fn set(conn: &Connection, c: PauseConfig) -> Result<PauseConfig, String> {
@@ -62,16 +54,7 @@ pub fn set(conn: &Connection, c: PauseConfig) -> Result<PauseConfig, String> {
     if !(1..=120).contains(&c.allow_mins) {
         return Err("Choose between 1 minute and 2 hours".into());
     }
-    conn.execute(
-        "INSERT INTO shared_settings (key, value, uuid) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![
-            KEY,
-            serde_json::to_string(&c).unwrap_or_default(),
-            focustrack_sync_proto::name_id("setting", KEY)
-        ],
-    )
-    .map_err(|e| e.to_string())?;
+    shared_store::set(conn, KEY, &c).map_err(|e| e.to_string())?;
     Ok(c)
 }
 

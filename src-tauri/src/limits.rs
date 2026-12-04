@@ -635,13 +635,6 @@ fn now() -> NaiveDateTime {
     t.with_nanosecond(0).unwrap_or(t)
 }
 
-pub fn notify(app: &tauri::AppHandle, title: &str, body: &str) {
-    use tauri_plugin_notification::NotificationExt;
-    if let Err(e) = app.notification().builder().title(title).body(body).show() {
-        eprintln!("[limits] notification failed: {e}");
-    }
-}
-
 fn check(
     conn: &Connection,
     app: &tauri::AppHandle,
@@ -693,7 +686,7 @@ fn check(
     if shared.paused.load(Ordering::SeqCst) {
         for n in notices {
             if db::mark_notified(conn, &n.key, &day)? {
-                notify(app, &n.title, &n.body);
+                crate::notify::send(app, &n.title, &n.body);
             }
         }
         return Ok(());
@@ -714,7 +707,7 @@ fn check(
     }
     for (n, shared) in once {
         if db::mark_notified_everywhere(conn, &n.key, &shared, &day)? {
-            notify(app, &n.title, &n.body);
+            crate::notify::send(app, &n.title, &n.body);
         }
     }
     // Break reminders are about this computer, not the phone.
@@ -726,7 +719,7 @@ fn check(
     ));
     for n in notices {
         if db::mark_notified(conn, &n.key, &day)? {
-            notify(app, &n.title, &n.body);
+            crate::notify::send(app, &n.title, &n.body);
         }
     }
     Ok(())
@@ -755,7 +748,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 // paired; say so once per run instead of leaving it silent.
                 if !told_unpaired && shared.unpaired_seen.lock().is_ok_and(|s| s.is_some()) {
                     told_unpaired = true;
-                    notify(
+                    crate::notify::send(
                         &app,
                         "Pair your browser with FocusTrack",
                         "The browser extension now needs pairing (once) to track and block websites. Open Profile \u{2192} Settings \u{2192} Website tracking \u{2192} Pair a browser.",
@@ -764,7 +757,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 // #107: a timed challenge whose time is up.
                 for c in crate::challenges::expire(&conn, now()).unwrap_or_default() {
                     if shared.notifications_enabled.load(Ordering::SeqCst) {
-                        notify(
+                        crate::notify::send(
                             &app,
                             "Time's up",
                             &format!("{} minutes on \"{}\" are over.", c.limit_mins, c.title),
@@ -774,7 +767,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 // #34: the week in review, Sunday evening (once, on one device).
                 if shared.notifications_enabled.load(Ordering::SeqCst) {
                     if let Ok(Some((title, body))) = crate::progress::weekly_notice(&conn, now()) {
-                        notify(&app, &title, &body);
+                        crate::notify::send(&app, &title, &body);
                     }
                 }
                 if let Some(secs) = watch.observe(chrono::Utc::now(), crate::platform::uptime_ms())
