@@ -365,6 +365,7 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
                 "tracking": shared.website_tracking.load(Ordering::SeqCst),
                 // Extensions must pair before anything else works (#16).
                 "pairing": true,
+                "mediaCard": crate::mediacard::state(),
             });
             let _ = req.respond(json_response(&cors, 200, body.to_string()));
         }

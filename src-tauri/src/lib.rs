@@ -165,6 +165,19 @@ fn build_tray(app: &tauri::App, paused: bool) -> tauri::Result<()> {
 pub fn run() {
     // `focustrack.exe --clear-hosts` (run as administrator by the uninstaller or
     // the Settings button): remove FocusTrack's blocked sites from the hosts file.
+    // `focustrack.exe --media-card <data folder>`: shows the timers in Windows'
+    // media card for a FocusTrack that runs as administrator.
+    #[cfg(windows)]
+    {
+        let args: Vec<String> = std::env::args().collect();
+        if let Some(i) = args.iter().position(|a| a == "--media-card") {
+            let dir = args
+                .get(i + 1)
+                .map(std::path::PathBuf::from)
+                .unwrap_or_default();
+            std::process::exit(mediacard::helper::run(dir));
+        }
+    }
     #[cfg(desktop)]
     if std::env::args().any(|a| a == "--clear-hosts") {
         std::process::exit(if hosts::apply(&[]).is_ok() { 0 } else { 1 });

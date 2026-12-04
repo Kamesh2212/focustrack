@@ -1447,7 +1447,12 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 Err(e) => eprintln!("[focus] could not resume the session: {e}"),
             }
             let mut ticks: u64 = 0;
-            let mut card = crate::mediacard::Card::new();
+            let mut card = crate::mediacard::Card::new(
+                db_path
+                    .parent()
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_default(),
+            );
             loop {
                 if shared.shutdown.load(Ordering::SeqCst) {
                     break;
