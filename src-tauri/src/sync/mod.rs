@@ -37,6 +37,7 @@ const FIRST_SYNC_DAYS: u32 = 35;
 
 mod account;
 mod devices;
+mod kinds;
 mod pull;
 mod push;
 mod secrets;
@@ -45,6 +46,7 @@ mod tests;
 
 pub use account::*;
 pub use devices::*;
+use kinds::{row_kind, ROW_KINDS};
 use pull::*;
 use push::*;
 pub use secrets::*;

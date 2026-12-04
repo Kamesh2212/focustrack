@@ -77,6 +77,7 @@ docs/                   requirements, roadmap, audit
 | `categories.rs` | Built-in categories and default exe/domain → category maps; browser detection. |
 | `db.rs` | Connection setup (WAL), schema migrations (`PRAGMA user_version`), settings, writes. |
 | `commands.rs` | Tauri commands used by the UI. Validates input. |
+| `sync/` | Multi-device sync ([docs/SYNC-DESIGN.md](docs/SYNC-DESIGN.md)): `mod.rs` engine, `push.rs` / `pull.rs` sending and applying records, `kinds.rs` one definition per table-backed record kind (read for sending + save on arrival), `account.rs`, `devices.rs`, `secrets.rs`. `src-tauri/testdata/sync_snapshot.txt` pins down what is sent and saved for every kind. |
 
 ### Threads and shared state
 
