@@ -717,25 +717,68 @@ mod tests {
 
     /// Runs the real request handler on a spare port and talks raw HTTP to it,
     /// the way each kind of client would.
-    #[test]
-    fn http_behaviour_for_extensions_and_web_pages() {
-        use std::io::Write;
-        let server = Server::http("127.0.0.1:0").unwrap();
-        let port = server.server_addr().to_ip().unwrap().port();
-        let shared = Arc::new(Shared::new(false, 300));
-        let server_shared = shared.clone();
-        thread::spawn(move || {
-            let conn = crate::db::open_in_memory().unwrap();
-            serve(&server, &server_shared, Some(&conn));
-        });
-        let send = |raw: &str| -> String {
-            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    /// The real request handler on a spare port, with an in-memory database.
+    struct TestApi {
+        port: u16,
+        shared: Arc<Shared>,
+    }
+
+    impl TestApi {
+        fn start() -> TestApi {
+            let server = Server::http("127.0.0.1:0").unwrap();
+            let port = server.server_addr().to_ip().unwrap().port();
+            let shared = Arc::new(Shared::new(false, 300));
+            let server_shared = shared.clone();
+            thread::spawn(move || {
+                let conn = crate::db::open_in_memory().unwrap();
+                serve(&server, &server_shared, Some(&conn));
+            });
+            TestApi { port, shared }
+        }
+
+        /// Sends a raw HTTP request and returns the raw response.
+        fn send(&self, raw: &str) -> String {
+            use std::io::Write;
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", self.port)).unwrap();
             s.write_all(raw.as_bytes()).unwrap();
             let mut out = String::new();
             let _ = s.read_to_string(&mut out);
             out
-        };
-        let host = format!("Host: 127.0.0.1:{}", crate::profile::api_port());
+        }
+
+        fn host() -> String {
+            format!("Host: 127.0.0.1:{}", crate::profile::api_port())
+        }
+
+        /// Pairs an extension and returns the headers a paired one sends.
+        fn paired_headers(&self) -> String {
+            let p = crate::pairing::start(crate::pairing::now());
+            let code = p.code.clone();
+            *self.shared.pairing.lock().unwrap() = Some(p);
+            let body = format!(r#"{{"code":"{code}","browser":"chrome"}}"#);
+            let r = self.send(&format!(
+                "POST /v1/pair HTTP/1.1\r\n{}\r\nOrigin: chrome-extension://abc\r\nX-FocusTrack: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                Self::host(),
+                body.len()
+            ));
+            let token = &r.split("\"token\":\"").nth(1).expect("a token")[..64];
+            format!("X-FocusTrack: 1\r\nX-FocusTrack-Token: {token}\r\n")
+        }
+    }
+
+    /// Status line and body of a raw response, e.g. `401 {"error":"not paired"}`.
+    fn outcome(raw: &str) -> String {
+        let status = raw.get(9..12).unwrap_or("???");
+        let body = raw.split("\r\n\r\n").nth(1).unwrap_or("");
+        format!("{status} {body}")
+    }
+
+    #[test]
+    fn http_behaviour_for_extensions_and_web_pages() {
+        let api = TestApi::start();
+        let shared = api.shared.clone();
+        let send = |raw: &str| api.send(raw);
+        let host = TestApi::host();
         let get = |origin: &str, extra: &str| {
             send(&format!(
                 "GET /v1/summary HTTP/1.1\r\n{host}\r\n{origin}{extra}Connection: close\r\n\r\n"
@@ -846,6 +889,170 @@ mod tests {
             st.starts_with("HTTP/1.1 200") && st.contains("\"pairing\":true"),
             "{st}"
         );
+    }
+
+    /// Every route's answer to who is asking and what they send. The handler's
+    /// shared checks (origin, header, pairing, body) are the same for all.
+    #[test]
+    fn every_route_answers_as_before() {
+        let api = TestApi::start();
+        let tok = api.paired_headers();
+        let request = |method: &str, path: &str, headers: &str, body: &str| {
+            outcome(&api.send(&format!(
+                "{method} {path} HTTP/1.1\r\n{}\r\nOrigin: chrome-extension://abc\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                TestApi::host(),
+                body.len()
+            )))
+        };
+        let header = "X-FocusTrack: 1\r\n";
+        let json_status = |r: &str| r.split(' ').next().unwrap_or("").to_string();
+
+        // Who may ask: (method, path, status without the header, with the header only).
+        let routes = [
+            ("GET", "/v1/status", "200", "200"),
+            ("GET", "/v1/summary", "403", "401"),
+            ("GET", "/v1/quote", "403", "401"),
+            ("POST", "/v1/show", "403", "200"),
+            ("POST", "/v1/pair", "403", "409"),
+            ("POST", "/v1/heartbeat", "403", "401"),
+            ("POST", "/v1/goals/toggle", "403", "401"),
+            ("POST", "/v1/notes", "403", "401"),
+            ("POST", "/v1/unlock", "403", "401"),
+            ("POST", "/v1/challenge", "403", "401"),
+            ("POST", "/v1/problem", "403", "401"),
+            ("POST", "/v1/urge", "403", "401"),
+            ("GET", "/v1/nothing-here", "404", "404"),
+            ("POST", "/v1/status", "404", "404"),
+        ];
+        for (method, path, bare, with_header) in routes {
+            let body = if path == "/v1/pair" {
+                r#"{"code":"1","browser":"x"}"#
+            } else {
+                "{}"
+            };
+            assert_eq!(
+                json_status(&request(method, path, "", body)),
+                bare,
+                "{method} {path} without the header"
+            );
+            assert_eq!(
+                json_status(&request(method, path, header, body)),
+                with_header,
+                "{method} {path} with the header"
+            );
+        }
+        assert_eq!(
+            request("POST", "/v1/summary", &tok, ""),
+            r#"404 {"error":"not found"}"#
+        );
+
+        // What a paired extension gets for good and bad bodies.
+        let cases = [
+            (
+                "POST",
+                "/v1/heartbeat",
+                r#"{"browser":"chrome","domain":"www.Example.com","focused":true}"#,
+                "200",
+            ),
+            (
+                "POST",
+                "/v1/heartbeat",
+                r#"{"browser":"netscape","domain":"a.com","focused":true}"#,
+                r#"400 {"error":"unknown browser"}"#,
+            ),
+            (
+                "POST",
+                "/v1/heartbeat",
+                "not json",
+                r#"400 {"error":"bad json"}"#,
+            ),
+            (
+                "POST",
+                "/v1/goals/toggle",
+                "{}",
+                r#"400 {"error":"missing id"}"#,
+            ),
+            (
+                "POST",
+                "/v1/goals/toggle",
+                r#"{"id":1}"#,
+                r#"400 {"error":"Query returned no rows"}"#,
+            ),
+            (
+                "POST",
+                "/v1/notes",
+                r#"{"text":"  "}"#,
+                r#"400 {"error":"empty note"}"#,
+            ),
+            (
+                "POST",
+                "/v1/notes",
+                r#"{"text":"Idea\nmore"}"#,
+                r#"200 {"id":1}"#,
+            ),
+            (
+                "POST",
+                "/v1/unlock",
+                r#"{"domain":"bad domain!"}"#,
+                r#"409 {"error":"bad domain"}"#,
+            ),
+            (
+                "POST",
+                "/v1/unlock",
+                r#"{"domain":"youtube.com"}"#,
+                r#"409 {"error":"This can't be unlocked by solving"}"#,
+            ),
+            (
+                "POST",
+                "/v1/challenge",
+                r#"{"slug":"???"}"#,
+                r#"409 {"error":"bad problem"}"#,
+            ),
+            (
+                "POST",
+                "/v1/challenge",
+                r#"{"slug":"two-sum","result":"Accepted"}"#,
+                r#"200 {"accepted":false,"minutes":10,"opened":null}"#,
+            ),
+            (
+                "POST",
+                "/v1/urge",
+                r#"{"domain":"","outcome":"blocked"}"#,
+                r#"400 {"error":"bad urge"}"#,
+            ),
+            (
+                "POST",
+                "/v1/urge",
+                "not json",
+                r#"400 {"error":"bad urge"}"#,
+            ),
+            (
+                "POST",
+                "/v1/pair",
+                "not json",
+                r#"400 {"error":"bad json"}"#,
+            ),
+            ("POST", "/v1/show", "", r#"200 {"ok":true}"#),
+        ];
+        for (method, path, body, want) in cases {
+            let got = request(method, path, &tok, body);
+            if want.len() == 3 {
+                assert_eq!(json_status(&got), want, "{path} {body}");
+            } else {
+                assert_eq!(got, want, "{path} {body}");
+            }
+        }
+        // The heartbeat's report reached the shared state, normalised.
+        let report = api
+            .shared
+            .browsers
+            .lock()
+            .unwrap()
+            .get("chrome")
+            .cloned()
+            .unwrap();
+        assert_eq!(report.domain.as_deref(), Some("example.com"));
+        assert!(api.shared.show_requested.load(Ordering::SeqCst));
     }
 
     #[test]
