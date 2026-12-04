@@ -3146,7 +3146,7 @@ mod tests {
             focus::stop(&b.conn, &sb, None).is_err(),
             "the profile's rules apply"
         );
-        focus::stop(&b.conn, &sb, Some(focus::STOP_PHRASE)).unwrap();
+        focus::stop(&b.conn, &sb, Some(crate::profiles::STOP_PHRASE)).unwrap();
         assert!(
             focus::follow_runs(&b.conn, &sb, now()).unwrap().is_none(),
             "no rejoining"

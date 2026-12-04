@@ -1165,7 +1165,7 @@ pub fn get_focus(state: State<'_, AppState>, mode: Option<String>) -> CmdResult<
         week_sessions,
         streak_days: crate::focus::streak(&conn, today).map_err(err)?,
         history: crate::focus::history(&conn, m, 30).map_err(err)?,
-        stop_phrase: crate::focus::STOP_PHRASE.into(),
+        stop_phrase: crate::profiles::STOP_PHRASE.into(),
     })
 }
 
@@ -1180,7 +1180,7 @@ pub async fn preview_profile(
         .await
         .map_err(err)?;
     let conn = conn!(state);
-    crate::focus::preview(&conn, profile_id).map(|(_, p)| p)
+    crate::profiles::preview(&conn, profile_id).map(|(_, p)| p)
 }
 
 #[tauri::command]
@@ -1508,13 +1508,13 @@ pub fn quit_guard(app: &AppHandle) -> Option<QuitGuard> {
                     .to_string();
                 let wait_secs = a
                     .stop_requested
-                    .map(|t| (crate::focus::STRICT_WAIT_SECS - (now - t).num_seconds()).max(0));
+                    .map(|t| (crate::profiles::STRICT_WAIT_SECS - (now - t).num_seconds()).max(0));
                 return Some(QuitGuard {
                     kind: "session".into(),
                     label: a.plan.label.clone(),
                     rule,
                     wait_secs,
-                    phrase: crate::focus::STOP_PHRASE.into(),
+                    phrase: crate::profiles::STOP_PHRASE.into(),
                 });
             }
         }
@@ -1531,7 +1531,7 @@ pub fn quit_guard(app: &AppHandle) -> Option<QuitGuard> {
             phrase: if s.kind == "focus_first" {
                 crate::focusfirst::GIVE_UP_PHRASE.into()
             } else {
-                crate::focus::STOP_PHRASE.into()
+                crate::profiles::STOP_PHRASE.into()
             },
         })
 }

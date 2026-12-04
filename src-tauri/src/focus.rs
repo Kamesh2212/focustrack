@@ -10,9 +10,8 @@
 
 use crate::blocker::AppBlocks;
 use crate::db;
-use crate::installed;
 use crate::notify;
-use crate::profiles::{self, AppRef, BlockPreview, Profile};
+use crate::profiles::{self, AppRef, BlockPreview, Profile, STOP_PHRASE, STRICT_WAIT_SECS};
 use crate::tracker::Shared;
 use chrono::{Duration, Local, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -21,9 +20,6 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread;
-
-pub const STOP_PHRASE: &str = "I want to stop";
-pub const STRICT_WAIT_SECS: i64 = 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -459,7 +455,7 @@ pub fn resume(
         return Ok(None);
     };
     // A deleted profile means nothing to block; the timer still resumes.
-    let (profile, prev) = match s.plan.profile_id.map(|id| preview(conn, id)) {
+    let (profile, prev) = match s.plan.profile_id.map(|id| profiles::preview(conn, id)) {
         Some(Ok((p, v))) => (Some(p), Some(v)),
         _ => (None, None),
     };
@@ -638,15 +634,6 @@ pub fn refresh_focus_first(
         apply_blocks(shared, current.as_ref());
     }
     Ok((st, changed))
-}
-
-/// Resolves what a profile would block right now (for the pre-start preview).
-pub fn preview(conn: &Connection, profile_id: i64) -> Result<(Profile, BlockPreview), String> {
-    let p = profiles::get(conn, profile_id)
-        .map_err(|e| e.to_string())?
-        .ok_or("Profile not found")?;
-    let prev = profiles::resolve(conn, &p, &installed::cached()).map_err(|e| e.to_string())?;
-    Ok((p, prev))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -908,7 +895,7 @@ pub fn follow_runs(
             None => None,
         };
         plan.profile_id = profile_id;
-        let (profile, prev) = match profile_id.map(|p| preview(conn, p)) {
+        let (profile, prev) = match profile_id.map(|p| profiles::preview(conn, p)) {
             Some(Ok((p, v))) => (Some(p), Some(v)),
             _ => (None, None),
         };
@@ -972,7 +959,7 @@ pub fn start(
     }
     let (profile, prev) = match plan.profile_id {
         Some(id) => {
-            let (p, prev) = preview(conn, id)?;
+            let (p, prev) = profiles::preview(conn, id)?;
             (Some(p), Some(prev))
         }
         None => (None, None),

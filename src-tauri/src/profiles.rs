@@ -35,6 +35,12 @@ pub struct Profile {
     pub builtin: bool,
 }
 
+/// Typed to end a session early when its profile says `confirm`, or to
+/// loosen a schedule while it blocks.
+pub const STOP_PHRASE: &str = "I want to stop";
+/// How long a `strict` profile makes the user wait before ending early.
+pub const STRICT_WAIT_SECS: i64 = 60;
+
 impl Profile {
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() || self.name.len() > 60 {
@@ -295,6 +301,15 @@ pub fn resolve(
             allowed_sites: Vec::new(),
         }
     })
+}
+
+/// The profile and what it blocks right now (with the installed apps).
+pub fn preview(conn: &Connection, profile_id: i64) -> Result<(Profile, BlockPreview), String> {
+    let p = get(conn, profile_id)
+        .map_err(|e| e.to_string())?
+        .ok_or("Profile not found")?;
+    let prev = resolve(conn, &p, &crate::installed::cached()).map_err(|e| e.to_string())?;
+    Ok((p, prev))
 }
 
 #[cfg(test)]

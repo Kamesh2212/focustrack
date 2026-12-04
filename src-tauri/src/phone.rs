@@ -426,7 +426,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     }
     let session = match crate::focus::blocking_session(conn, now)? {
         Some((label, until, profile)) => {
-            let preview = profile.and_then(|id| crate::focus::preview(conn, id).ok());
+            let preview = profile.and_then(|id| crate::profiles::preview(conn, id).ok());
             preview.map(|(profile, p)| {
                 let apps = if p.mode == "allow_only" {
                     &p.allowed_apps
@@ -506,7 +506,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         .unwrap_or(day_start);
     // The sites the session's (or a schedule's, or Focus first's) profile blocks.
     let session_profile = match crate::focus::blocking_session(conn, now)? {
-        Some((_, _, Some(id))) => crate::focus::preview(conn, id).ok().map(|(_, p)| p),
+        Some((_, _, Some(id))) => crate::profiles::preview(conn, id).ok().map(|(_, p)| p),
         _ => None,
     };
     let preview = match session_profile {
@@ -944,7 +944,7 @@ not json
         );
         assert!(!f.packages.iter().any(|p| p.ends_with(".exe")));
         assert_eq!(f.until, ms(db::parse_time(&st.plan_ends_at).unwrap()));
-        crate::focus::stop(&conn, &shared, Some(crate::focus::STOP_PHRASE)).unwrap();
+        crate::focus::stop(&conn, &shared, Some(crate::profiles::STOP_PHRASE)).unwrap();
         assert!(block_plan(&conn, now).unwrap().focus.is_none());
     }
 

@@ -201,7 +201,7 @@ pub fn blocks(
     }
     Ok(st
         .profile_id
-        .and_then(|id| crate::focus::preview(conn, id).ok())
+        .and_then(|id| crate::profiles::preview(conn, id).ok())
         .map(|(_, p)| (st, p)))
 }
 

@@ -6,8 +6,8 @@
 //! stop phrase, like Focus first. A running focus session's own blocking comes
 //! first; a schedule comes before Focus first.
 
-use crate::focus::STOP_PHRASE;
 use crate::profiles::BlockPreview;
+use crate::profiles::STOP_PHRASE;
 use crate::shared_store;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -236,7 +236,7 @@ fn categories_of(conn: &Connection, profile_id: Option<i64>) -> Vec<String> {
 
 pub fn standing(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Option<Standing>> {
     if let Some(a) = active(conn, now)? {
-        if let Ok((_, p)) = crate::focus::preview(conn, a.profile_id) {
+        if let Ok((_, p)) = crate::profiles::preview(conn, a.profile_id) {
             let until = NaiveDateTime::parse_from_str(&a.until, "%Y-%m-%d %H:%M:%S").unwrap_or(now);
             return Ok(Some(Standing {
                 label: format!("{} (until {})", a.name, until.format("%H:%M")),
