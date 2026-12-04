@@ -10,18 +10,15 @@
 //! can be extended by 15 minutes a few times a day (configurable).
 
 use crate::analytics;
+use crate::clock::now;
 use crate::db;
 use crate::state::Shared;
-use chrono::{Datelike, Duration, Local, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{Datelike, Duration, NaiveDateTime, NaiveTime};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
-use std::thread;
 
-const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
 pub const GRACE_SECS: i64 = 60;
 pub const OVERRIDE_SECS: i64 = 15 * 60;
 pub const ACTIONS: &[&str] = &["notify", "block", "warn_then_block"];
@@ -624,12 +621,8 @@ pub fn goal_reminder(
     })
 }
 
-fn now() -> NaiveDateTime {
-    let t = Local::now().naive_local();
-    t.with_nanosecond(0).unwrap_or(t)
-}
-
-fn check(
+/// Applies the limits (block lists) and sends the reminders that are due.
+pub fn check(
     conn: &Connection,
     app: &tauri::AppHandle,
     shared: &Shared,
@@ -717,74 +710,6 @@ fn check(
         }
     }
     Ok(())
-}
-
-pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
-    thread::Builder::new()
-        .name("focustrack-limits".into())
-        .spawn(move || {
-            let conn = match db::open(&db_path) {
-                Ok(c) => c,
-                Err(e) => {
-                    eprintln!("[limits] cannot open database: {e}");
-                    return;
-                }
-            };
-            let mut first_reached = HashMap::new();
-            let mut day = String::new();
-            let mut watch = crate::clock::Watch::default();
-            let mut told_unpaired = false;
-            loop {
-                if shared.shutdown.load(Ordering::SeqCst) {
-                    break;
-                }
-                // #16: an extension from before pairing stops working until it's
-                // paired; say so once per run instead of leaving it silent.
-                if !told_unpaired && shared.unpaired_seen.lock().is_ok_and(|s| s.is_some()) {
-                    told_unpaired = true;
-                    crate::notify::send(
-                        &app,
-                        "Pair your browser with FocusTrack",
-                        "The browser extension now needs pairing (once) to track and block websites. Open Profile \u{2192} Settings \u{2192} Website tracking \u{2192} Pair a browser.",
-                    );
-                }
-                // #107: a timed challenge whose time is up.
-                for c in crate::challenges::expire(&conn, now()).unwrap_or_default() {
-                    if shared.notifications_enabled.load(Ordering::SeqCst) {
-                        crate::notify::send(
-                            &app,
-                            "Time's up",
-                            &format!("{} minutes on \"{}\" are over.", c.limit_mins, c.title),
-                        );
-                    }
-                }
-                // #34: the week in review, Sunday evening (once, on one device).
-                if shared.notifications_enabled.load(Ordering::SeqCst) {
-                    if let Ok(Some((title, body))) = crate::progress::weekly_notice(&conn, now()) {
-                        crate::notify::send(&app, &title, &body);
-                    }
-                }
-                if let Some(secs) = watch.observe(chrono::Utc::now(), crate::platform::uptime_ms())
-                {
-                    eprintln!("[limits] system clock moved by {secs} s");
-                    if let Err(e) = crate::clock::record(&conn, now(), secs) {
-                        eprintln!("[limits] could not record the clock change: {e}");
-                    }
-                }
-                match crate::clock::limit_day(&conn, now()) {
-                    Ok(d) if d != day => {
-                        day = d;
-                        first_reached.clear();
-                    }
-                    _ => {}
-                }
-                if let Err(e) = check(&conn, &app, &shared, &mut first_reached) {
-                    eprintln!("[limits] check failed: {e}");
-                }
-                thread::sleep(CHECK_EVERY);
-            }
-        })
-        .expect("failed to spawn limits thread");
 }
 
 #[cfg(test)]

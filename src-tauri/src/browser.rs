@@ -15,9 +15,9 @@
 //!     #16), so other extensions and local programs can't use the API. A
 //!     browser pairs once with a code from Settings (`/v1/pair`).
 
+use crate::clock::now;
 use crate::state::BrowserReport;
 use crate::state::Shared;
-use chrono::{Local, NaiveDateTime, Timelike};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::sync::atomic::Ordering;
@@ -237,11 +237,6 @@ fn header(req: &Request, name: &'static str) -> Option<String> {
         .iter()
         .find(|h| h.field.equiv(name))
         .map(|h| h.value.as_str().to_string())
-}
-
-fn now() -> NaiveDateTime {
-    let t = Local::now().naive_local();
-    t.with_nanosecond(0).unwrap_or(t)
 }
 
 /// A paired browser's request (#16)? Otherwise the status and body to answer

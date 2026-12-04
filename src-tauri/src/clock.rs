@@ -14,7 +14,7 @@
 
 use crate::analytics::fmt_day;
 use crate::db;
-use chrono::{DateTime, Duration, NaiveDateTime, Utc};
+use chrono::{DateTime, Duration, NaiveDateTime, Timelike, Utc};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
@@ -70,6 +70,12 @@ fn save(conn: &Connection, shift: Option<&Shift>) -> rusqlite::Result<()> {
         .and_then(|s| serde_json::to_string(s).ok())
         .unwrap_or_default();
     db::set_setting(conn, SHIFT_KEY, &v)
+}
+
+/// The local time now, to the whole second (stored durations stay exact).
+pub fn now() -> NaiveDateTime {
+    let t = chrono::Local::now().naive_local();
+    t.with_nanosecond(0).unwrap_or(t)
 }
 
 /// Records that the clock was moved by `secs`; `now` is local time after the move.

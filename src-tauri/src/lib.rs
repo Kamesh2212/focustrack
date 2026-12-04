@@ -20,6 +20,7 @@ mod db;
 mod device;
 mod focus;
 mod focus_session;
+mod focus_worker;
 mod focusfirst;
 mod goals;
 mod hosts;
@@ -27,6 +28,7 @@ mod identity;
 mod insights;
 mod installed;
 mod limits;
+mod limits_worker;
 mod mediacard;
 mod mindful;
 mod notes;
@@ -261,7 +263,7 @@ pub fn run() {
                     "It's noted under Focus. The session carries on where it was.",
                 );
             }
-            focus::spawn(app.handle().clone(), db_path.clone(), shared.clone());
+            focus_worker::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             #[cfg(desktop)]
             blocker::spawn(app.handle().clone(), shared.clone());
             // The pause before distracting apps, and the urge log (#32).
@@ -283,7 +285,7 @@ pub fn run() {
                     }
                 });
             }
-            limits::spawn(app.handle().clone(), db_path.clone(), shared.clone());
+            limits_worker::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             let sync = sync::SyncHandle::new(data_dir.clone());
             sync::refresh_status(&sync, &conn);
             #[cfg(mobile)]

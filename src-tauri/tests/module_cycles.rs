@@ -1,20 +1,12 @@
-//! Guards the backend's module structure: no new circular dependencies.
+//! Guards the backend's module structure: no circular dependencies.
 //!
 //! It reads `src/*.rs`, notes which modules each one uses (`crate::name`,
-//! outside its `#[cfg(test)] mod tests`), and finds the modules that depend on
-//! each other in a circle. Some cycles remain from before this test; they are
-//! listed below and the lists only shrink: when a refactor breaks a cycle, the
-//! test fails until the list is updated, so the gain can't be lost again.
+//! outside its `#[cfg(test)] mod tests`), and fails if any modules depend on
+//! each other in a circle. Dependencies point one way, so each module can be
+//! understood, tested and changed without the ones that use it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-
-/// Modules still in a cycle. Being reworked: the background loops move out of
-/// `focus` and `limits`, and the media card reads timers from a shared list.
-const KNOWN_CYCLE_MODULES: &[&str] = &["focus", "limits", "mediacard", "progress"];
-
-/// Modules that use each other directly.
-const KNOWN_MUTUAL_PAIRS: &[(&str, &str)] = &[("focus", "mediacard"), ("limits", "progress")];
 
 type Graph = BTreeMap<String, BTreeSet<String>>;
 
@@ -108,35 +100,13 @@ fn src() -> std::path::PathBuf {
 }
 
 #[test]
-fn no_new_module_cycles() {
-    let found = in_cycles(&graph(&src()));
-    let known: BTreeSet<String> = KNOWN_CYCLE_MODULES.iter().map(|s| s.to_string()).collect();
-    let new: Vec<_> = found.difference(&known).collect();
-    let fixed: Vec<_> = known.difference(&found).collect();
+fn no_module_cycles() {
+    let g = graph(&src());
+    let cycles = in_cycles(&g);
     assert!(
-        new.is_empty(),
-        "these modules are now in a circular dependency: {new:?}. Break the cycle \
-         (move what both sides need into a module of its own) rather than listing them."
-    );
-    assert!(
-        fixed.is_empty(),
-        "these modules are no longer in a cycle: {fixed:?}. Remove them from KNOWN_CYCLE_MODULES."
-    );
-}
-
-#[test]
-fn no_new_mutual_dependencies() {
-    let found = mutual_pairs(&graph(&src()));
-    let known: BTreeSet<(String, String)> = KNOWN_MUTUAL_PAIRS
-        .iter()
-        .map(|(a, b)| (a.to_string(), b.to_string()))
-        .collect();
-    let new: Vec<_> = found.difference(&known).collect();
-    let fixed: Vec<_> = known.difference(&found).collect();
-    assert!(new.is_empty(), "these modules now use each other: {new:?}");
-    assert!(
-        fixed.is_empty(),
-        "these modules no longer use each other: {fixed:?}. Remove them from KNOWN_MUTUAL_PAIRS."
+        cycles.is_empty(),
+        "these modules depend on each other in a circle: {cycles:?} (directly: {:?}). Move what both sides need into a module of its own, or have the caller pass it in.",
+        mutual_pairs(&g)
     );
 }
 

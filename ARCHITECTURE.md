@@ -13,8 +13,8 @@ flowchart LR
     UI[React UI<br/>WebView2]
     CMD[commands.rs<br/>Tauri commands]
     TR[tracker.rs<br/>1 s loop]
-    LIM[limits.rs<br/>15 s loop]
-    FOC[focus.rs<br/>1 s loop]
+    LIM[limits_worker.rs<br/>15 s loop]
+    FOC[focus_worker.rs<br/>1 s loop]
     BLK[blocker.rs<br/>2 s loop]
     API[browser.rs<br/>127.0.0.1:17865]
     SH[(Shared state)]
@@ -61,9 +61,13 @@ docs/                   requirements, roadmap, audit
 | `tracker.rs` | 1-second loop. Records the foreground app (`usage_sessions`), the active website when a browser is in front (`website_sessions`), and idle time (`idle_periods`). Handles lock, pause, sleep (wall-clock jumps) and midnight splits. Open rows are flushed every 5 s and updated in place, so a crash loses at most a few seconds and never duplicates. OS access goes through a `Probe` trait so tests can fake it. |
 | `platform.rs` | Win32 calls via `windows-sys`: foreground window → process → exe path (incl. UWP hosts), `GetLastInputInfo`, lock detection, file descriptions, process listing, `WM_CLOSE`, `TerminateProcess`. |
 | `browser.rs` | `tiny_http` server on `127.0.0.1:17865` for the extension: `POST /v1/heartbeat`, `GET /v1/summary`, `POST /v1/goals/toggle`, `POST /v1/notes`. Rejects non-extension origins, foreign `Host` headers and requests without `X-FocusTrack`. |
-| `limits.rs` | 15-second loop. Computes today's usage per limit, applies the action (notify / warn-then-block / block), maintains block lists, sends limit, goal, break and reminder notifications (once per day each). |
+| `limits.rs` | Computes today's usage per limit, applies the action (notify / warn-then-block / block), maintains block lists, works out limit, goal, break and reminder notifications (once per day each). |
+| `limits_worker.rs` | The 15-second limits thread: runs `limits::check`, timed-challenge expiry, the weekly review and clock-change detection. |
 | `blocker.rs` | 2-second loop while anything is blocked. Asks blocked apps to close (`WM_CLOSE`), terminates after 8 s, re-closes on reopen. Never touches protected Windows components, anything under `%WINDIR%`, Explorer, Task Manager, terminals or FocusTrack. |
-| `focus.rs` | Focus/study session engine: Pomodoro sequencing, rows in `focus_sessions`, applying a profile's block lists for the whole session, early-end rules (allow / confirm / strict). |
+| `focus.rs` | Focus/study session engine: Pomodoro sequencing, rows in `focus_sessions`, applying a profile's block lists for the whole session, early-end rules (allow / confirm / strict). Its data model is in `focus_session.rs`. |
+| `focus_worker.rs` | The 1-second focus thread: moves sessions along, follows shared sessions, Focus first and schedules, and drives the timer pop-up and media card. |
+| `state.rs` | `Shared`, the in-memory state the threads and UI commands share (plain data). |
+| `device.rs`, `notify.rs`, `shared_store.rs`, `clock.rs` | This device's identity; notifications; JSON values in `shared_settings`; time, limit days and clock changes. |
 | `profiles.rs` | Blocking profiles and resolving them to concrete app/site lists (`block` or `allow_only`). |
 | `goals.rs` | Goals and today's progress (measured and custom to-dos). |
 | `insights.rs` | Rule-based, local insights. |
@@ -113,6 +117,7 @@ API; widget choice/order is kept in `chrome.storage.sync`.
 
 ## Build & release
 
+- Module dependencies point one way; `src-tauri/tests/module_cycles.rs` fails on any circular dependency.
 - CI (`.github/workflows/ci.yml`): TypeScript build, `cargo fmt --check`, `cargo clippy -D warnings`,
   `cargo test` on Windows, extension syntax checks, dependency audits.
 - Release (`.github/workflows/release.yml`): pushing a `vX.Y.Z` tag builds the NSIS and MSI installers on

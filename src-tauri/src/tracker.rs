@@ -15,11 +15,12 @@
 
 use crate::browser::FRESH_SECS;
 use crate::categories::browser_family;
+use crate::clock::now;
 use crate::db::{self, SpanKind};
 use crate::platform::{self, ForegroundApp};
 use crate::state::BrowserReport;
 use crate::state::{LiveStatus, Shared};
-use chrono::{Duration, Local, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{Duration, NaiveDateTime, NaiveTime};
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -94,12 +95,6 @@ pub fn spawn(db_path: PathBuf, shared: Arc<Shared>) {
             }
         })
         .expect("failed to spawn tracker thread");
-}
-
-fn now() -> NaiveDateTime {
-    // Whole seconds keep stored durations exact.
-    let t = Local::now().naive_local();
-    t.with_nanosecond(0).unwrap_or(t)
 }
 
 fn midnight(t: NaiveDateTime) -> NaiveDateTime {

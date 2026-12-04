@@ -18,13 +18,14 @@
 //! session or extend a limit.
 
 use crate::categories::browser_family;
+use crate::clock::now;
 use crate::identity::is_protected_name;
 use crate::identity::Target;
 use crate::notify;
 use crate::platform;
 use crate::state::AppBlocks;
 use crate::state::Shared;
-use chrono::{Local, NaiveDateTime, Timelike};
+use chrono::NaiveDateTime;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -160,11 +161,6 @@ fn reason_name(reason: &Reason) -> &str {
     match reason {
         Reason::Limit(n) | Reason::Focus(n) | Reason::NotAllowed(n) | Reason::Unprotected(n) => n,
     }
-}
-
-fn now() -> NaiveDateTime {
-    let t = Local::now().naive_local();
-    t.with_nanosecond(0).unwrap_or(t)
 }
 
 pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
