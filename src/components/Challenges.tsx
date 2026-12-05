@@ -82,7 +82,7 @@ function Browse({ track, difficulty, topic, onStart }: { track: string; difficul
   const [link, setLink] = useState("");
   const [level, setLevel] = useState("medium");
   const [error, setError] = useState<string | null>(null);
-  const { data, reload } = useLoad(() => api.findProblems({ track, difficulty, topic }, text), [track, difficulty, topic, text]);
+  const { data, reload } = useLoad(() => api.findProblems({ track, difficulties: difficulty ? [difficulty] : [], topic }, text), [track, difficulty, topic, text]);
   const run = async (action: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -146,7 +146,7 @@ function Start({ d, onStarted }: { d: ChallengeData; onStarted: () => void }) {
   const start = async (item: string | null) => {
     setError(null);
     try {
-      const c = await api.startChallenge({ track: track.id, item, difficulty: difficulty || null, topic: topic || null, limitMins });
+      const c = await api.startChallenge({ track: track.id, item, difficulties: difficulty ? [difficulty] : [], topic: topic || null, limitMins });
       onStarted();
       await api.openUrl(c.url);
     } catch (e) {

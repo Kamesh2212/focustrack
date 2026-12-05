@@ -382,13 +382,17 @@ export interface Problem {
 
 export interface UnlockConfig {
   enabled: boolean;
-  difficulty: string;
+  /** Any of these, easiest first: "easy" | "medium" | "hard". */
+  difficulties: string[];
   topic: string;
   perDay: number;
 }
 
 export interface UnlockStatus {
   config: UnlockConfig;
+  /** A FocusTrack browser extension is connected. */
+  extension: boolean;
+  /** The extension can read LeetCode results. */
   checker: boolean;
   left: number | null;
   reason: string | null;

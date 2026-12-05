@@ -175,7 +175,7 @@ const MOCK_ITEMS = [
   { id: "number-of-islands", title: "Number of Islands", difficulty: "medium", topics: ["Graphs"], attempts: 0, solved: false, own: false },
   { id: "binary-tree-maximum-path-sum", title: "Binary Tree Maximum Path Sum", difficulty: "hard", topics: ["Trees"], attempts: 0, solved: false, own: false },
 ];
-let mockUnlock: UnlockStatus = { config: { enabled: false, difficulty: "easy", topic: "", perDay: 3 }, checker: false, left: null, reason: "Solve to unlock is off" };
+let mockUnlock: UnlockStatus = { config: { enabled: false, difficulties: ["easy"], topic: "", perDay: 3 }, extension: true, checker: false, left: null, reason: "Solve to unlock is off" };
 let mockChallenge: Challenge | null = null;
 let mockResults: Challenge[] = [
   { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, last: "Accepted", unlock: null },
@@ -593,8 +593,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return mockChallenge;
       }
       case "find_problems": {
-        const c = a.choice as { difficulty: string; topic: string };
-        const found = MOCK_ITEMS.filter((x) => (!c.difficulty || x.difficulty === c.difficulty) && (!c.topic || x.topics.includes(c.topic)) && x.title.toLowerCase().includes(String(a.text).toLowerCase()));
+        const c = a.choice as { difficulties: string[]; topic: string };
+        const found = MOCK_ITEMS.filter((x) => (!c.difficulties.length || c.difficulties.includes(x.difficulty)) && (!c.topic || x.topics.includes(c.topic)) && x.title.toLowerCase().includes(String(a.text).toLowerCase()));
         return { total: found.length, items: found };
       }
       case "add_problem":

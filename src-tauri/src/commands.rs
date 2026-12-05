@@ -1133,6 +1133,8 @@ pub fn swap_challenge(
 #[serde(rename_all = "camelCase")]
 pub struct UnlockStatus {
     pub config: crate::challenges::UnlockConfig,
+    /// A FocusTrack browser extension is connected (sent a heartbeat lately).
+    pub extension: bool,
     /// The browser extension can read LeetCode results right now.
     pub checker: bool,
     pub left: Option<i64>,
@@ -1145,6 +1147,10 @@ fn unlock_status(conn: &rusqlite::Connection, state: &AppState) -> CmdResult<Unl
     let left = crate::challenges::unlock_left(conn, now);
     Ok(UnlockStatus {
         config: crate::challenges::unlock_config(conn).map_err(err)?,
+        extension: state.shared.browsers.lock().is_ok_and(|b| {
+            b.values()
+                .any(|r| (now - r.at).num_seconds() < crate::browser::FRESH_SECS)
+        }),
         checker: state.shared.checker_seen.lock().is_ok_and(|c| {
             c.is_some_and(|t| (now - t).num_seconds() < crate::challenges::CHECKER_SECS)
         }),

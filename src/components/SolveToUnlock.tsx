@@ -6,6 +6,11 @@ import { isPhone, usePlatform } from "../lib/platform";
 import { Button, Card, ErrorNote, Toggle, cx } from "./ui";
 
 const PHRASE = "I want to give up";
+const LEVELS = [
+  ["easy", "Easy"],
+  ["medium", "Medium"],
+  ["hard", "Hard"],
+] as const;
 
 /** Solve a LeetCode problem to open something Focus first blocks. Computers only. */
 export function SolveToUnlockCard() {
@@ -44,12 +49,26 @@ export function SolveToUnlockCard() {
       <ErrorNote error={error} />
       {c.enabled && (
         <>
-          <div className="mt-3 flex flex-wrap gap-2 text-sm">
-            <select value={c.difficulty} onChange={(e) => save({ ...c, difficulty: e.target.value })} className={field} aria-label="Difficulty">
-              <option value="easy">Easy problems</option>
-              <option value="medium">Medium problems</option>
-              <option value="hard">Hard problems</option>
-            </select>
+          <fieldset className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+            <legend className="sr-only">Difficulty</legend>
+            <span className="text-slate-500">Problems:</span>
+            {LEVELS.map(([level, label]) => {
+              const on = c.difficulties.includes(level);
+              const last = on && c.difficulties.length === 1;
+              return (
+                <label key={level} className="flex items-center gap-1.5" title={last ? "Keep at least one" : undefined}>
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={last}
+                    onChange={() => save({ ...c, difficulties: on ? c.difficulties.filter((d) => d !== level) : [...c.difficulties, level] })}
+                  />
+                  {label}
+                </label>
+              );
+            })}
+          </fieldset>
+          <div className="mt-2 flex flex-wrap gap-2 text-sm">
             <select value={c.topic} onChange={(e) => save({ ...c, topic: e.target.value })} className={field} aria-label="Topic">
               <option value="">Any topic</option>
               {tracks.data?.tracks[0]?.topics.map((t) => (
@@ -67,7 +86,9 @@ export function SolveToUnlockCard() {
           <p className={cx("mt-3 text-sm", s.checker ? "text-slate-500" : "text-amber-700 dark:text-amber-400")}>
             {s.checker
               ? s.reason ?? `${s.left} unlock${s.left === 1 ? "" : "s"} left today.`
-              : "Not ready: the extension can't check LeetCode results yet. Open a problem on leetcode.com, click the FocusTrack extension and choose Let FocusTrack check my results."}
+              : !s.extension
+                ? "Not ready: no FocusTrack browser extension is connected. Open your browser with the extension installed; if its icon shows a red !, pair it in Settings → Website tracking."
+                : "Not ready: the extension isn't allowed to check LeetCode results yet. Open a problem on leetcode.com, click the FocusTrack extension and choose Let FocusTrack check my results."}
           </p>
         </>
       )}

@@ -120,14 +120,15 @@ export const api = {
   challenges: () => call<ChallengeData>("get_challenges"),
   /** The challenge running on this computer, for the timer pop-up (cheap; doesn't end late ones). */
   runningChallenge: () => call<Challenge | null>("get_running_challenge"),
-  findProblems: (choice: { track: string; difficulty: string; topic: string }, text: string) =>
+  findProblems: (choice: { track: string; difficulties: string[]; topic: string }, text: string) =>
     call<{ total: number; items: Problem[] }>("find_problems", { choice, text }),
   addProblem: (link: string, difficulty: string) => call<Problem>("add_problem", { link, difficulty }),
   removeProblem: (id: string) => call<void>("remove_problem", { id }),
   swapChallenge: (id: string) => call<Challenge>("swap_challenge", { id }),
   unlock: () => call<UnlockStatus>("get_unlock"),
   setUnlock: (config: UnlockConfig, phrase?: string) => call<UnlockStatus>("set_unlock", { config, phrase: phrase ?? null }),
-  startChallenge: (choice: { track: string; item: string | null; difficulty: string | null; topic: string | null; limitMins: number }) =>
+  /** `difficulties`: any of these; empty for any difficulty. */
+  startChallenge: (choice: { track: string; item: string | null; difficulties: string[]; topic: string | null; limitMins: number }) =>
     call<Challenge>("start_challenge", { choice }),
   finishChallenge: (id: string, outcome: "accepted" | "not_accepted" | "given_up") => call<Challenge>("finish_challenge", { id, outcome }),
   /** Pausing a session (#103). */

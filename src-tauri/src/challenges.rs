@@ -22,6 +22,8 @@ pub(crate) const PREFIX: &str = "study.challenge:";
 const OWN: &str = "study.problem:";
 /// Random skips this many of the newest challenges, even when all were tried.
 const NO_REPEAT: usize = 10;
+/// LeetCode's difficulties, easiest first.
+pub const DIFFICULTIES: &[&str] = &["easy", "medium", "hard"];
 const UNLOCK_KEY: &str = "solve_to_unlock";
 pub const UNLOCK_LIMIT_MINS: i64 = 20;
 pub const UNLOCK_OPEN_MINS: i64 = 10;
@@ -128,7 +130,7 @@ pub fn add(
     topics: &[String],
 ) -> Result<Problem, String> {
     let id = slug(link).ok_or("Paste a link like https://leetcode.com/problems/two-sum/")?;
-    if !["easy", "medium", "hard"].contains(&difficulty) {
+    if !DIFFICULTIES.contains(&difficulty) {
         return Err("Choose easy, medium or hard".into());
     }
     let all = problems(conn, "leetcode").map_err(|e| e.to_string())?;
@@ -244,7 +246,8 @@ pub struct Found {
 pub struct Choice {
     pub track: String,
     pub item: Option<String>,
-    pub difficulty: Option<String>,
+    /// Any of these; none means any difficulty.
+    pub difficulties: Vec<String>,
     pub topic: Option<String>,
     pub limit_mins: i64,
 }
@@ -255,7 +258,7 @@ fn given(s: &Option<String>) -> Option<&str> {
 
 impl Choice {
     fn matches(&self, p: &Problem) -> bool {
-        given(&self.difficulty).is_none_or(|d| p.difficulty == d)
+        (self.difficulties.is_empty() || self.difficulties.contains(&p.difficulty))
             && given(&self.topic).is_none_or(|t| p.topics.iter().any(|x| x == t))
     }
 }
@@ -470,7 +473,7 @@ pub fn swap(conn: &Connection, id: &str, now: NaiveDateTime) -> Result<Challenge
     }
     let choice = Choice {
         track: c.track.clone(),
-        difficulty: Some(c.difficulty.clone()),
+        difficulties: vec![c.difficulty.clone()],
         ..Default::default()
     };
     let p = pick(conn, &every(conn)?, &choice, c.unlock.is_some())?;
@@ -530,10 +533,11 @@ pub fn report(
 
 /// This computer's setting.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase", from = "StoredUnlockConfig")]
 pub struct UnlockConfig {
     pub enabled: bool,
-    pub difficulty: String,
+    /// The problems given: any of these difficulties, easiest first.
+    pub difficulties: Vec<String>,
     pub topic: String,
     /// Unlocks a day.
     pub per_day: i64,
@@ -543,11 +547,54 @@ impl Default for UnlockConfig {
     fn default() -> Self {
         UnlockConfig {
             enabled: false,
-            difficulty: "easy".into(),
+            difficulties: vec!["easy".into()],
             topic: String::new(),
             per_day: 3,
         }
     }
+}
+
+/// The setting as saved, now or by a version before several difficulties
+/// (`difficulty`: one of them).
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct StoredUnlockConfig {
+    enabled: Option<bool>,
+    difficulties: Option<Vec<String>>,
+    difficulty: Option<String>,
+    topic: Option<String>,
+    per_day: Option<i64>,
+}
+
+impl From<StoredUnlockConfig> for UnlockConfig {
+    fn from(s: StoredUnlockConfig) -> Self {
+        let d = UnlockConfig::default();
+        UnlockConfig {
+            enabled: s.enabled.unwrap_or(d.enabled),
+            difficulties: s
+                .difficulties
+                .or_else(|| s.difficulty.map(|one| vec![one]))
+                .unwrap_or(d.difficulties),
+            topic: s.topic.unwrap_or(d.topic),
+            per_day: s.per_day.unwrap_or(d.per_day),
+        }
+    }
+}
+
+/// The difficulties given, checked and in order (easiest first, once each).
+fn clean_difficulties(given: &[String]) -> Result<Vec<String>, String> {
+    if given.iter().any(|d| !DIFFICULTIES.contains(&d.as_str())) {
+        return Err("Unknown difficulty".into());
+    }
+    let out: Vec<String> = DIFFICULTIES
+        .iter()
+        .filter(|d| given.iter().any(|g| g == *d))
+        .map(|d| d.to_string())
+        .collect();
+    if out.is_empty() {
+        return Err("Choose at least one difficulty".into());
+    }
+    Ok(out)
 }
 
 pub fn unlock_config(conn: &Connection) -> rusqlite::Result<UnlockConfig> {
@@ -560,14 +607,13 @@ pub fn unlock_config(conn: &Connection) -> rusqlite::Result<UnlockConfig> {
 /// (it's a way around it).
 pub fn set_unlock_config(
     conn: &Connection,
-    c: UnlockConfig,
+    mut c: UnlockConfig,
     phrase: Option<&str>,
     now: NaiveDateTime,
 ) -> Result<UnlockConfig, String> {
-    if !["easy", "medium", "hard"].contains(&c.difficulty.as_str())
-        || !(1..=10).contains(&c.per_day)
-    {
-        return Err("Choose a difficulty, and 1 to 10 unlocks a day".into());
+    c.difficulties = clean_difficulties(&c.difficulties)?;
+    if !(1..=10).contains(&c.per_day) {
+        return Err("Choose 1 to 10 unlocks a day".into());
     }
     let give_up = crate::focusfirst::GIVE_UP_PHRASE;
     let old = unlock_config(conn).map_err(|e| e.to_string())?;
@@ -659,7 +705,7 @@ pub fn start_unlock(conn: &Connection, u: Unlock, now: NaiveDateTime) -> Result<
     let choice = Choice {
         track: "leetcode".into(),
         item: None,
-        difficulty: Some(cfg.difficulty),
+        difficulties: cfg.difficulties,
         topic: Some(cfg.topic),
         limit_mins: UNLOCK_LIMIT_MINS,
     };
@@ -720,7 +766,7 @@ mod tests {
     fn want(difficulty: &str, topic: &str) -> Choice {
         Choice {
             track: "leetcode".into(),
-            difficulty: Some(difficulty.into()),
+            difficulties: vec![difficulty.into()],
             topic: Some(topic.into()),
             limit_mins: 30,
             ..Default::default()
@@ -888,5 +934,84 @@ mod tests {
             ..on
         };
         set_unlock_config(&conn, off, None, at(12, 0)).unwrap();
+    }
+
+    #[test]
+    fn unlocking_can_give_any_mix_of_difficulties() {
+        let conn = db::open_in_memory().unwrap();
+        let config = |d: &[&str]| UnlockConfig {
+            enabled: true,
+            per_day: 10,
+            difficulties: d.iter().map(|x| x.to_string()).collect(),
+            ..Default::default()
+        };
+        // Checked, deduplicated and kept easiest first.
+        let saved =
+            set_unlock_config(&conn, config(&["hard", "easy", "hard"]), None, at(8, 0)).unwrap();
+        assert_eq!(saved.difficulties, ["easy", "hard"]);
+        assert_eq!(unlock_config(&conn).unwrap().difficulties, ["easy", "hard"]);
+        assert!(set_unlock_config(&conn, config(&[]), None, at(8, 0))
+            .unwrap_err()
+            .contains("at least one"));
+        assert!(set_unlock_config(&conn, config(&["impossible"]), None, at(8, 0)).is_err());
+
+        // Medium or hard: never easy. Each problem ends before the next one.
+        set_unlock_config(&conn, config(&["medium", "hard"]), None, at(8, 0)).unwrap();
+        let mut seen = HashSet::new();
+        for i in 0..8u32 {
+            let site = Unlock {
+                kind: "site".into(),
+                key: format!("site{i}.com"),
+                name: format!("site{i}.com"),
+            };
+            let c = start_unlock(&conn, site, at(9, i * 5)).unwrap();
+            assert!(
+                c.difficulty == "medium" || c.difficulty == "hard",
+                "{}",
+                c.difficulty
+            );
+            seen.insert(c.difficulty.clone());
+            report(&conn, &c.item, "Accepted", at(9, i * 5 + 1)).unwrap();
+        }
+        assert!(!seen.contains("easy"));
+    }
+
+    #[test]
+    fn a_setting_saved_with_one_difficulty_still_reads() {
+        let conn = db::open_in_memory().unwrap();
+        db::set_setting(
+            &conn,
+            UNLOCK_KEY,
+            r#"{"enabled":true,"difficulty":"medium","topic":"Graphs","perDay":2}"#,
+        )
+        .unwrap();
+        let c = unlock_config(&conn).unwrap();
+        assert_eq!(
+            (
+                c.enabled,
+                c.difficulties.as_slice(),
+                c.topic.as_str(),
+                c.per_day
+            ),
+            (true, ["medium".to_string()].as_slice(), "Graphs", 2)
+        );
+        // Unknown or missing fields fall back to the defaults.
+        db::set_setting(&conn, UNLOCK_KEY, r#"{"enabled":true}"#).unwrap();
+        assert_eq!(unlock_config(&conn).unwrap().difficulties, ["easy"]);
+    }
+
+    #[test]
+    fn no_difficulty_given_means_any() {
+        let p = |d: &str| Problem {
+            difficulty: d.into(),
+            ..Default::default()
+        };
+        let any = Choice::default();
+        assert!(DIFFICULTIES.iter().all(|d| any.matches(&p(d))));
+        let two = Choice {
+            difficulties: vec!["easy".into(), "hard".into()],
+            ..Default::default()
+        };
+        assert!(two.matches(&p("hard")) && !two.matches(&p("medium")));
     }
 }
