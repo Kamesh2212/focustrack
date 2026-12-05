@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
 ### Added
 - **Study subjects and tasks** (#101, #102): subjects with a colour, icon and weekly goal; tasks with deadlines and
   notes that you can pick when you start studying. Subject names you already used appear by themselves, and renaming
@@ -336,6 +338,7 @@ First public release.
 ### Known issues
 - See [docs/AUDIT-1.0.0.md](docs/AUDIT-1.0.0.md) and the issue tracker.
 
+[1.4.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.4.0
 [1.3.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.3.0
 [1.2.3]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.3
 [1.2.2]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.2

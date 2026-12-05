@@ -55,7 +55,7 @@ FocusTrack is a local, offline-first app.
   content); website blocking is a local VPN that handles DNS look-ups only. Optionally (granted over USB), the
   app may hold `WRITE_SECURE_SETTINGS` to restart its own blocker; it only ever changes its own entry.
 
-## Known limitations (1.3.0)
+## Known limitations (1.4.0)
 
 - A program already running as you can still read FocusTrack's database directly, or the pairing code off
   the screen; pairing protects against other browser extensions and casual local access, not malware.
