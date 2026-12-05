@@ -1,0 +1,38 @@
+# sent
+device <id1> day=<today> v=1 hlc=false deleted=false {"appVersion":"<version>","name":"<device name>","paused":false,"platform":"windows","syncError":null}
+device_control <id2> day=<today> v=1 hlc=true deleted=false {"pauseTracking":true,"syncEnabled":true,"target":"<id3>"}
+usage <id4> day=2026-11-18 v=2 hlc=false deleted=false {"appKey":"code.exe","end":"2026-11-18 09:30:00","exe":"code.exe","name":"VS Code","path":"C:\\VS\\code.exe","secs":1800,"start":"2026-11-18 09:00:00"}
+idle <id5> day=2026-11-18 v=2 hlc=false deleted=false {"end":"2026-11-18 09:40:00","secs":600,"start":"2026-11-18 09:30:00"}
+site <id6> day=2026-11-18 v=2 hlc=false deleted=false {"browser":"chrome","domain":"docs.rs","end":"2026-11-18 10:15:00","secs":900,"start":"2026-11-18 10:00:00"}
+focus <id7> day=2026-11-18 v=1 hlc=false deleted=false {"actualSecs":1500,"blocking":true,"completed":true,"end":"2026-11-18 11:25:00","goalText":"Chapter 3","kind":"focus","label":"Deep work","mode":"study","paused":false,"plannedSecs":1500,"start":"2026-11-18 11:00:00","subject":"Maths","task":null}
+limit <id8> day=<today> v=1 hlc=true deleted=false {"action":"warn_then_block","appKey":"code.exe","dailyLimitSecs":3600,"daySecs":[],"domain":"","enabled":true,"exe":"code.exe","label":"Coding","members":[],"name":"VS Code","path":"C:\\VS\\code.exe","period":"day","reach":"device","targetType":"app","warnPct":75}
+limit <id9> day=<today> v=1 hlc=true deleted=false {"action":"block","appKey":"","dailyLimitSecs":900,"daySecs":[],"domain":"docs.rs","enabled":true,"exe":"","label":null,"members":[],"name":"","path":"","period":"day","reach":"device","targetType":"website","warnPct":80}
+goal <id10> day=<today> v=1 hlc=true deleted=false {"category":"Study","enabled":true,"kind":"min_category","target":7200,"title":"Study"}
+goal_check <id11> day=2026-11-18 v=1 hlc=true deleted=false {"day":"2026-11-18","goal":"<id10>"}
+profile <id12> day=<today> v=1 hlc=true deleted=false {"apps":["steam.exe"],"builtin":false,"categories":["Social Media"],"endEarly":"strict","mode":"block","name":"Exams","sites":["reddit.com"],"unblockOnBreaks":true}
+focus_run <id13> day=<today> v=1 hlc=true deleted=false {"devices":["*"],"ended":1763457000,"endedEarly":true,"origin":"Laptop","plan":{"breakMins":10,"focusMins":50,"goalId":null,"goalText":null,"label":"Revision","longBreakMins":0,"mode":"focus","profileId":null,"rounds":2,"subject":null,"task":null,"taskTitle":null},"plannedEnd":1763457900,"profile":null,"start":1763456400}
+setting <id14> day=<today> v=1 hlc=true deleted=false {"key":"focus_first","value":"{\"enabled\":true,\"targetMins\":60}"}
+notice <id15> day=2026-11-18 v=1 hlc=true deleted=false {"day":"2026-11-18","key":"goal:abc:done"}
+app_category <id16> day=<today> v=1 hlc=true deleted=false {"appKey":"code.exe","category":"Study","exe":"code.exe","name":"VS Code","path":"C:\\VS\\code.exe"}
+site_category <id17> day=<today> v=1 hlc=true deleted=false {"category":"Education","domain":"docs.rs"}
+goal <id18> day=<today> v=2 hlc=true deleted=true {}
+# saved on the other device (applied 17, unreadable 0)
+usage_sessions: id=1 app_id=1 day=2026-11-18 start_time=2026-11-18 09:00:00 end_time=2026-11-18 09:30:00 duration_secs=1800 uuid=<id4> device_id=<id1> version=2 synced_version=2
+idle_periods: id=1 day=2026-11-18 start_time=2026-11-18 09:30:00 end_time=2026-11-18 09:40:00 duration_secs=600 uuid=<id5> device_id=<id1> version=2 synced_version=2
+website_sessions: id=1 website_id=1 browser=chrome day=2026-11-18 start_time=2026-11-18 10:00:00 end_time=2026-11-18 10:15:00 duration_secs=900 uuid=<id6> device_id=<id1> version=2 synced_version=2
+focus_sessions: id=1 label=Deep work kind=focus planned_secs=1500 day=2026-11-18 start_time=2026-11-18 11:00:00 end_time=2026-11-18 11:25:00 actual_secs=1500 completed=1 block_distracting=1 mode=study subject=Maths goal_text=Chapter 3 goal_id=null profile_id=null uuid=<id7> device_id=<id1> version=1 synced_version=1 task=null paused=0
+usage_limits: id=1 target_type=app target_id=1 daily_limit_secs=3600 warn_pct=75 block=1 enabled=1 action=warn_then_block uuid=<id8> device_id=<id1> version=1 synced_version=1 hlc=<hlc> reach=device label=Coding members=[] day_secs=[] period=day
+usage_limits: id=2 target_type=website target_id=1 daily_limit_secs=900 warn_pct=80 block=1 enabled=1 action=block uuid=<id9> device_id=<id1> version=1 synced_version=1 hlc=<hlc> reach=device label=null members=[] day_secs=[] period=day
+goals: id=1 kind=min_category category_id=3 target=7200 title=Study enabled=1 uuid=<id10> device_id=<id1> version=1 synced_version=1 hlc=<hlc>
+goal_checks: goal_id=1 day=2026-11-18 uuid=<id11> device_id=<id1> version=1 synced_version=1 hlc=<hlc>
+block_profiles: id=1 name=Study Mode mode=block categories=["Gaming","Entertainment","Social Media"] apps=[] sites=[] unblock_on_breaks=0 end_early=confirm builtin=1 uuid=<id19> device_id=<id20> version=2 synced_version=2 hlc=<hlc>
+block_profiles: id=2 name=Work Mode mode=block categories=["Gaming","Entertainment"] apps=[] sites=["reddit.com","instagram.com","tiktok.com","x.com","twitter.com","facebook.com"] unblock_on_breaks=0 end_early=allow builtin=1 uuid=<id21> device_id=<id20> version=2 synced_version=2 hlc=<hlc>
+block_profiles: id=3 name=Deep Focus mode=allow_only categories=["Study","Education","Development","Productivity"] apps=[] sites=["google.com","bing.com","duckduckgo.com","search.brave.com","wikipedia.org","stackoverflow.com","github.com"] unblock_on_breaks=0 end_early=strict builtin=1 uuid=<id22> device_id=<id20> version=2 synced_version=2 hlc=<hlc>
+block_profiles: id=4 name=Personal mode=block categories=[] apps=[] sites=[] unblock_on_breaks=0 end_early=confirm builtin=1 uuid=<id23> device_id=<id20> version=2 synced_version=2 hlc=<hlc>
+block_profiles: id=5 name=Exams mode=block categories=["Social Media"] apps=["steam.exe"] sites=["reddit.com"] unblock_on_breaks=1 end_early=strict builtin=0 uuid=<id12> device_id=<id1> version=1 synced_version=1 hlc=<hlc>
+focus_runs: id=1 plan={"breakMins":10,"focusMins":50,"goalId":null,"goalText":null,"label":"Revision","longBreakMins":0,"mode":"focus","profileId":null,"rounds":2,"subject":null,"task":null,"taskTitle":null} profile_uuid=null start_utc=1763456400 planned_end_utc=1763457900 devices=["*"] origin=Laptop ended_utc=1763457000 ended_early=1 uuid=<id13> device_id=<id1> version=1 synced_version=1 hlc=<hlc>
+shared_settings: id=1 key=focus_first value={"enabled":true,"targetMins":60} uuid=<id14> device_id=<id1> version=1 synced_version=1 hlc=<hlc>
+shared_notices: id=1 key=goal:abc:done day=2026-11-18 uuid=<id15> device_id=<id1> version=1 synced_version=1 hlc=<hlc>
+device_controls: target=<id3> uuid=<id2> pause_tracking=1 sync_enabled=1 hlc=<hlc> version=1 synced_version=1
+applications: exe_name="code.exe" category=Some("Study")
+websites: domain="docs.rs" category=Some("Education")

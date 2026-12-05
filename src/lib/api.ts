@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { UpdateInfo,
+import type { UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -33,14 +33,50 @@ import type { UpdateInfo,
   SyncStatus,
   Theme,
 } from "./types";
-import { mock } from "./mock";
+import type { StudySubject as SavedStudySubject } from "./bindings/StudySubject";
+import type { StudyTask as SavedStudyTask } from "./bindings/StudyTask";
+import type { StudyEntry as SavedStudyEntry } from "./bindings/StudyEntry";
+import type { SavedProblem } from "./bindings/SavedProblem";
+import type { ProblemSearch } from "./bindings/ProblemSearch";
 
 /** True inside the Tauri webview; false in a plain browser (`npm run dev`). */
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** What kind of failure a command reported (`cmd_error.rs`). */
+export type ErrorCode = "invalid" | "database" | "failed";
+
+/** A command's failure: `message` is for the user, `code` for the code. */
+export class CommandError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CommandError";
+  }
+
+  /** `String(e)` shows just the message, like the old plain-text errors. */
+  override toString() {
+    return this.message;
+  }
+}
+
+/** The backend answers `{ code, message }`; anything else is kept as its text. */
+export function toCommandError(e: unknown): CommandError {
+  if (e && typeof e === "object" && "message" in e && typeof e.message === "string") {
+    const code = "code" in e && (e.code === "invalid" || e.code === "database") ? e.code : "failed";
+    return new CommandError(code, e.message);
+  }
+  return new CommandError("failed", String(e));
+}
+
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (!isTauri) return mock<T>(cmd, args ?? {});
-  return invoke<T>(cmd, args);
+  // Sample data for UI work in a plain browser: loaded only there, so the
+  // app's own bundle doesn't carry it.
+  if (!isTauri) return import("./mock").then((m) => m.mock<T>(cmd, args ?? {}));
+  return invoke<T>(cmd, args).catch((e: unknown) => {
+    throw toCommandError(e);
+  });
 }
 
 export const api = {
@@ -56,6 +92,8 @@ export const api = {
     call<void>("set_app_category", { appId, categoryId }),
   renameApp: (appId: number, name: string) => call<void>("rename_app", { appId, name }),
   report: (from: string, to: string, device = "all") => call<Report>("get_report", { from, to, device }),
+  /** #30: the last 12 months, oldest first (from the first month with any activity). */
+  monthly: (device = "all") => call<MonthTotal[]>("get_monthly", { device }),
   history: (from: string, to: string, search: string, kind: HistoryKind, limit = 500) =>
     call<SessionRow[]>("get_history", { from, to, search, limit, kind }),
   exportCsv: (from: string, to: string, search: string, kind: HistoryKind) =>
@@ -73,14 +111,25 @@ export const api = {
     action: LimitAction;
     enabled: boolean;
     reach: LimitReach;
+    label?: string | null;
+    members?: LimitMember[];
+    daySecs?: (number | null)[];
+    period?: LimitPeriod;
   }) =>
-    call<void>("set_limit", l),
+    call<void>("set_limit", {
+      ...l,
+      label: l.label ?? null,
+      members: l.members ?? null,
+      daySecs: l.daySecs ?? null,
+      period: l.period ?? null,
+    }),
   overrideLimit: (id: number) => call<void>("override_limit", { id }),
   setOverridesPerDay: (count: number) => call<void>("set_overrides_per_day", { count }),
   setGoalReminder: (time: string) => call<void>("set_goal_reminder", { time }),
   setDashboardLayout: (layout: string) => call<void>("set_dashboard_layout", { layout }),
   deleteLimit: (id: number) => call<void>("delete_limit", { id }),
   setNotificationsEnabled: (enabled: boolean) => call<void>("set_notifications_enabled", { enabled }),
+  setMediaCard: (enabled: boolean) => call<void>("set_media_card", { enabled }),
   setShowQuotes: (enabled: boolean) => call<void>("set_show_quotes", { enabled }),
   setSystemSiteBlocking: (enabled: boolean) => call<void>("set_system_site_blocking", { enabled }),
   clearSiteBlocks: () => call<void>("clear_site_blocks"),
@@ -97,6 +146,43 @@ export const api = {
   previewProfile: (profileId: number) => call<BlockPreview>("preview_profile", { profileId }),
   profiles: () => call<Profile[]>("get_profiles"),
   focusFirst: () => call<FocusFirstStatus>("get_focus_first"),
+  /** Study: subjects, tasks and time added by hand (#101, #102, #104). */
+  study: () => call<StudyData>("get_study"),
+  saveSubject: (subject: Partial<StudySubject>) => call<SavedStudySubject>("save_study_subject", { subject }),
+  saveTask: (task: Partial<StudyTask>) => call<SavedStudyTask>("save_study_task", { task }),
+  saveEntry: (entry: Partial<StudyEntry>) => call<SavedStudyEntry>("save_study_entry", { entry }),
+  deleteStudy: (kind: "subject" | "task" | "entry", id: string) => call<void>("delete_study_item", { kind, id }),
+  /** Timed challenges (#107): computers only. */
+  challenges: () => call<ChallengeData>("get_challenges"),
+  /** The challenge running on this computer, for the timer pop-up (cheap; doesn't end late ones). */
+  runningChallenge: () => call<Challenge | null>("get_running_challenge"),
+  findProblems: (choice: { track: string; difficulties: string[]; topic: string }, text: string) =>
+    call<ProblemSearch>("find_problems", { choice, text }),
+  addProblem: (link: string, difficulty: string) => call<SavedProblem>("add_problem", { link, difficulty }),
+  removeProblem: (id: string) => call<void>("remove_problem", { id }),
+  swapChallenge: (id: string) => call<Challenge>("swap_challenge", { id }),
+  unlock: () => call<UnlockStatus>("get_unlock"),
+  setUnlock: (config: UnlockConfig, phrase?: string) => call<UnlockStatus>("set_unlock", { config, phrase: phrase ?? null }),
+  /** `difficulties`: any of these; empty for any difficulty. */
+  startChallenge: (choice: { track: string; item: string | null; difficulties: string[]; topic: string | null; limitMins: number }) =>
+    call<Challenge>("start_challenge", { choice }),
+  finishChallenge: (id: string, outcome: "accepted" | "not_accepted" | "given_up") => call<Challenge>("finish_challenge", { id, outcome }),
+  /** Pausing a session (#103). */
+  pauseFocus: () => call<void>("pause_focus"),
+  unpauseFocus: () => call<void>("unpause_focus"),
+  /** #34: streaks, achievements and the weekly review. */
+  progress: () => call<ProgressData>("get_progress"),
+  setWeekGoal: (week: string, mins: number | null) => call<void>("set_week_goal", { week, mins }),
+  /** #32: the pause before distractions, and urges. */
+  pauseConfig: () => call<PauseConfig>("get_pause"),
+  setPause: (config: PauseConfig) => call<PauseConfig>("set_pause", { config }),
+  pauseStatus: () => call<PauseRequest | null>("pause_status"),
+  pauseAnswer: (open: boolean) => call<void>("pause_answer", { open }),
+  urges: (from: string, to: string) => call<UrgeSummary>("get_urges", { from, to }),
+  /** #31: schedules (bedtime, school hours). Changing one that's blocking takes the phrase. */
+  schedules: () => call<ScheduleStatus>("get_schedules"),
+  setSchedules: (schedules: Schedule[], phrase?: string) =>
+    call<ScheduleStatus>("set_schedules", { schedules, phrase: phrase ?? null }),
   setFocusFirst: (config: FocusFirstConfig, profileId: number | null, phrase?: string) =>
     call<FocusFirstStatus>("set_focus_first", { config, profileId, phrase: phrase ?? null }),
   skipFocusFirst: (phrase: string) => call<FocusFirstStatus>("skip_focus_first", { phrase }),
@@ -111,6 +197,16 @@ export const api = {
   addResource: (title: string, url: string, subject: string | null) => call<void>("add_resource", { title, url, subject }),
   deleteResource: (id: number) => call<void>("delete_resource", { id }),
   openUrl: (url: string) => call<void>("open_url", { url }),
+  logUiError: (place: string, message: string) => call<void>("log_ui_error", { place, message }),
+  /** #16: pairing the browser extension. */
+  pairingStatus: () => call<PairingStatus>("pairing_status"),
+  startPairing: () => call<PairingStatus>("start_pairing"),
+  unpairBrowser: (id: string) => call<void>("unpair_browser", { id }),
+  /** #10: what quitting would interrupt (null: nothing), and quitting on purpose. */
+  quitStatus: () => call<QuitGuardInfo | null>("quit_status"),
+  requestQuit: () => call<number>("request_quit"),
+  confirmQuit: (phrase: string | null) => call<void>("confirm_quit", { phrase }),
+  focusEvents: () => call<FocusEvent[]>("get_focus_events"),
   /** A newer FocusTrack, or null when up to date (#20). */
   checkUpdate: () => call<UpdateInfo | null>("check_update"),
   /** Computers: download, verify, install and restart. */

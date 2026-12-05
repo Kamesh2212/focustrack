@@ -13,17 +13,19 @@
 //! wall-clock time between polls; the open span is closed at the last poll
 //! before the jump.
 
-use crate::browser::{BrowserReport, FRESH_SECS};
+use crate::browser::FRESH_SECS;
 use crate::categories::browser_family;
+use crate::clock::now;
 use crate::db::{self, SpanKind};
 use crate::platform::{self, ForegroundApp};
-use chrono::{Duration, Local, NaiveDateTime, NaiveTime, Timelike};
+use crate::state::BrowserReport;
+use crate::state::{LiveStatus, Shared};
+use chrono::{Duration, NaiveDateTime, NaiveTime};
 use rusqlite::Connection;
-use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::thread;
 
 const POLL_MS: u64 = 1000;
@@ -33,112 +35,6 @@ const FLUSH_EVERY_TICKS: u64 = 5;
 const SUSPEND_GAP_SECS: i64 = 20;
 /// Start checking audio/controller activity after this much keyboard/mouse silence.
 const MEDIA_CHECK_AFTER_SECS: u64 = 15;
-
-#[derive(Debug, Clone, Serialize, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct LiveStatus {
-    /// `starting` | `active` | `idle` | `locked` | `paused`
-    pub state: String,
-    pub app_name: Option<String>,
-    pub exe_name: Option<String>,
-    /// Active website when a browser is in front and its extension reports.
-    pub domain: Option<String>,
-    /// When the current app session / idle period started.
-    pub since: Option<String>,
-    pub idle_secs: u64,
-}
-
-/// State shared between the tracker thread and the UI commands.
-/// Hosts-file blocking (#9).
-#[derive(Debug, Clone, Default, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HostsState {
-    /// Sites currently listed in the hosts file.
-    pub sites: usize,
-    /// Why it couldn't update the file, if it couldn't.
-    pub error: Option<String>,
-    /// FocusTrack's sites are still in the hosts file although this copy can't
-    /// manage it (not administrator): they stay blocked until removed.
-    pub stale: bool,
-}
-
-pub struct Shared {
-    pub paused: AtomicBool,
-    pub idle_threshold_secs: AtomicU64,
-    /// Set after history is deleted so the tracker forgets its open row ids.
-    pub reset_requested: AtomicBool,
-    pub shutdown: AtomicBool,
-    pub stopped: AtomicBool,
-    pub status: Mutex<LiveStatus>,
-    /// Latest report from each browser's extension, keyed by browser family.
-    pub browsers: Mutex<HashMap<String, BrowserReport>>,
-    /// Lower-case exe names and domains that have an enabled usage limit.
-    /// These keep counting while tracking is paused (so pausing can't be
-    /// used to get around a limit).
-    pub limited: Mutex<HashSet<String>>,
-    /// Apps with an enabled usage limit, recognised by identity (#5).
-    pub limited_apps: Mutex<Vec<crate::identity::Target>>,
-    /// Apps the blocker couldn't close because they run as administrator.
-    pub needs_admin: Mutex<HashSet<String>>,
-    /// Another FocusTrack start asked this one to show its window.
-    pub show_requested: AtomicBool,
-    /// Domains the extensions should block (limit reached, blocking on).
-    pub blocklist: Mutex<Vec<String>>,
-    /// Distracting domains blocked while a focus round is running.
-    pub focus_blocklist: Mutex<Vec<String>>,
-    /// "Allow only" focus profiles: the only domains that may be visited.
-    pub focus_allow_sites: Mutex<Option<Vec<String>>>,
-    /// Apps to close (limits reached, focus session) — enforced by `blocker.rs`.
-    pub app_blocks: Mutex<crate::blocker::AppBlocks>,
-    pub focus: Mutex<Option<crate::focus::ActiveFocus>>,
-    /// Focus first is blocking: what its profile blocks (applies when no session runs).
-    pub focus_first: Mutex<Option<crate::profiles::BlockPreview>>,
-    /// Block sites in every browser through the hosts file (needs Administrator mode, #9).
-    pub system_site_blocking: AtomicBool,
-    /// What the hosts-file blocking is doing right now.
-    pub hosts: Mutex<HostsState>,
-    pub website_tracking: AtomicBool,
-    pub server_running: AtomicBool,
-    pub notifications_enabled: AtomicBool,
-    pub break_reminder_mins: AtomicU64,
-}
-
-impl Shared {
-    pub fn new(paused: bool, idle_threshold_secs: u64) -> Self {
-        Self {
-            paused: AtomicBool::new(paused),
-            idle_threshold_secs: AtomicU64::new(idle_threshold_secs),
-            reset_requested: AtomicBool::new(false),
-            shutdown: AtomicBool::new(false),
-            stopped: AtomicBool::new(false),
-            status: Mutex::new(LiveStatus {
-                state: "starting".into(),
-                ..Default::default()
-            }),
-            browsers: Mutex::new(HashMap::new()),
-            limited: Mutex::new(HashSet::new()),
-            limited_apps: Mutex::new(Vec::new()),
-            needs_admin: Mutex::new(HashSet::new()),
-            show_requested: AtomicBool::new(false),
-            blocklist: Mutex::new(Vec::new()),
-            focus_blocklist: Mutex::new(Vec::new()),
-            focus_allow_sites: Mutex::new(None),
-            app_blocks: Mutex::new(crate::blocker::AppBlocks::default()),
-            focus: Mutex::new(None),
-            focus_first: Mutex::new(None),
-            system_site_blocking: AtomicBool::new(true),
-            hosts: Mutex::new(HostsState::default()),
-            website_tracking: AtomicBool::new(true),
-            server_running: AtomicBool::new(false),
-            notifications_enabled: AtomicBool::new(true),
-            break_reminder_mins: AtomicU64::new(0),
-        }
-    }
-
-    pub fn status(&self) -> LiveStatus {
-        self.status.lock().map(|s| s.clone()).unwrap_or_default()
-    }
-}
 
 /// What the tracker needs from the OS. Swapped for a fake in tests.
 pub trait Probe {
@@ -183,7 +79,7 @@ pub fn spawn(db_path: PathBuf, shared: Arc<Shared>) {
             let conn = match db::open(&db_path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("[tracker] cannot open database: {e}");
+                    crate::applog!("[tracker] cannot open database: {e}");
                     return;
                 }
             };
@@ -199,12 +95,6 @@ pub fn spawn(db_path: PathBuf, shared: Arc<Shared>) {
             }
         })
         .expect("failed to spawn tracker thread");
-}
-
-fn now() -> NaiveDateTime {
-    // Whole seconds keep stored durations exact.
-    let t = Local::now().naive_local();
-    t.with_nanosecond(0).unwrap_or(t)
 }
 
 fn midnight(t: NaiveDateTime) -> NaiveDateTime {
@@ -544,7 +434,7 @@ impl<P: Probe> Tracker<P> {
                     id
                 }
                 Err(e) => {
-                    eprintln!("[tracker] website lookup failed: {e}");
+                    crate::applog!("[tracker] website lookup failed: {e}");
                     return None;
                 }
             },
@@ -561,7 +451,7 @@ impl<P: Probe> Tracker<P> {
                 browser: browser.to_string(),
             }),
             Err(e) => {
-                eprintln!("[tracker] insert website session failed: {e}");
+                crate::applog!("[tracker] insert website session failed: {e}");
                 None
             }
         }
@@ -647,7 +537,7 @@ impl<P: Probe> Tracker<P> {
                         v
                     }
                     Err(e) => {
-                        eprintln!("[tracker] app lookup failed: {e}");
+                        crate::applog!("[tracker] app lookup failed: {e}");
                         return None;
                     }
                 }
@@ -666,7 +556,7 @@ impl<P: Probe> Tracker<P> {
                 name,
             }),
             Err(e) => {
-                eprintln!("[tracker] insert failed: {e}");
+                crate::applog!("[tracker] insert failed: {e}");
                 None
             }
         }
@@ -680,7 +570,7 @@ impl<P: Probe> Tracker<P> {
                 last: now,
             }),
             Err(e) => {
-                eprintln!("[tracker] insert idle failed: {e}");
+                crate::applog!("[tracker] insert idle failed: {e}");
                 None
             }
         }
@@ -693,7 +583,7 @@ impl<P: Probe> Tracker<P> {
             db::update_span(&self.conn, kind, span.id, span.start, end)
         };
         if let Err(e) = result {
-            eprintln!("[tracker] closing span failed: {e}");
+            crate::applog!("[tracker] closing span failed: {e}");
         }
     }
 
@@ -702,26 +592,16 @@ impl<P: Probe> Tracker<P> {
         if !self.ticks.is_multiple_of(FLUSH_EVERY_TICKS) {
             return;
         }
-        if let Some(a) = &self.active {
-            let _ = db::update_span(
-                &self.conn,
-                SpanKind::Usage,
-                a.span.id,
-                a.span.start,
-                a.span.last,
-            );
-        }
-        if let Some(s) = &self.idle {
-            let _ = db::update_span(&self.conn, SpanKind::Idle, s.id, s.start, s.last);
-        }
-        if let Some(w) = &self.site {
-            let _ = db::update_span(
-                &self.conn,
-                SpanKind::Website,
-                w.span.id,
-                w.span.start,
-                w.span.last,
-            );
+        let open = [
+            self.active.as_ref().map(|a| (SpanKind::Usage, &a.span)),
+            self.idle.as_ref().map(|s| (SpanKind::Idle, s)),
+            self.site.as_ref().map(|w| (SpanKind::Website, &w.span)),
+        ];
+        for (kind, span) in open.into_iter().flatten() {
+            // Not fatal: the next flush (or closing the span) writes it again.
+            if let Err(e) = db::update_span(&self.conn, kind, span.id, span.start, span.last) {
+                crate::applog!("[tracker] flushing {kind:?} span failed: {e}");
+            }
         }
     }
 

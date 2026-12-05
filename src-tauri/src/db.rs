@@ -16,7 +16,7 @@ pub const DEFAULT_IDLE_THRESHOLD_SECS: u64 = 300;
 
 /// The newest schema version `migrate` produces.
 #[cfg(test)]
-pub const SCHEMA_VERSION: i64 = 12;
+pub const SCHEMA_VERSION: i64 = 17;
 
 pub fn fmt_time(t: NaiveDateTime) -> String {
     t.format(TIME_FMT).to_string()
@@ -329,6 +329,96 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             let _ = conn.execute_batch("ROLLBACK;");
             return Err(e);
         }
+    }
+
+    if version < 13 {
+        // App groups (#6): one limit for several apps and websites. The limit
+        // keeps its own app or site; `members` lists the others (JSON).
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE usage_limits ADD COLUMN label TEXT;
+             ALTER TABLE usage_limits ADD COLUMN members TEXT NOT NULL DEFAULT '[]';
+             PRAGMA user_version = 13;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
+    }
+
+    if version < 14 {
+        // #10: quitting FocusTrack during a focus session, or it being closed
+        // another way (Task Manager, a crash), is recorded. This device only.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE IF NOT EXISTS focus_events (
+                 id    INTEGER PRIMARY KEY,
+                 at    TEXT NOT NULL,
+                 day   TEXT NOT NULL,
+                 kind  TEXT NOT NULL CHECK (kind IN ('quit', 'closed')),
+                 label TEXT NOT NULL DEFAULT ''
+             );
+             CREATE INDEX IF NOT EXISTS idx_focus_events_day ON focus_events(day);
+             PRAGMA user_version = 14;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
+    }
+
+    if version < 15 {
+        // #31: a limit can differ by weekday (`day_secs`: seven optional
+        // seconds, Monday first) or be a weekly budget (`period` = 'week').
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE usage_limits ADD COLUMN day_secs TEXT NOT NULL DEFAULT '[]';
+             ALTER TABLE usage_limits ADD COLUMN period TEXT NOT NULL DEFAULT 'day';
+             PRAGMA user_version = 15;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
+    }
+
+    if version < 16 {
+        // #32: reaching for something blocked or paused, and what happened.
+        // This device only.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE IF NOT EXISTS urges (
+                 id      INTEGER PRIMARY KEY,
+                 at      TEXT NOT NULL,
+                 day     TEXT NOT NULL,
+                 kind    TEXT NOT NULL CHECK (kind IN ('app', 'site')),
+                 key     TEXT NOT NULL,
+                 name    TEXT NOT NULL DEFAULT '',
+                 outcome TEXT NOT NULL CHECK (outcome IN ('blocked', 'resisted', 'opened'))
+             );
+             CREATE INDEX IF NOT EXISTS idx_urges_day ON urges(day);
+             CREATE INDEX IF NOT EXISTS idx_urges_key ON urges(key, at);
+             PRAGMA user_version = 16;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
+    }
+
+    if version < 17 {
+        // A session's study task (#102), and whether this stretch ended in a
+        // pause rather than early (#103).
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE focus_sessions ADD COLUMN task TEXT;
+             ALTER TABLE focus_sessions ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
+             PRAGMA user_version = 17;
+             COMMIT;",
+        )
+        .inspect_err(|_| {
+            let _ = conn.execute_batch("ROLLBACK;");
+        })?;
     }
 
     // A focus session left open by a crash or shutdown ends where it was last
@@ -1005,6 +1095,75 @@ pub fn delete_usage_before(conn: &Connection, day: &str) -> rusqlite::Result<usi
     Ok(a + b + c)
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub kind: String,
+}
+
+/// Every category, in the order they were made.
+pub fn categories(conn: &Connection) -> rusqlite::Result<Vec<Category>> {
+    let mut stmt = conn.prepare("SELECT id, name, color, kind FROM categories ORDER BY id")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Category {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            color: r.get(2)?,
+            kind: r.get(3)?,
+        })
+    })?;
+    let out = rows.collect();
+    out
+}
+
+/// A category's ID by name.
+pub fn category_id(conn: &Connection, name: &str) -> rusqlite::Result<i64> {
+    conn.query_row(
+        "SELECT id FROM categories WHERE name = ?1",
+        params![name],
+        |r| r.get(0),
+    )
+}
+
+/// Files an app under a category (None: no category).
+pub fn set_app_category(
+    conn: &Connection,
+    app_id: i64,
+    category_id: Option<i64>,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE applications SET category_id = ?1 WHERE id = ?2",
+        params![category_id, app_id],
+    )?;
+    Ok(())
+}
+
+/// Files a website under a category (None: no category).
+pub fn set_website_category(
+    conn: &Connection,
+    website_id: i64,
+    category_id: Option<i64>,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE websites SET category_id = ?1 WHERE id = ?2",
+        params![category_id, website_id],
+    )?;
+    Ok(())
+}
+
+/// The name an app is shown under.
+pub fn rename_app(conn: &Connection, app_id: i64, name: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE applications SET display_name = ?1 WHERE id = ?2",
+        params![name, app_id],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1170,6 +1329,11 @@ mod tests {
                  ALTER TABLE websites DROP COLUMN cat_hlc; ALTER TABLE websites DROP COLUMN cat_version;
                  ALTER TABLE websites DROP COLUMN cat_synced;
                  UPDATE block_profiles SET sites = '[\"x.com\"]' WHERE name = 'Work Mode';
+                 ALTER TABLE usage_limits DROP COLUMN label; ALTER TABLE usage_limits DROP COLUMN members;
+                 DROP TABLE focus_events;
+                 ALTER TABLE usage_limits DROP COLUMN day_secs; ALTER TABLE usage_limits DROP COLUMN period;
+                 DROP TABLE urges;
+                 ALTER TABLE focus_sessions DROP COLUMN task; ALTER TABLE focus_sessions DROP COLUMN paused;
                  PRAGMA user_version = 8;",
             )
             .unwrap();
@@ -1391,5 +1555,41 @@ mod tests {
             )
             .unwrap();
         assert_eq!(cat, "Gaming");
+    }
+
+    #[test]
+    fn categories_and_what_apps_are_filed_under() {
+        let conn = open_in_memory().unwrap();
+        let all = categories(&conn).unwrap();
+        assert_eq!(all.len(), crate::categories::DEFAULT_CATEGORIES.len());
+        assert_eq!(all[0].name, "Productivity");
+        let study = category_id(&conn, "Study").unwrap();
+        assert!(category_id(&conn, "No such category").is_err());
+
+        let t = NaiveDate::from_ymd_opt(2026, 11, 18)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        let (app, _) = get_or_create_app(&conn, "anki.exe", "", || "anki".into(), t).unwrap();
+        set_app_category(&conn, app, Some(study)).unwrap();
+        rename_app(&conn, app, "Anki").unwrap();
+        let (name, cat): (String, Option<i64>) = conn
+            .query_row(
+                "SELECT display_name, category_id FROM applications WHERE id = ?1",
+                params![app],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((name.as_str(), cat), ("Anki", Some(study)));
+        let site = get_or_create_website(&conn, "ankiweb.net", t).unwrap();
+        set_website_category(&conn, site, None).unwrap();
+        let cat: Option<i64> = conn
+            .query_row(
+                "SELECT category_id FROM websites WHERE id = ?1",
+                params![site],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(cat, None);
     }
 }

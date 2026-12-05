@@ -14,7 +14,7 @@
 
 use crate::analytics::fmt_day;
 use crate::db;
-use chrono::{DateTime, Duration, NaiveDateTime, Utc};
+use chrono::{DateTime, Duration, NaiveDateTime, Timelike, Utc};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
@@ -72,6 +72,12 @@ fn save(conn: &Connection, shift: Option<&Shift>) -> rusqlite::Result<()> {
     db::set_setting(conn, SHIFT_KEY, &v)
 }
 
+/// The local time now, to the whole second (stored durations stay exact).
+pub fn now() -> NaiveDateTime {
+    let t = chrono::Local::now().naive_local();
+    t.with_nanosecond(0).unwrap_or(t)
+}
+
 /// Records that the clock was moved by `secs`; `now` is local time after the move.
 pub fn record(conn: &Connection, now: NaiveDateTime, secs: i64) -> rusqlite::Result<()> {
     let mut shift = load(conn)?.unwrap_or(Shift {
@@ -117,6 +123,11 @@ pub fn limit_days(
     }
     let extra = (today != shift.real_day).then_some(today);
     Ok((shift.real_day, extra))
+}
+
+/// The day limits and their "+15 min" extensions count against right now.
+pub fn limit_day(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<String> {
+    Ok(limit_days(conn, now)?.0)
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-import { WIDGETS, el, fetchSummary, hasHostAccess, loadLayout, requestHostAccess } from "./usage.js";
+import { WIDGETS, addProblem, checkSteps, el, fetchSummary, hasHostAccess, loadLayout, renderPairing, requestHostAccess } from "./usage.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -21,6 +21,11 @@ async function renderProblem(error) {
       }
     });
     root.append(el("p", { class: "muted" }, "Your browser hasn't allowed this extension to talk to the FocusTrack app on this computer."), btn);
+    return;
+  }
+  if (error === "not paired") {
+    setStatus("warn", "Not paired");
+    renderPairing(root, render);
     return;
   }
   setStatus("off", "Can't reach the app");
@@ -74,7 +79,45 @@ $("open-panel").addEventListener("click", async () => {
   window.close();
 });
 
+// LeetCode (#107, #108): add the problem in this tab to FocusTrack's list, and
+// allow reading results there. Nothing on the page is read here: the tab's
+// address and title are enough.
+async function renderLeetcode() {
+  const root = $("leetcode");
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const slug = (tab?.url ?? "").match(/^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)/)?.[1];
+  if (!slug) return;
+  const note = el("p", { class: "small muted" });
+  const parts = [];
+  const steps = await checkSteps();
+  const open = el("button", { type: "button", class: "btn wide" }, steps[0].ok ? "Result check: details" : "Let FocusTrack check my results");
+  open.addEventListener("click", () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL("allow.html") });
+    window.close();
+  });
+  parts.push(open, el("p", { class: "small muted" }, (steps.find((x) => !x.ok) ?? steps.at(-1)).text));
+  const title = (tab.title ?? "").replace(/\s*[-–|]\s*LeetCode.*$/i, "").trim();
+  parts.push(el("p", { class: "small" }, "Add this problem to FocusTrack:"));
+  const row = el("div", { class: "row" });
+  for (const difficulty of ["easy", "medium", "hard"]) {
+    const b = el("button", { type: "button", class: "btn secondary" }, difficulty[0].toUpperCase() + difficulty.slice(1));
+    b.addEventListener("click", async () => {
+      try {
+        await addProblem(slug, title, difficulty);
+        note.textContent = "Added.";
+        row.remove();
+      } catch (e) {
+        note.textContent = e.message;
+      }
+    });
+    row.append(b);
+  }
+  root.replaceChildren(...parts, row, note);
+  root.hidden = false;
+}
+
 setStatus("", "Checking…");
 render();
+renderLeetcode().catch(() => {});
 // Also nudge the background heartbeat so tracking and blocking catch up.
 chrome.runtime.sendMessage({ type: "refresh" }).catch(() => {});

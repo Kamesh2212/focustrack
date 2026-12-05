@@ -13,6 +13,7 @@ const MAX_BODY: usize = 200_000;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Note {
     pub id: i64,
     pub notebook: String,
@@ -26,6 +27,7 @@ pub struct Note {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Notebook {
     pub name: String,
     pub count: i64,
@@ -163,6 +165,7 @@ pub fn delete(conn: &Connection, id: i64) -> rusqlite::Result<()> {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Resource {
     pub id: i64,
     pub title: String,

@@ -17,6 +17,16 @@ export interface DayTotal {
   idleSecs: number;
 }
 
+/** Activity in one calendar month (#30). */
+export interface MonthTotal {
+  /** YYYY-MM */
+  month: string;
+  activeSecs: number;
+  idleSecs: number;
+  /** Days with any active time. */
+  activeDays: number;
+}
+
 export type CategoryKind = "productive" | "neutral" | "distracting";
 
 export interface AppUsage {
@@ -78,6 +88,24 @@ export interface LimitStatus {
   reach: LimitReach;
   /** With reach "all": the part of usedSecs from other devices. */
   othersSecs: number;
+  /** App groups (#6): the group's name. */
+  label: string | null;
+  /** The group's other apps and websites: they count toward this limit and are blocked with it. */
+  members: LimitMember[];
+  /** #31: the limit as set (dailyLimitSecs is today's, after a weekday's own limit). */
+  baseLimitSecs: number;
+  /** Seven optional limits in seconds, Monday first (null: the usual limit). Empty: none. */
+  daySecs: (number | null)[];
+  /** "week": a budget for Monday to Sunday. */
+  period: LimitPeriod;
+}
+
+export type LimitPeriod = "day" | "week";
+
+/** An app (exe or Android package) or website in a limit's group. */
+export interface LimitMember {
+  kind: "app" | "website";
+  key: string;
 }
 
 export type LimitReach = "device" | "all";
@@ -211,6 +239,8 @@ export interface Settings {
   notificationsEnabled: boolean;
   /** A motivational quote when something is blocked. */
   showQuotes: boolean;
+  /** Timers in Windows' media card. */
+  mediaCard: boolean;
   breakReminderMins: number;
   websiteTracking: boolean;
   overridesPerDay: number;
@@ -219,6 +249,32 @@ export interface Settings {
 }
 
 /** Multi-device sync status (Settings → Account & Sync). */
+/** Pairing the browser extension (#16). */
+export interface PairingStatus {
+  code: string | null;
+  expiresInSecs: number | null;
+  browsers: { id: string; browser: string; paired: string }[];
+  /** An unpaired extension tried to connect in the last 10 minutes. */
+  unpairedRecently: boolean;
+}
+
+/** What quitting FocusTrack would interrupt (#10). */
+export interface QuitGuardInfo {
+  kind: "session" | "focus_first" | "schedule";
+  label: string;
+  rule: "allow" | "confirm" | "strict";
+  /** Strict: seconds left after asking, or null before asking. */
+  waitSecs: number | null;
+  phrase: string;
+}
+
+/** A focus session interrupted by quitting or closing FocusTrack (#10). */
+export interface FocusEvent {
+  at: string;
+  kind: "quit" | "closed";
+  label: string;
+}
+
 /** A newer FocusTrack (#20). */
 export interface UpdateInfo {
   current: string;
@@ -290,6 +346,115 @@ export interface FocusPlan {
   subject: string | null;
   goalText: string | null;
   goalId: number | null;
+  /** Study task (#102). */
+  task: string | null;
+  taskTitle: string | null;
+}
+
+export interface Challenge {
+  id: string;
+  track: string;
+  item: string;
+  title: string;
+  difficulty: string;
+  topics: string[];
+  url: string;
+  start: string;
+  end: string | null;
+  limitMins: number;
+  outcome: "running" | "accepted" | "not_accepted" | "timed_out" | "given_up";
+  verified: boolean;
+  /** The device it runs on. */
+  device: string;
+  /** LeetCode's last result while it runs. */
+  last: string | null;
+  /** What solving it opens. */
+  unlock: { kind: "app" | "site"; key: string; name: string } | null;
+}
+
+export interface Problem {
+  id: string;
+  title: string;
+  difficulty: string;
+  topics: string[];
+  own: boolean;
+  deleted: boolean;
+  attempts: number;
+  solved: boolean;
+}
+
+export interface UnlockConfig {
+  enabled: boolean;
+  /** Any of these, easiest first: "easy" | "medium" | "hard". */
+  difficulties: string[];
+  topic: string;
+  perDay: number;
+}
+
+export interface UnlockStatus {
+  config: UnlockConfig;
+  /** A FocusTrack browser extension is connected. */
+  extension: boolean;
+  /** The extension can read LeetCode results. */
+  checker: boolean;
+  left: number | null;
+  reason: string | null;
+}
+
+export interface ChallengeData {
+  tracks: { id: string; name: string; topics: string[]; count: number }[];
+  active: Challenge | null;
+  history: Challenge[];
+}
+
+export interface StudySubject {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  weeklyGoalMins: number | null;
+  archived: boolean;
+  aliases: string[];
+  deleted: boolean;
+  todaySecs: number;
+  weekSecs: number;
+  totalSecs: number;
+}
+
+export interface StudyTask {
+  id: string;
+  subjectId: string | null;
+  title: string;
+  due: string | null;
+  notes: string;
+  doneAt: string | null;
+  deleted: boolean;
+  totalSecs: number;
+}
+
+export interface StudyEntry {
+  id: string;
+  start: string;
+  end: string;
+  subjectId: string | null;
+  taskId: string | null;
+  note: string;
+  deleted: boolean;
+  /** Without what was tracked already or overlaps another entry. */
+  countedSecs: number;
+}
+
+export interface StudyData {
+  subjects: StudySubject[];
+  tasks: StudyTask[];
+  entries: StudyEntry[];
+  todaySecs: number;
+  weekSecs: number;
+  weekTrackedSecs: number;
+  weekManualSecs: number;
+  streakDays: number;
+  bestStreak: number;
+  days: { day: string; trackedSecs: number; manualSecs: number }[];
 }
 
 export interface FocusStatus {
@@ -313,6 +478,8 @@ export interface FocusStatus {
   plan: FocusPlan;
   /** Running on several devices. */
   run: FocusRun | null;
+  paused: boolean;
+  canPause: boolean;
 }
 
 export interface FocusRun {
@@ -332,6 +499,96 @@ export interface FocusFirstConfig {
   profile: string | null;
   weekdaysOnly: boolean;
   skippedDay: string | null;
+  /** The devices it applies on (sync IDs); empty: every device. */
+  devices: string[];
+}
+
+/** #34: progress. */
+export interface Streak {
+  kind: "focus" | "limits";
+  days: number;
+  best: number;
+  available: boolean;
+}
+
+export interface Achievement {
+  id: string;
+  title: string;
+  detail: string;
+  earned: boolean;
+  /** 0 to 1 */
+  progress: number;
+}
+
+export interface WeekReview {
+  from: string;
+  to: string;
+  partial: boolean;
+  activeSecs: number;
+  prevActiveSecs: number;
+  productiveSecs: number;
+  prevProductiveSecs: number;
+  distractingSecs: number;
+  prevDistractingSecs: number;
+  focusSecs: number;
+  focusSessions: number;
+  urgesResisted: number;
+  urges: number;
+  bestDay: [string, number] | null;
+  changes: { name: string; secs: number; prevSecs: number; pct: number }[];
+  goalMins: number | null;
+}
+
+export interface ProgressData {
+  streaks: Streak[];
+  achievements: Achievement[];
+  thisWeek: WeekReview;
+  lastWeek: WeekReview;
+}
+
+/** #32: the breathing pause before distracting apps and sites. */
+export interface PauseConfig {
+  enabled: boolean;
+  secs: number;
+  allowMins: number;
+}
+
+export interface PauseRequest {
+  key: string;
+  name: string;
+  secs: number;
+  allowMins: number;
+  /** Urges so far today. */
+  today: number;
+}
+
+export interface UrgeSummary {
+  blocked: number;
+  resisted: number;
+  opened: number;
+  top: { name: string; kind: "app" | "site"; count: number }[];
+  days: [string, number][];
+}
+
+/** #31: block with a profile at set times. */
+export interface Schedule {
+  id: string;
+  name: string;
+  /** "HH:MM" */
+  start: string;
+  /** "HH:MM"; earlier than start: ends the next morning. */
+  end: string;
+  /** Seven days, Monday first: the days it starts on. */
+  days: boolean[];
+  /** Blocking profile's record ID. */
+  profile: string | null;
+  enabled: boolean;
+}
+
+export interface ScheduleStatus {
+  schedules: Schedule[];
+  active: { id: string; name: string; until: string; profileId: number; profileName: string } | null;
+  profiles: { uuid: string; name: string }[];
 }
 
 export interface FocusFirstStatus {
@@ -359,6 +616,8 @@ export interface FocusRecord {
   plannedSecs: number;
   actualSecs: number;
   completed: boolean;
+  /** This stretch ended in a pause. */
+  paused: boolean;
 }
 
 export interface FocusOverview {
@@ -413,6 +672,8 @@ export interface AppRef {
   name: string;
   exeName: string;
   category: string;
+  /** Full path when known; identifies generic exes and launcher folders. */
+  path: string | null;
 }
 
 export interface BlockPreview {

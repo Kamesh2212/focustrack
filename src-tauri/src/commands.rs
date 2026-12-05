@@ -4,12 +4,11 @@ use crate::analytics::{self as an, AppUsage, CategoryUsage, DayTotal, SiteUsage}
 use crate::browser;
 use crate::db;
 use crate::limits::{self, LimitStatus};
-use crate::tracker::LiveStatus;
+use crate::state::LiveStatus;
 use crate::AppState;
 #[cfg(desktop)]
 use crate::TrayPause;
 use chrono::{Datelike, Duration, Local, Weekday};
-use rusqlite::params;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Manager, State};
@@ -24,10 +23,22 @@ fn autostart_enabled(_app: &AppHandle) -> bool {
     false
 }
 
-type CmdResult<T> = Result<T, String>;
+use crate::cmd_error::CmdError;
 
-fn err<E: std::fmt::Display>(e: E) -> String {
-    e.to_string()
+type CmdResult<T> = Result<T, CmdError>;
+
+/// Apps and sites listed on the dashboard, and in a report.
+const DASHBOARD_TOP: usize = 8;
+const REPORT_TOP: usize = 25;
+/// The dashboard's widget layout is a small JSON list; anything bigger is refused.
+const MAX_LAYOUT_BYTES: usize = 4000;
+/// A shared focus session names at most this many devices, each by a short ID.
+const MAX_SESSION_DEVICES: usize = 50;
+const MAX_DEVICE_ID_BYTES: usize = 64;
+
+/// Turns a module's error into what the command answers (see `cmd_error.rs`).
+fn err<E: Into<CmdError>>(e: E) -> CmdError {
+    e.into()
 }
 
 macro_rules! conn {
@@ -40,6 +51,7 @@ macro_rules! conn {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Dashboard {
     pub today: String,
     pub screen_secs: i64,
@@ -105,8 +117,16 @@ pub fn get_dashboard(state: State<'_, AppState>, device: Option<String>) -> CmdR
         session_count: an::count_sessions(&spans, an::SESSION_GAP_SECS),
         productive_secs: productive,
         distracting_secs: distracting,
-        top_apps: apps.into_iter().filter(|a| a.secs > 0).take(8).collect(),
-        top_sites: sites.into_iter().filter(|s| s.secs > 0).take(8).collect(),
+        top_apps: apps
+            .into_iter()
+            .filter(|a| a.secs > 0)
+            .take(DASHBOARD_TOP)
+            .collect(),
+        top_sites: sites
+            .into_iter()
+            .filter(|s| s.secs > 0)
+            .take(DASHBOARD_TOP)
+            .collect(),
         site_secs,
         categories,
         week,
@@ -124,15 +144,6 @@ pub fn get_live_status(state: State<'_, AppState>) -> LiveStatus {
 }
 
 // ---------------------------------------------------------- applications
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Category {
-    pub id: i64,
-    pub name: String,
-    pub color: String,
-    pub kind: String,
-}
 
 /// Apps in the range. `combine`: the same app on several platforms is one row,
 /// with each device's part (#63); `device` limits it to some devices.
@@ -171,23 +182,9 @@ pub fn get_devices(
 }
 
 #[tauri::command]
-pub fn get_categories(state: State<'_, AppState>) -> CmdResult<Vec<Category>> {
+pub fn get_categories(state: State<'_, AppState>) -> CmdResult<Vec<db::Category>> {
     let conn = conn!(state);
-    let mut stmt = conn
-        .prepare("SELECT id, name, color, kind FROM categories ORDER BY id")
-        .map_err(err)?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok(Category {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                color: r.get(2)?,
-                kind: r.get(3)?,
-            })
-        })
-        .map_err(err)?;
-    let out: Result<Vec<_>, _> = rows.collect();
-    out.map_err(err)
+    db::categories(&conn).map_err(err)
 }
 
 #[tauri::command]
@@ -197,12 +194,7 @@ pub fn set_app_category(
     category_id: Option<i64>,
 ) -> CmdResult<()> {
     let conn = conn!(state);
-    conn.execute(
-        "UPDATE applications SET category_id = ?1 WHERE id = ?2",
-        params![category_id, app_id],
-    )
-    .map_err(err)?;
-    Ok(())
+    db::set_app_category(&conn, app_id, category_id).map_err(err)
 }
 
 #[tauri::command]
@@ -212,18 +204,14 @@ pub fn rename_app(state: State<'_, AppState>, app_id: i64, name: String) -> CmdR
         return Err("Name cannot be empty".into());
     }
     let conn = conn!(state);
-    conn.execute(
-        "UPDATE applications SET display_name = ?1 WHERE id = ?2",
-        params![name, app_id],
-    )
-    .map_err(err)?;
-    Ok(())
+    db::rename_app(&conn, app_id, name).map_err(err)
 }
 
 // --------------------------------------------------------------- reports
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Report {
     pub from: String,
     pub to: String,
@@ -321,8 +309,16 @@ pub fn get_report(
         distracting_secs: distracting,
         peak_hour,
         days,
-        apps: apps.into_iter().filter(|a| a.secs > 0).take(25).collect(),
-        sites: sites.into_iter().filter(|s| s.secs > 0).take(25).collect(),
+        apps: apps
+            .into_iter()
+            .filter(|a| a.secs > 0)
+            .take(REPORT_TOP)
+            .collect(),
+        sites: sites
+            .into_iter()
+            .filter(|s| s.secs > 0)
+            .take(REPORT_TOP)
+            .collect(),
         site_secs,
         categories,
         productivity,
@@ -337,74 +333,19 @@ pub fn get_report(
     })
 }
 
+/// Activity per month for the last year (Reports, #30).
+#[tauri::command]
+pub fn get_monthly(
+    state: State<'_, AppState>,
+    device: Option<String>,
+) -> CmdResult<Vec<an::MonthTotal>> {
+    let conn = conn!(state);
+    let ids = an::device_filter(&conn, device.as_deref()).map_err(err)?;
+    let _view = db::device_view(&conn, ids.as_deref()).map_err(err)?;
+    an::monthly_totals(&conn, Local::now().date_naive(), 12).map_err(err)
+}
+
 // --------------------------------------------------------------- history
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionRow {
-    pub id: i64,
-    pub app_name: String,
-    pub exe_name: String,
-    pub category: String,
-    pub color: String,
-    pub day: String,
-    pub start: String,
-    pub end: String,
-    pub secs: i64,
-}
-
-const SITE_HISTORY_SQL: &str = "
-    SELECT s.id, w.domain, s.browser, COALESCE(c.name, 'Other'), COALESCE(c.color, '#94a3b8'),
-           s.day, s.start_time, s.end_time, s.duration_secs
-    FROM website_sessions s
-    JOIN websites w ON w.id = s.website_id
-    LEFT JOIN categories c ON c.id = w.category_id
-    WHERE s.day BETWEEN ?1 AND ?2 AND s.duration_secs > 0
-      AND (?3 = '' OR w.domain LIKE '%' || ?3 || '%' OR c.name LIKE '%' || ?3 || '%')
-    ORDER BY s.start_time DESC
-    LIMIT ?4";
-
-const HISTORY_SQL: &str = "
-    SELECT s.id, a.display_name, a.exe_name, COALESCE(c.name, 'Other'), COALESCE(c.color, '#94a3b8'),
-           s.day, s.start_time, s.end_time, s.duration_secs
-    FROM usage_sessions s
-    JOIN applications a ON a.id = s.app_id
-    LEFT JOIN categories c ON c.id = a.category_id
-    WHERE s.day BETWEEN ?1 AND ?2 AND s.duration_secs > 0
-      AND (?3 = '' OR a.display_name LIKE '%' || ?3 || '%' OR a.exe_name LIKE '%' || ?3 || '%'
-           OR c.name LIKE '%' || ?3 || '%')
-    ORDER BY s.start_time DESC
-    LIMIT ?4";
-
-fn query_history(
-    conn: &rusqlite::Connection,
-    websites: bool,
-    from: &str,
-    to: &str,
-    search: &str,
-    limit: i64,
-) -> rusqlite::Result<Vec<SessionRow>> {
-    let mut stmt = conn.prepare(if websites {
-        SITE_HISTORY_SQL
-    } else {
-        HISTORY_SQL
-    })?;
-    let rows = stmt.query_map(params![from, to, search.trim(), limit], |r| {
-        Ok(SessionRow {
-            id: r.get(0)?,
-            app_name: r.get(1)?,
-            exe_name: r.get(2)?,
-            category: r.get(3)?,
-            color: r.get(4)?,
-            day: r.get(5)?,
-            start: r.get(6)?,
-            end: r.get(7)?,
-            secs: r.get(8)?,
-        })
-    })?;
-    let out = rows.collect();
-    out
-}
 
 #[tauri::command]
 pub fn get_history(
@@ -414,12 +355,12 @@ pub fn get_history(
     search: Option<String>,
     limit: Option<i64>,
     kind: Option<String>,
-) -> CmdResult<Vec<SessionRow>> {
+) -> CmdResult<Vec<an::SessionRow>> {
     an::parse_day(&from)?;
     an::parse_day(&to)?;
     let conn = conn!(state);
     let websites = kind.as_deref() == Some("websites");
-    query_history(
+    an::history(
         &conn,
         websites,
         &from,
@@ -453,7 +394,7 @@ pub fn export_csv(
     let websites = kind.as_deref() == Some("websites");
     let rows = {
         let conn = conn!(state);
-        query_history(
+        an::history(
             &conn,
             websites,
             &from,
@@ -496,6 +437,7 @@ pub fn export_csv(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Settings {
     pub paused: bool,
     pub idle_threshold_secs: u64,
@@ -505,6 +447,8 @@ pub struct Settings {
     pub notifications_enabled: bool,
     /// A motivational quote when something is blocked (#49).
     pub show_quotes: bool,
+    /// Timers in Windows' media card.
+    pub media_card: bool,
     pub break_reminder_mins: u64,
     pub website_tracking: bool,
     pub overrides_per_day: i64,
@@ -525,6 +469,9 @@ pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Set
         data_dir: state.data_dir.to_string_lossy().into_owned(),
         notifications_enabled: s.notifications_enabled,
         show_quotes: crate::quotes::enabled(),
+        media_card: db::get_setting(&conn, crate::mediacard::SETTING)
+            .map_err(err)?
+            .is_none_or(|v| v != "0"),
         break_reminder_mins: s.break_reminder_mins,
         website_tracking: s.website_tracking,
         overrides_per_day: s.overrides_per_day,
@@ -556,7 +503,7 @@ pub fn set_goal_reminder(state: State<'_, AppState>, time: String) -> CmdResult<
 
 #[tauri::command]
 pub fn set_dashboard_layout(state: State<'_, AppState>, layout: String) -> CmdResult<()> {
-    if layout.len() > 4000
+    if layout.len() > MAX_LAYOUT_BYTES
         || serde_json::from_str::<serde_json::Value>(&layout)
             .map(|v| !v.is_array())
             .unwrap_or(true)
@@ -627,7 +574,7 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> CmdResult<()> {
 #[tauri::command]
 pub fn set_theme(state: State<'_, AppState>, theme: String) -> CmdResult<()> {
     if !["system", "light", "dark"].contains(&theme.as_str()) {
-        return Err(format!("unknown theme: {theme}"));
+        return Err(format!("unknown theme: {theme}").into());
     }
     let conn = conn!(state);
     db::set_setting(&conn, "theme", &theme).map_err(err)
@@ -667,6 +614,18 @@ pub fn set_notifications_enabled(state: State<'_, AppState>, enabled: bool) -> C
     .map_err(err)
 }
 
+/// Timers in Windows' media card, or not.
+#[tauri::command]
+pub fn set_media_card(state: State<'_, AppState>, enabled: bool) -> CmdResult<()> {
+    let conn = conn!(state);
+    db::set_setting(
+        &conn,
+        crate::mediacard::SETTING,
+        if enabled { "1" } else { "0" },
+    )
+    .map_err(err)
+}
+
 /// Focus first: today's progress and the setting.
 #[tauri::command]
 pub fn get_focus_first(state: State<'_, AppState>) -> CmdResult<crate::focusfirst::Status> {
@@ -685,22 +644,7 @@ pub fn set_focus_first(
     let now = Local::now().naive_local();
     // The UI knows profiles by their local ID; the setting keeps the synced one.
     if let Some(id) = profile_id {
-        config.profile = conn
-            .query_row(
-                "SELECT uuid FROM block_profiles WHERE id = ?1",
-                params![id],
-                |r| r.get(0),
-            )
-            .map(Some)
-            .or_else(|e| {
-                if e == rusqlite::Error::QueryReturnedNoRows {
-                    Ok(None)
-                } else {
-                    Err(e)
-                }
-            })
-            .map_err(err)?
-            .flatten();
+        config.profile = crate::profiles::uuid(&conn, id).map_err(err)?;
     }
     crate::focusfirst::set(&conn, config, phrase.as_deref(), now)?;
     let (st, _) = crate::focus::refresh_focus_first(&conn, &state.shared, now).map_err(err)?;
@@ -753,7 +697,7 @@ pub fn set_website_tracking(state: State<'_, AppState>, enabled: bool) -> CmdRes
 
 #[tauri::command]
 pub fn send_test_notification(app: AppHandle) {
-    limits::notify(
+    crate::notify::send(
         &app,
         "FocusTrack notifications are on",
         "This is how limit warnings and break reminders will look.",
@@ -785,16 +729,12 @@ pub fn set_website_category(
     category_id: Option<i64>,
 ) -> CmdResult<()> {
     let conn = conn!(state);
-    conn.execute(
-        "UPDATE websites SET category_id = ?1 WHERE id = ?2",
-        params![category_id, website_id],
-    )
-    .map_err(err)?;
-    Ok(())
+    db::set_website_category(&conn, website_id, category_id).map_err(err)
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BrowserConn {
     pub browser: String,
     pub last_seen_secs: i64,
@@ -803,6 +743,7 @@ pub struct BrowserConn {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BrowserStatus {
     pub server_running: bool,
     pub port: u16,
@@ -872,6 +813,7 @@ pub fn get_browser_status(state: State<'_, AppState>) -> BrowserStatus {
 /// Blocking sites in every browser through the hosts file (#9).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct SystemBlocking {
     pub enabled: bool,
     /// Running as administrator (Administrator mode), which editing the hosts file needs.
@@ -939,69 +881,53 @@ pub fn set_limit(
     action: String,
     enabled: bool,
     reach: Option<String>,
+    label: Option<String>,
+    members: Option<Vec<crate::limits::LimitMember>>,
+    day_secs: Option<Vec<Option<i64>>>,
+    period: Option<String>,
 ) -> CmdResult<()> {
-    let reach = reach.unwrap_or_else(|| "device".into());
-    if reach != "device" && reach != "all" {
-        return Err("A limit applies to this device or all devices".into());
-    }
-    if !crate::limits::ACTIONS.contains(&action.as_str()) {
-        return Err(format!("unknown limit action: {action}"));
-    }
-    if target_type != "app" && target_type != "website" {
-        return Err("target must be an app or a website".into());
-    }
-    if !(60..=24 * 3600).contains(&daily_limit_secs) {
-        return Err("Limit must be between 1 minute and 24 hours".into());
-    }
-    if !(10..=99).contains(&warn_pct) {
-        return Err("Warning must be between 10% and 99%".into());
-    }
     let conn = conn!(state);
-    conn.execute(
-        "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, warn_pct, block, action, enabled, reach)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-         ON CONFLICT(target_type, target_id) DO UPDATE SET
-           daily_limit_secs = excluded.daily_limit_secs, warn_pct = excluded.warn_pct,
-           block = excluded.block, action = excluded.action, enabled = excluded.enabled,
-           reach = excluded.reach",
-        params![target_type, target_id, daily_limit_secs, warn_pct, action != "notify", action, enabled, reach],
-    )
-    .map_err(err)?;
-    let id: i64 = conn
-        .query_row(
-            "SELECT id FROM usage_limits WHERE target_type = ?1 AND target_id = ?2",
-            params![target_type, target_id],
-            |r| r.get(0),
-        )
-        .map_err(err)?;
-    // A changed limit may need to warn again today.
-    db::clear_limit_notifications(&conn, id).map_err(err)
+    let limit = limits::LimitInput {
+        target_type,
+        target_id,
+        daily_limit_secs,
+        warn_pct,
+        action,
+        enabled,
+        reach,
+        label,
+        members,
+        day_secs,
+        period,
+    };
+    limits::save(&conn, limit).map_err(err)
 }
 
 /// Adds 15 minutes to a limit for today (limited number per day).
 #[tauri::command]
 pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
-    let day = limits::limit_day(&conn, Local::now().naive_local()).map_err(err)?;
+    let day = crate::clock::limit_day(&conn, Local::now().naive_local()).map_err(err)?;
     let per_day = db::load_settings(&conn).map_err(err)?.overrides_per_day;
     crate::limits::override_limit(&conn, id, &day, per_day)?;
     // Unblock right away rather than waiting for the next limits check.
-    let key: Option<String> = conn
-        .query_row(
-            "SELECT COALESCE(a.exe_name, w.domain) FROM usage_limits l
-             LEFT JOIN applications a ON l.target_type = 'app' AND a.id = l.target_id
-             LEFT JOIN websites w ON l.target_type = 'website' AND w.id = l.target_id WHERE l.id = ?1",
-            params![id],
-            |r| r.get(0),
-        )
-        .map_err(err)?;
+    let key = limits::target_key(&conn, id).map_err(err)?;
     if let Some(k) = key {
+        // The limit's own app or site and its group's (#6).
+        let group = limits::current_status(&conn, Local::now().naive_local())
+            .ok()
+            .and_then(|all| all.into_iter().find(|l| l.id == id));
+        let mut apps: Vec<String> = vec![k.to_ascii_lowercase()];
+        let mut sites: Vec<String> = vec![k.to_ascii_lowercase()];
+        if let Some(l) = group {
+            apps.extend(l.app_targets().into_iter().map(|t| t.exe));
+            sites.extend(l.site_keys());
+        }
         if let Ok(mut b) = state.shared.app_blocks.lock() {
-            let k = k.to_ascii_lowercase();
-            b.limit.retain(|(t, _)| t.exe != k);
+            b.limit.retain(|(t, _)| !apps.contains(&t.exe));
         }
         if let Ok(mut b) = state.shared.blocklist.lock() {
-            b.retain(|d| *d != k);
+            b.retain(|d| !sites.contains(d));
         }
     }
     Ok(())
@@ -1010,9 +936,7 @@ pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
 #[tauri::command]
 pub fn delete_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
-    conn.execute("DELETE FROM usage_limits WHERE id = ?1", params![id])
-        .map_err(err)?;
-    db::clear_limit_notifications(&conn, id).map_err(err)
+    limits::delete(&conn, id).map_err(err)
 }
 
 // -------------------------------------------------------- installed apps
@@ -1050,6 +974,7 @@ pub fn ensure_app(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FocusOverview {
     pub active: Option<crate::focus::FocusStatus>,
     pub today_secs: i64,
@@ -1080,7 +1005,7 @@ pub fn get_focus(state: State<'_, AppState>, mode: Option<String>) -> CmdResult<
         week_sessions,
         streak_days: crate::focus::streak(&conn, today).map_err(err)?,
         history: crate::focus::history(&conn, m, 30).map_err(err)?,
-        stop_phrase: crate::focus::STOP_PHRASE.into(),
+        stop_phrase: crate::profiles::STOP_PHRASE.into(),
     })
 }
 
@@ -1095,12 +1020,222 @@ pub async fn preview_profile(
         .await
         .map_err(err)?;
     let conn = conn!(state);
-    crate::focus::preview(&conn, profile_id).map(|(_, p)| p)
+    crate::profiles::preview(&conn, profile_id)
+        .map(|(_, p)| p)
+        .map_err(err)
+}
+
+#[tauri::command]
+pub fn pause_focus(state: State<'_, AppState>) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::focus::pause(&conn, &state.shared, Local::now().naive_local())?;
+    state.sync.wake();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn unpause_focus(state: State<'_, AppState>) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::focus::unpause(&conn, &state.shared, Local::now().naive_local()).map_err(err)
+}
+
+// ---------------------------------------------------- study (#101, #102, #104)
+
+#[tauri::command]
+pub fn get_study(state: State<'_, AppState>) -> CmdResult<crate::study::Overview> {
+    let conn = conn!(state);
+    crate::study::overview(&conn, Local::now().date_naive()).map_err(err)
+}
+
+#[tauri::command]
+pub fn save_study_subject(
+    state: State<'_, AppState>,
+    subject: crate::study::Subject,
+) -> CmdResult<crate::study::Subject> {
+    let conn = conn!(state);
+    let s = crate::study::save_subject(&conn, subject)?;
+    state.sync.wake();
+    Ok(s)
+}
+
+#[tauri::command]
+pub fn save_study_task(
+    state: State<'_, AppState>,
+    task: crate::study::Task,
+) -> CmdResult<crate::study::Task> {
+    let conn = conn!(state);
+    let t = crate::study::save_task(&conn, task)?;
+    state.sync.wake();
+    Ok(t)
+}
+
+#[tauri::command]
+pub fn save_study_entry(
+    state: State<'_, AppState>,
+    entry: crate::study::Entry,
+) -> CmdResult<crate::study::Entry> {
+    let conn = conn!(state);
+    let e = crate::study::save_entry(&conn, entry, Local::now().naive_local())?;
+    state.sync.wake();
+    Ok(e)
+}
+
+// Learning tracks and timed challenges (#107): computers only.
+
+#[tauri::command]
+pub fn get_challenges(state: State<'_, AppState>) -> CmdResult<crate::challenges::Overview> {
+    let conn = conn!(state);
+    crate::challenges::expire(&conn, Local::now().naive_local())?;
+    crate::challenges::overview(&conn).map_err(err)
+}
+
+/// The challenge running on this device, for the timer pop-up. It doesn't end
+/// challenges whose time is up: the limits thread does, with a notification.
+#[tauri::command]
+pub fn get_running_challenge(
+    state: State<'_, AppState>,
+) -> CmdResult<Option<crate::challenges::Challenge>> {
+    let conn = conn!(state);
+    Ok(crate::challenges::running_here(&conn))
+}
+
+#[tauri::command]
+pub fn start_challenge(
+    state: State<'_, AppState>,
+    choice: crate::challenges::Choice,
+) -> CmdResult<crate::challenges::Challenge> {
+    if cfg!(mobile) {
+        return Err("Challenges are for computers".into());
+    }
+    let conn = conn!(state);
+    let c = crate::challenges::start(&conn, &choice, Local::now().naive_local())?;
+    // The focus thread shows the timer pop-up (see `popup::Follow`).
+    state.sync.wake();
+    Ok(c)
+}
+
+#[tauri::command]
+pub fn finish_challenge(
+    state: State<'_, AppState>,
+    id: String,
+    outcome: String,
+) -> CmdResult<crate::challenges::Challenge> {
+    let conn = conn!(state);
+    let c = crate::challenges::finish(&conn, &id, &outcome, Local::now().naive_local())?;
+    state.sync.wake();
+    Ok(c)
+}
+
+/// Problems that match, for browsing.
+#[tauri::command]
+pub fn find_problems(
+    state: State<'_, AppState>,
+    choice: crate::challenges::Choice,
+    text: String,
+) -> CmdResult<crate::challenges::Found> {
+    let conn = conn!(state);
+    crate::challenges::find(&conn, &choice, &text).map_err(err)
+}
+
+#[tauri::command]
+pub fn add_problem(
+    state: State<'_, AppState>,
+    link: String,
+    difficulty: String,
+) -> CmdResult<crate::challenges::Problem> {
+    let conn = conn!(state);
+    let p = crate::challenges::add(&conn, &link, "", &difficulty, &[])?;
+    state.sync.wake();
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn remove_problem(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::challenges::remove(&conn, &id)?;
+    state.sync.wake();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn swap_challenge(
+    state: State<'_, AppState>,
+    id: String,
+) -> CmdResult<crate::challenges::Challenge> {
+    let conn = conn!(state);
+    crate::challenges::swap(&conn, &id, Local::now().naive_local()).map_err(err)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct UnlockStatus {
+    pub config: crate::challenges::UnlockConfig,
+    /// A FocusTrack browser extension is connected (sent a heartbeat lately).
+    pub extension: bool,
+    /// The browser extension can read LeetCode results right now.
+    pub checker: bool,
+    pub left: Option<i64>,
+    /// Why there can't be one now.
+    pub reason: Option<String>,
+}
+
+fn unlock_status(conn: &rusqlite::Connection, state: &AppState) -> CmdResult<UnlockStatus> {
+    let now = Local::now().naive_local();
+    let left = crate::challenges::unlock_left(conn, now);
+    Ok(UnlockStatus {
+        config: crate::challenges::unlock_config(conn).map_err(err)?,
+        extension: state.shared.browsers.lock().is_ok_and(|b| {
+            b.values()
+                .any(|r| (now - r.at).num_seconds() < crate::browser::FRESH_SECS)
+        }),
+        checker: state.shared.checker_seen.lock().is_ok_and(|c| {
+            c.is_some_and(|t| (now - t).num_seconds() < crate::challenges::CHECKER_SECS)
+        }),
+        reason: left.as_ref().err().cloned(),
+        left: left.ok(),
+    })
+}
+
+#[tauri::command]
+pub fn get_unlock(state: State<'_, AppState>) -> CmdResult<UnlockStatus> {
+    let conn = conn!(state);
+    unlock_status(&conn, &state)
+}
+
+#[tauri::command]
+pub fn set_unlock(
+    state: State<'_, AppState>,
+    config: crate::challenges::UnlockConfig,
+    phrase: Option<String>,
+) -> CmdResult<UnlockStatus> {
+    if cfg!(mobile) {
+        return Err("Solve to unlock is for computers".into());
+    }
+    let conn = conn!(state);
+    let now = Local::now().naive_local();
+    crate::challenges::set_unlock_config(&conn, config, phrase.as_deref(), now)?;
+    crate::focus::refresh_focus_first(&conn, &state.shared, now).map_err(err)?;
+    unlock_status(&conn, &state)
+}
+
+/// Deletes a `subject`, `task` or `entry`.
+#[tauri::command]
+pub fn delete_study_item(state: State<'_, AppState>, kind: String, id: String) -> CmdResult<()> {
+    let conn = conn!(state);
+    match kind.as_str() {
+        "subject" => crate::study::delete_subject(&conn, &id)?,
+        "task" => crate::study::delete_task(&conn, &id)?,
+        "entry" => crate::study::delete_entry(&conn, &id)?,
+        _ => return Err("unknown kind".into()),
+    }
+    state.sync.wake();
+    Ok(())
 }
 
 #[tauri::command]
 pub fn request_stop_focus(state: State<'_, AppState>) -> CmdResult<i64> {
-    crate::focus::request_stop(&state.shared)
+    crate::focus::request_stop(&state.shared).map_err(err)
 }
 
 // -------------------------------------------------------------- profiles
@@ -1117,7 +1252,7 @@ pub fn save_profile(
     profile: crate::profiles::Profile,
 ) -> CmdResult<i64> {
     let conn = conn!(state);
-    crate::profiles::save(&conn, &profile)
+    crate::profiles::save(&conn, &profile).map_err(err)
 }
 
 #[tauri::command]
@@ -1136,7 +1271,8 @@ pub async fn start_focus(
     devices: Option<Vec<String>>,
 ) -> CmdResult<crate::focus::FocusStatus> {
     let devices = devices.unwrap_or_default();
-    if devices.len() > 50 || devices.iter().any(|d| d.len() > 64) {
+    if devices.len() > MAX_SESSION_DEVICES || devices.iter().any(|d| d.len() > MAX_DEVICE_ID_BYTES)
+    {
         return Err("Too many devices".into());
     }
     let status = {
@@ -1146,7 +1282,7 @@ pub async fn start_focus(
     if status.run.is_some() {
         state.sync.wake();
     }
-    crate::popup::open(&app);
+    // The focus thread shows the timer pop-up (see `popup::Follow`).
     // Phones with blocking on show their own "… is on" notification (timer and
     // quote) for the whole session instead.
     #[cfg(target_os = "android")]
@@ -1179,7 +1315,7 @@ pub async fn start_focus(
                     &status.plan_ends_at[11..16]
                 )
             });
-        crate::limits::notify(
+        crate::notify::send(
             &app,
             what,
             &format!(
@@ -1189,6 +1325,256 @@ pub async fn start_focus(
         );
     }
     Ok(status)
+}
+
+/// What quitting FocusTrack would interrupt (#10).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "QuitGuardInfo"))]
+pub struct QuitGuard {
+    /// `session` | `focus_first`
+    pub kind: String,
+    pub label: String,
+    /// What ending it early takes: `allow` | `confirm` | `strict` (sessions);
+    /// `confirm` for Focus first.
+    pub rule: String,
+    /// `strict`: seconds left before it can be ended (after asking).
+    pub wait_secs: Option<i64>,
+    pub phrase: String,
+}
+
+/// Quitting during a blocking focus session or Focus first takes a deliberate
+/// step (#10). None when nothing is blocking.
+pub fn quit_guard(app: &AppHandle) -> Option<QuitGuard> {
+    let state = app.state::<AppState>();
+    let now = Local::now().naive_local();
+    if let Ok(f) = state.shared.focus.lock() {
+        if let Some(a) = f.as_ref() {
+            let st = a.status(now);
+            if st.blocking {
+                let rule = a
+                    .profile
+                    .as_ref()
+                    .map_or("allow", |p| p.end_early.as_str())
+                    .to_string();
+                let wait_secs = a
+                    .stop_requested
+                    .map(|t| (crate::profiles::STRICT_WAIT_SECS - (now - t).num_seconds()).max(0));
+                return Some(QuitGuard {
+                    kind: "session".into(),
+                    label: a.plan.label.clone(),
+                    rule,
+                    wait_secs,
+                    phrase: crate::profiles::STOP_PHRASE.into(),
+                });
+            }
+        }
+    }
+    let conn = state.db.lock().ok()?;
+    crate::schedules::standing(&conn, now)
+        .ok()
+        .flatten()
+        .map(|s| QuitGuard {
+            kind: s.kind.into(),
+            label: s.name,
+            rule: "confirm".into(),
+            wait_secs: None,
+            phrase: if s.kind == "focus_first" {
+                crate::focusfirst::GIVE_UP_PHRASE.into()
+            } else {
+                crate::profiles::STOP_PHRASE.into()
+            },
+        })
+}
+
+// ------------------------------------------------------------ progress (#34)
+
+#[tauri::command]
+pub fn get_progress(state: State<'_, AppState>) -> CmdResult<crate::progress::Progress> {
+    let conn = conn!(state);
+    crate::progress::progress(&conn, Local::now().date_naive()).map_err(err)
+}
+
+/// The goal for a week (its Monday): distracting time under `mins`; None clears it.
+#[tauri::command]
+pub fn set_week_goal(state: State<'_, AppState>, week: String, mins: Option<i64>) -> CmdResult<()> {
+    let week = an::parse_day(&week)?;
+    let conn = conn!(state);
+    crate::progress::set_goal(&conn, week, mins)?;
+    state.sync.wake();
+    Ok(())
+}
+
+// ------------------------------------------------------ mindful friction (#32)
+
+#[tauri::command]
+pub fn get_pause(state: State<'_, AppState>) -> CmdResult<crate::mindful::PauseConfig> {
+    let conn = conn!(state);
+    crate::mindful::load(&conn).map_err(err)
+}
+
+#[tauri::command]
+pub fn set_pause(
+    state: State<'_, AppState>,
+    config: crate::mindful::PauseConfig,
+) -> CmdResult<crate::mindful::PauseConfig> {
+    let conn = conn!(state);
+    let c = crate::mindful::set(&conn, config)?;
+    state.sync.wake();
+    Ok(c)
+}
+
+/// The pause window asks what it's pausing.
+#[tauri::command]
+pub fn pause_status(state: State<'_, AppState>) -> Option<crate::state::PauseRequest> {
+    state.shared.pause.lock().ok().and_then(|p| p.clone())
+}
+
+/// "Open it" (for a while) or "Not now".
+#[tauri::command]
+pub fn pause_answer(app: AppHandle, state: State<'_, AppState>, open: bool) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::pause::answer(&app, &conn, &state.shared, open).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_urges(
+    state: State<'_, AppState>,
+    from: String,
+    to: String,
+) -> CmdResult<crate::mindful::UrgeSummary> {
+    let conn = conn!(state);
+    crate::mindful::summary(&conn, &from, &to).map_err(err)
+}
+
+// ------------------------------------------------------------ schedules (#31)
+
+#[tauri::command]
+pub fn get_schedules(state: State<'_, AppState>) -> CmdResult<crate::schedules::Status> {
+    let conn = conn!(state);
+    crate::schedules::status(&conn, Local::now().naive_local()).map_err(err)
+}
+
+/// Saves the schedules; changing one that's blocking now takes the stop phrase.
+#[tauri::command]
+pub fn set_schedules(
+    state: State<'_, AppState>,
+    schedules: Vec<crate::schedules::Schedule>,
+    phrase: Option<String>,
+) -> CmdResult<crate::schedules::Status> {
+    let conn = conn!(state);
+    let now = Local::now().naive_local();
+    let st = crate::schedules::set(&conn, schedules, phrase.as_deref(), now)?;
+    crate::focus::refresh_focus_first(&conn, &state.shared, now).map_err(err)?;
+    state.sync.wake();
+    Ok(st)
+}
+
+#[tauri::command]
+pub fn quit_status(app: AppHandle) -> Option<QuitGuard> {
+    quit_guard(&app)
+}
+
+/// Strict sessions: starts the one-minute wait before quitting is allowed.
+#[tauri::command]
+pub fn request_quit(state: State<'_, AppState>) -> CmdResult<i64> {
+    crate::focus::request_stop(&state.shared).map_err(err)
+}
+
+/// Quits FocusTrack. During a session this ends it early (its rule applies:
+/// the phrase, and the wait for strict sessions) and records it (#10); during
+/// Focus first it takes the phrase.
+#[tauri::command]
+pub fn confirm_quit(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    phrase: Option<String>,
+) -> CmdResult<()> {
+    if let Some(g) = quit_guard(&app) {
+        let now = Local::now().naive_local();
+        let phrase_ok = phrase
+            .as_deref()
+            .is_some_and(|p| p.trim().eq_ignore_ascii_case(&g.phrase));
+        {
+            let conn = conn!(state);
+            if g.kind == "session" {
+                crate::focus::stop(&conn, &state.shared, phrase.as_deref())?;
+            } else if !phrase_ok {
+                return Err(format!("Type \"{}\" to quit during {}", g.phrase, g.label).into());
+            }
+            crate::focus::record_event(&conn, "quit", &g.label, now).map_err(err)?;
+        }
+    }
+    crate::quit(&app);
+    Ok(())
+}
+
+/// Focus sessions interrupted by quitting or closing FocusTrack, last 30 days (#10).
+#[tauri::command]
+pub fn get_focus_events(state: State<'_, AppState>) -> CmdResult<Vec<crate::focus::FocusEvent>> {
+    let conn = conn!(state);
+    let from = (Local::now().date_naive() - chrono::Duration::days(30))
+        .format("%Y-%m-%d")
+        .to_string();
+    crate::focus::events(&conn, &from).map_err(err)
+}
+
+/// Pairing the browser extension (#16).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct PairingStatus {
+    /// The open code, while it's valid.
+    pub code: Option<String>,
+    pub expires_in_secs: Option<i64>,
+    pub browsers: Vec<crate::pairing::PairedBrowser>,
+    /// An unpaired extension tried to connect in the last 10 minutes.
+    pub unpaired_recently: bool,
+}
+
+#[tauri::command]
+pub fn pairing_status(state: State<'_, AppState>) -> CmdResult<PairingStatus> {
+    let now = crate::pairing::now();
+    let (code, expires_in_secs) = state
+        .shared
+        .pairing
+        .lock()
+        .ok()
+        .and_then(|p| {
+            p.as_ref()
+                .filter(|p| p.expires > now)
+                .map(|p| (p.code.clone(), (p.expires - now).num_seconds()))
+        })
+        .map_or((None, None), |(c, s)| (Some(c), Some(s)));
+    let unpaired_recently = state
+        .shared
+        .unpaired_seen
+        .lock()
+        .ok()
+        .and_then(|s| *s)
+        .is_some_and(|t| (now - t).num_minutes() < 10);
+    let conn = conn!(state);
+    Ok(PairingStatus {
+        code,
+        expires_in_secs,
+        browsers: crate::pairing::list(&conn),
+        unpaired_recently,
+    })
+}
+
+/// Opens a pairing: a 6-digit code for the extension, valid for 5 minutes.
+#[tauri::command]
+pub fn start_pairing(state: State<'_, AppState>) -> CmdResult<PairingStatus> {
+    if let Ok(mut p) = state.shared.pairing.lock() {
+        *p = Some(crate::pairing::start(crate::pairing::now()));
+    }
+    pairing_status(state)
+}
+
+#[tauri::command]
+pub fn unpair_browser(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let conn = conn!(state);
+    crate::pairing::remove(&conn, &id).map_err(err)
 }
 
 #[tauri::command]
@@ -1202,14 +1588,10 @@ pub fn show_main_window(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn stop_focus(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    phrase: Option<String>,
-) -> CmdResult<()> {
+pub fn stop_focus(state: State<'_, AppState>, phrase: Option<String>) -> CmdResult<()> {
     let conn = conn!(state);
     crate::focus::stop(&conn, &state.shared, phrase.as_deref())?;
-    crate::popup::close(&app);
+    // The focus thread removes the pop-up unless a challenge still runs.
     state.sync.wake();
     Ok(())
 }
@@ -1233,64 +1615,16 @@ pub fn set_goal(
     enabled: bool,
     title: Option<String>,
 ) -> CmdResult<()> {
-    if !crate::goals::KINDS.contains(&kind.as_str()) {
-        return Err(format!("unknown goal type: {kind}"));
-    }
-    let title = title
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty());
-    if title.as_ref().is_some_and(|t| t.len() > 120) {
-        return Err("Keep the goal name under 120 characters".into());
-    }
-    if kind == "custom" && title.is_none() {
-        return Err("Describe the goal, e.g. \"Read 20 pages\"".into());
-    }
-    let needs_category = kind.ends_with("_category");
-    if needs_category != category_id.is_some() {
-        return Err(if needs_category {
-            "Choose a category".into()
-        } else {
-            "This goal has no category".into()
-        });
-    }
-    let valid = match kind.as_str() {
-        "custom" => true,
-        "min_focus_sessions" => (1..=20).contains(&target),
-        _ => (60..=24 * 3600).contains(&target),
-    };
-    let target = if kind == "custom" { 0 } else { target };
-    if !valid {
-        return Err("That target is out of range".into());
-    }
     let conn = conn!(state);
-    match id {
-        Some(id) => {
-            conn.execute(
-                "UPDATE goals SET kind = ?1, category_id = ?2, target = ?3, enabled = ?4, title = ?5 WHERE id = ?6",
-                params![kind, category_id, target, enabled, title, id],
-            )
-            .map_err(err)?;
-            conn.execute(
-                "DELETE FROM sent_notifications WHERE key LIKE ?1",
-                params![format!("goal:{id}:%")],
-            )
-            .map_err(err)?;
-            // The changed goal may be achieved again, on any device.
-            conn.execute(
-                "DELETE FROM shared_notices WHERE key LIKE 'goal:' || (SELECT uuid FROM goals WHERE id = ?1) || ':%'",
-                params![id],
-            )
-            .map_err(err)?;
-        }
-        None => {
-            conn.execute(
-                "INSERT INTO goals (kind, category_id, target, enabled, title) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![kind, category_id, target, enabled, title],
-            )
-            .map_err(err)?;
-        }
-    }
-    Ok(())
+    let goal = crate::goals::GoalInput {
+        id,
+        kind,
+        category_id,
+        target,
+        enabled,
+        title,
+    };
+    crate::goals::save(&conn, goal).map_err(err)
 }
 
 /// Ticks or unticks a custom goal for today.
@@ -1303,14 +1637,7 @@ pub fn toggle_goal(state: State<'_, AppState>, id: i64) -> CmdResult<bool> {
 #[tauri::command]
 pub fn delete_goal(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
-    conn.execute("DELETE FROM goals WHERE id = ?1", params![id])
-        .map_err(err)?;
-    conn.execute(
-        "DELETE FROM sent_notifications WHERE key LIKE ?1",
-        params![format!("goal:{id}:%")],
-    )
-    .map_err(err)?;
-    Ok(())
+    crate::goals::delete(&conn, id).map_err(err)
 }
 
 // -------------------------------------------------------------- insights
@@ -1366,6 +1693,7 @@ pub fn create_note(
         session,
         Local::now().naive_local(),
     )
+    .map_err(err)
 }
 
 #[tauri::command]
@@ -1385,6 +1713,7 @@ pub fn update_note(
         &body,
         Local::now().naive_local(),
     )
+    .map_err(err)
 }
 
 #[tauri::command]
@@ -1409,13 +1738,21 @@ pub fn add_resource(
     subject: Option<String>,
 ) -> CmdResult<()> {
     let conn = conn!(state);
-    crate::notes::add_resource(&conn, &title, &url, subject.as_deref())
+    crate::notes::add_resource(&conn, &title, &url, subject.as_deref()).map_err(err)
 }
 
 #[tauri::command]
 pub fn delete_resource(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
     crate::notes::delete_resource(&conn, id).map_err(err)
+}
+
+/// A failure the UI can't show where it happened (a background refresh, a
+/// save while leaving a page): kept in the app log, cut to a sane length.
+#[tauri::command]
+pub fn log_ui_error(place: String, message: String) {
+    let cut = |t: &str, n: usize| t.chars().take(n).collect::<String>();
+    crate::applog!("[ui] {}: {}", cut(&place, 80), cut(&message, 500));
 }
 
 /// Opens an http(s) link in the default browser.
@@ -1432,11 +1769,7 @@ pub fn open_url(app: AppHandle, url: String) -> CmdResult<()> {
 #[tauri::command]
 pub fn get_study_time(state: State<'_, AppState>) -> CmdResult<(i64, i64)> {
     let conn = conn!(state);
-    let study: i64 = conn
-        .query_row("SELECT id FROM categories WHERE name = 'Study'", [], |r| {
-            r.get(0)
-        })
-        .map_err(err)?;
+    let study = db::category_id(&conn, "Study").map_err(err)?;
     let today = Local::now().date_naive();
     let mut week = 0;
     for i in 0..7 {
@@ -1451,6 +1784,7 @@ pub fn get_study_time(state: State<'_, AppState>) -> CmdResult<(i64, i64)> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct AdminMode {
     /// FocusTrack is running with administrator rights right now.
     pub elevated: bool,
@@ -1493,7 +1827,8 @@ fn not_in_test_profile() -> CmdResult<()> {
     match crate::profile::name() {
         Some(p) => Err(format!(
             "Not available in the test profile \"{p}\": it would change how the installed FocusTrack starts"
-        )),
+        )
+        .into()),
         None => Ok(()),
     }
 }
@@ -1542,13 +1877,13 @@ async fn with_sync<T: Send + 'static>(
     let handle = state.sync.clone();
     let path = state.data_dir.join("focustrack.db");
     tauri::async_runtime::spawn_blocking(move || {
-        let conn = db::open(&path).map_err(|e| e.to_string())?;
-        let out = f(&handle, &conn);
+        let conn = db::open(&path)?;
+        let out = f(&handle, &conn).map_err(err);
         crate::sync::refresh_status(&handle, &conn);
         out
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -1628,34 +1963,34 @@ pub async fn sync_rename_device(state: State<'_, AppState>, name: String) -> Cmd
 /// `windows`, `android`, … so the UI can show what applies on this device.
 #[tauri::command]
 pub fn get_platform() -> &'static str {
-    crate::sync::PLATFORM
+    crate::device::PLATFORM
 }
 
 /// Whether the phone lets FocusTrack read screen time (Android usage access).
 #[tauri::command]
 pub fn phone_usage_access(app: AppHandle) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().has_access()
+    app.usage().has_access().map_err(err)
 }
 
 /// Status- and navigation-bar heights on phones (zero elsewhere).
 #[tauri::command]
 pub fn get_insets(app: AppHandle) -> CmdResult<tauri_plugin_focustrack_usage::Insets> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().insets()
+    app.usage().insets().map_err(err)
 }
 
 #[tauri::command]
 pub fn open_usage_access(app: AppHandle) -> CmdResult<()> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().open_access_settings()
+    app.usage().open_access_settings().map_err(err)
 }
 
 /// Phones: whether app blocking (an accessibility service) is on (#69).
 #[tauri::command]
 pub fn phone_blocking(app: AppHandle) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().blocking_enabled()
+    app.usage().blocking_enabled().map_err(err)
 }
 
 /// Phones: the app blocker switched on, running (Android stops it when it
@@ -1665,14 +2000,14 @@ pub fn phone_blocking_status(
     app: AppHandle,
 ) -> CmdResult<tauri_plugin_focustrack_usage::BlockingStatus> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().blocking_status()
+    app.usage().blocking_status().map_err(err)
 }
 
 /// Phones: restarts an app blocker Android stopped. Async: takes a moment.
 #[tauri::command]
 pub async fn repair_phone_blocking(app: AppHandle) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().repair_blocking()
+    app.usage().repair_blocking().map_err(err)
 }
 
 /// Phones: asks for Android's notification permission (13+) once, for the
@@ -1699,13 +2034,14 @@ pub async fn ensure_phone_notifications(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> CmdResult<Option<crate::update::UpdateInfo>> {
     #[cfg(desktop)]
-    return crate::update::check_desktop(&app).await;
+    return crate::update::check_desktop(&app).await.map_err(err);
     #[cfg(mobile)]
     {
         let current = app.package_info().version.to_string();
         tauri::async_runtime::spawn_blocking(move || crate::update::check_phone(&current))
             .await
             .map_err(err)?
+            .map_err(err)
     }
 }
 
@@ -1716,7 +2052,7 @@ pub async fn check_update(app: AppHandle) -> CmdResult<Option<crate::update::Upd
 pub async fn install_update(app: AppHandle) -> CmdResult<()> {
     not_in_test_profile()?;
     #[cfg(desktop)]
-    return crate::update::install_desktop(&app).await;
+    return crate::update::install_desktop(&app).await.map_err(err);
     #[cfg(mobile)]
     {
         let _ = app;
@@ -1729,7 +2065,7 @@ pub async fn install_update(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn debug_verify_update(app: AppHandle) -> CmdResult<usize> {
     #[cfg(all(desktop, debug_assertions))]
-    return crate::update::verify_download(&app).await;
+    return crate::update::verify_download(&app).await.map_err(err);
     #[cfg(not(all(desktop, debug_assertions)))]
     {
         let _ = app;
@@ -1743,7 +2079,7 @@ pub fn phone_site_blocking(
     app: AppHandle,
 ) -> CmdResult<tauri_plugin_focustrack_usage::SiteBlocking> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().site_blocking()
+    app.usage().site_blocking().map_err(err)
 }
 
 /// Turns phone website blocking on (Android may ask to allow the VPN) or off.
@@ -1751,21 +2087,21 @@ pub fn phone_site_blocking(
 #[tauri::command]
 pub async fn set_phone_site_blocking(app: AppHandle, enabled: bool) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().set_site_blocking(enabled)
+    app.usage().set_site_blocking(enabled).map_err(err)
 }
 
 /// Opens FocusTrack's App info page on Android (to allow restricted settings, #84).
 #[tauri::command]
 pub fn open_app_info(app: AppHandle) -> CmdResult<()> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().open_app_info()
+    app.usage().open_app_info().map_err(err)
 }
 
 /// Opens Android's accessibility settings, after FocusTrack's explanation.
 #[tauri::command]
 pub fn open_phone_blocking(app: AppHandle) -> CmdResult<()> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().open_blocking_settings()
+    app.usage().open_blocking_settings().map_err(err)
 }
 
 /// Imports new phone usage now (when the app comes to the front). Returns how
@@ -1836,7 +2172,8 @@ pub async fn sync_export(app: AppHandle, state: State<'_, AppState>) -> CmdResul
         .unwrap_or_else(|_| state.data_dir.clone());
     let file = dir.join(format!(
         "FocusTrack-export-{}.json",
-        Local::now().format("%Y-%m-%d-%H%M")
+        // Seconds too: two exports in the same minute don't overwrite each other.
+        Local::now().format("%Y-%m-%d-%H%M%S")
     ));
     let out = file.clone();
     with_sync(&state, move |h, c| crate::sync::export(h, c, &out)).await?;

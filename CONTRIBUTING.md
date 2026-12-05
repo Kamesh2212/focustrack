@@ -33,12 +33,18 @@ Security problems: please don't open a public issue — see [SECURITY.md](SECURI
 
    ```bash
    npm ci
+   npm run lint                                    # oxlint: UI, extension, tests
+   npm test                                        # Vitest: tests/
    npm run build                                   # TypeScript + UI build
    cd src-tauri
    cargo fmt --check
    cargo clippy --all-targets -- -D warnings
-   cargo test
+   cargo test                                      # also rewrites src/lib/bindings
    ```
+
+   Changed a struct a command answers with? `cargo test` rewrites its TypeScript type in
+   `src/lib/bindings/` (ts-rs); commit that too. `src/lib/types.check.ts` then makes `npm run build` fail
+   until `src/lib/types.ts` matches.
 5. **Commit** with clear messages. We use [Conventional Commits](https://www.conventionalcommits.org):
    `fix: count fullscreen video as active time (#12)`, `feat(extension): …`, `docs: …`.
 6. **Open a pull request** against `main` and fill in the template. Link the issue (`Fixes #12`).

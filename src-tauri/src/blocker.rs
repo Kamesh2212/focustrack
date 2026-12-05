@@ -18,11 +18,14 @@
 //! session or extend a limit.
 
 use crate::categories::browser_family;
+use crate::clock::now;
+use crate::identity::is_protected_name;
 use crate::identity::Target;
-use crate::limits::notify;
+use crate::notify;
 use crate::platform;
-use crate::tracker::Shared;
-use chrono::{Local, NaiveDateTime, Timelike};
+use crate::state::AppBlocks;
+use crate::state::Shared;
+use chrono::NaiveDateTime;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -57,65 +60,6 @@ fn next_step(elapsed: Duration, dialog_open: bool, was_waiting: bool) -> Step {
 }
 const ADMIN_NOTICE_EVERY: Duration = Duration::from_secs(30 * 60);
 
-/// Never blocked, whatever a profile or limit says.
-pub const PROTECTED: &[&str] = &[
-    "focustrack.exe",
-    "explorer.exe",
-    "taskmgr.exe",
-    "dwm.exe",
-    "csrss.exe",
-    "winlogon.exe",
-    "lsass.exe",
-    "services.exe",
-    "svchost.exe",
-    "smss.exe",
-    "wininit.exe",
-    "fontdrvhost.exe",
-    "sihost.exe",
-    "ctfmon.exe",
-    "runtimebroker.exe",
-    "searchhost.exe",
-    "searchapp.exe",
-    "startmenuexperiencehost.exe",
-    "shellexperiencehost.exe",
-    "textinputhost.exe",
-    "applicationframehost.exe",
-    "lockapp.exe",
-    "systemsettings.exe",
-    "securityhealthsystray.exe",
-    "msedgewebview2.exe",
-    "conhost.exe",
-    "dllhost.exe",
-    "audiodg.exe",
-    "spoolsv.exe",
-    "logonui.exe",
-    "userinit.exe",
-    "consent.exe",
-    "mmc.exe",
-    "regedit.exe",
-    "cmd.exe",
-    "powershell.exe",
-    "pwsh.exe",
-    "windowsterminal.exe",
-    "openconsole.exe",
-    "msiexec.exe",
-];
-
-#[derive(Debug, Clone, Default)]
-pub struct AppBlocks {
-    /// Limit reached: what to block, and when enforcement starts.
-    pub limit: Vec<(Target, NaiveDateTime)>,
-    /// Blocked by the focus session's profile.
-    pub focus: Vec<Target>,
-    /// "Allow only" focus profiles: the apps that may be in front.
-    pub allow_only: Option<Vec<Target>>,
-    /// Shown in notifications, e.g. "Deep work until 17:30".
-    pub focus_label: Option<String>,
-    /// Browser families without a connected FocusTrack extension, closed while
-    /// a focus block runs and sites can't be blocked any other way (#9).
-    pub unprotected_browsers: Vec<String>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reason {
     Limit(String),
@@ -143,11 +87,6 @@ fn own_exe() -> String {
                 .map(|n| n.to_string_lossy().to_ascii_lowercase())
         })
         .unwrap_or_default()
-}
-
-/// Windows components and core tools are never blocked.
-pub fn is_protected_name(exe_lower: &str) -> bool {
-    PROTECTED.contains(&exe_lower)
 }
 
 fn is_protected(p: &ProcInfo, pid: u32, own: &str) -> bool {
@@ -199,7 +138,7 @@ fn message(reason: &Reason, label: Option<&str>) -> (String, String) {
     match reason {
         Reason::Limit(name) => (
             format!("{name} is blocked for today"),
-            format!("You've reached your daily limit for {name}. Extend it from FocusTrack → Usage Limits if you need to."),
+            format!("You've reached your daily limit for {name}. Extend it from FocusTrack → Profile → Settings → Usage limits if you need to."),
         ),
         Reason::Focus(name) => (
             format!("{name} is blocked right now"),
@@ -212,7 +151,7 @@ fn message(reason: &Reason, label: Option<&str>) -> (String, String) {
         Reason::Unprotected(name) => (
             format!("{name} can't block distracting sites"),
             format!(
-                "{name} doesn't have the FocusTrack extension, so it's closed during {session}. Add the extension (FocusTrack → Websites), or turn on Administrator mode to block sites in every browser."
+                "{name} doesn't have the FocusTrack extension, so it's closed during {session}. Add the extension (FocusTrack → Analytics → Websites), or turn on Administrator mode to block sites in every browser."
             ),
         ),
     }
@@ -222,11 +161,6 @@ fn reason_name(reason: &Reason) -> &str {
     match reason {
         Reason::Limit(n) | Reason::Focus(n) | Reason::NotAllowed(n) | Reason::Unprotected(n) => n,
     }
-}
-
-fn now() -> NaiveDateTime {
-    let t = Local::now().naive_local();
-    t.with_nanosecond(0).unwrap_or(t)
 }
 
 pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
@@ -316,6 +250,26 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                         None => {
                             platform::close_windows(pid);
                             asked.insert(pid, (Instant::now(), false));
+                            // Opened by the user (in front): it may be solved for.
+                            if Some(pid) == fg
+                                && matches!(reason, Reason::Focus(_) | Reason::NotAllowed(_))
+                            {
+                                if let Ok(mut w) = shared.unlock_wanted.lock() {
+                                    *w = Some((lower.clone(), reason_name(&reason).to_string()));
+                                }
+                            }
+                            // #32: reaching for something blocked counts as an urge.
+                            if !matches!(reason, Reason::Unprotected(_)) {
+                                if let Ok(mut q) = shared.urge_queue.lock() {
+                                    q.push(crate::mindful::Urge {
+                                        kind: "app".into(),
+                                        key: lower.clone(),
+                                        name: reason_name(&reason).to_string(),
+                                        outcome: "blocked".into(),
+                                        at: Some(at),
+                                    });
+                                }
+                            }
                             let due = notified
                                 .get(&lower)
                                 .is_none_or(|t| t.elapsed() >= NOTIFY_EVERY);
@@ -326,7 +280,7 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                                     body = format!("{body}
 {q}");
                                 }
-                                notify(&app, &title, &body);
+                                notify::send(&app, &title, &body);
                                 notified.insert(lower, Instant::now());
                             }
                         }
@@ -335,7 +289,7 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                             let first = asked.insert(pid, (Instant::now(), true)).is_some_and(|(_, w)| !w);
                             if first {
                                 let name = reason_name(&reason);
-                                notify(
+                                notify::send(
                                     &app,
                                     &format!("{name} is asking you to save"),
                                     &format!("Save your work or close {name}. FocusTrack won't force it closed while it's asking."),
@@ -353,10 +307,10 @@ pub fn spawn(app: tauri::AppHandle, shared: Arc<Shared>) {
                                 let key = format!("admin:{lower}");
                                 if notified.get(&key).is_none_or(|t| t.elapsed() >= ADMIN_NOTICE_EVERY) {
                                     let name = reason_name(&reason);
-                                    notify(
+                                    notify::send(
                                         &app,
                                         &format!("FocusTrack can't close {name}"),
-                                        &format!("{name} runs as administrator. Turn on Administrator mode in FocusTrack → Settings so it can be blocked."),
+                                        &format!("{name} runs as administrator. Turn on Administrator mode in FocusTrack → Profile → Settings so it can be blocked."),
                                     );
                                     notified.insert(key, Instant::now());
                                 }
@@ -421,7 +375,7 @@ fn sync_hosts(shared: &Shared, current: &mut Option<Vec<String>>) {
             .collect();
         let ended = crate::hosts::end_connections(&ips, &browsers);
         if ended > 0 {
-            eprintln!("[blocker] ended {ended} open connection(s) to newly blocked sites");
+            crate::applog!("[blocker] ended {ended} open connection(s) to newly blocked sites");
         }
     }
     if let Ok(mut h) = shared.hosts.lock() {
@@ -625,7 +579,7 @@ mod tests {
         // Chrome's extension reports in: Chrome is fine.
         shared.browsers.lock().unwrap().insert(
             "chrome".into(),
-            crate::browser::BrowserReport {
+            crate::state::BrowserReport {
                 domain: None,
                 focused: true,
                 at: now(),

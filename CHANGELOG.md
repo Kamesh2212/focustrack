@@ -6,6 +6,79 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
+### Added
+- **Study subjects and tasks** (#101, #102): subjects with a colour, icon and weekly goal; tasks with deadlines and
+  notes that you can pick when you start studying. Subject names you already used appear by themselves, and renaming
+  a subject keeps its history. They sync to your other devices.
+- **LeetCode challenges** (#107, computers only): a timed challenge from a list of about 1,900 problems (and any you
+  add), by difficulty and topic or at random with few repeats. The time counts as study. FocusTrack never contacts
+  LeetCode: problems open in your browser.
+- **Verified LeetCode results** (#108): if you allow the extension on leetcode.com, it reads whether LeetCode accepted
+  your submission, after you press Submit, and nothing else.
+- **Solve to unlock** (computers only, off by default): opening something Focus first blocks gives you a LeetCode
+  problem; solving it within 20 minutes opens that app or site for 10 minutes, a few times a day.
+- **Timers in Windows' media card** (computers): sessions and their breaks, LeetCode challenges, apps opened by
+  solving and Focus first count down live in the card music players use. Pause there pauses the session; next and
+  previous switch timers. It can be turned off in Settings.
+- **Study time added by hand** (#104): for a book or a class. Time that was tracked already never counts twice.
+- **Pause and resume** focus and study sessions (#103), also from the floating timer (#105). Paused time doesn't
+  count and blocking stays on; strict sessions, breaks and sessions on several devices can't be paused.
+- **Study page in tabs** (Study, Tasks, Subjects, Time, Notes) with a study streak and the last 14 days.
+- **App groups** (#6): one limit for several apps and websites together (for example "Social": Instagram, Reddit
+  and x.com). Usage of all members counts toward the limit, and all of them are blocked when it runs out, on every
+  device that syncs.
+- **Quitting during focus takes a deliberate step** (#10): quitting FocusTrack from the tray during a focus
+  session, or while Focus first is blocking, asks first (strict sessions wait out a countdown and need a typed
+  phrase). Quitting, and FocusTrack being closed some other way, is listed under Interruptions in Focus Mode.
+- **Progress** (#34): a page (Profile → Achievements) with streaks (days with a focus session, days within your limits), achievements
+  (such as "Gaming down 50%" or a week of focus) and a weekly review that compares the week with the one before.
+  Set a goal for the week (distracting time under a number of hours); a notification on Sunday evening sums up
+  the week.
+- **Focus first on some devices only**: choose which of your devices it applies on (for example only the
+  phone), instead of always all of them. Taking a device off while it's blocking takes "I want to give up".
+- **Pause before distractions** (#32): opening an app or website in a distracting category first shows a short
+  breathing pause ("Do you really want to open it?"), on Windows, in the browser and on Android. Off by default
+  (Settings → Focus & blocking).
+- **Urges** (#32): Reports counts each time you reach for something blocked or paused, and whether you let it go.
+- **Schedules** (#31): block with a profile at set times, such as Bedtime 22:30–07:00 every night or School
+  08:00–15:00 on weekdays (Settings → Focus & blocking). They sync to your other devices, including the phone; changing
+  one while it's blocking takes "I want to stop".
+- **Limits by weekday and weekly budgets** (#31): a limit can differ on some days (none on school days, more at
+  the weekend), or be a budget for the whole week, Monday to Sunday. Both sync to your other devices.
+- **Weekdays and weekends, month by month** (#30): Reports shows your average day for each day of the week
+  (weekends highlighted) and for each of the last 12 months.
+
+### Changed
+- **Today is for doing** (#96): start a focus or study session in two taps, see today's numbers and your goals. The
+  customisable dashboard is now Analytics → Overview.
+- **Simpler navigation** (#95): Productivity (Today, Focus, Study, Notes), Analytics (Overview, Reports, Applications, Websites)
+  and Profile (History, Achievements, Settings). Blocking profiles, Focus first, schedules, the pause and usage limits
+  are under Settings. On phones the destinations are in a bar at the bottom, instead of the slide-in menu.
+- **Focus first** now asks for "I want to give up" instead of "I want to stop".
+- **Pair the browser extension once** (#16): FocusTrack now only answers browsers that paired with a code, so
+  other extensions and programs on the computer can't read your usage or send fake activity. After updating,
+  update the extension too (reload it from the `extension` folder), then open Settings → Website tracking →
+  Pair a browser and type the code into the extension. Until then the extension shows "Not paired" and websites
+  aren't tracked or blocked by it (Administrator-mode blocking keeps working).
+
+### Security
+- Devices refuse weak password-protection settings from a sync server, so a malicious server can't make your
+  password quick to guess. Changing your password also upgrades older, cheaper settings.
+- The sync server no longer gives away which emails have accounts, and the lock after repeated wrong passwords
+  also covers password changes and account deletion (server update).
+- Android: FocusTrack's data, including the sync keys, is no longer included in phone backups or copied to a new
+  phone; sign in on the new phone instead.
+- Review notes: [docs/SECURITY-REVIEW-1.4.md](docs/SECURITY-REVIEW-1.4.md).
+
+### Fixed
+- On the phone, focus sessions, schedules and Focus first now also block well-known apps in the profile's
+  categories (Snapchat, Instagram, Netflix…) that hadn't been opened since FocusTrack was installed.
+- Chart tooltips no longer stay on screen after a tap on touch screens.
+- Clearer message when a device was signed out because it was removed or the account was deleted.
+- Exported files now include the time in their names, so two exports on one day don't overwrite each other.
+
 ## [1.3.0] - 2026-11-30
 
 **Multi-device.** One account for your Windows PCs and Android phone, end-to-end encrypted. This is the first
@@ -265,6 +338,7 @@ First public release.
 ### Known issues
 - See [docs/AUDIT-1.0.0.md](docs/AUDIT-1.0.0.md) and the issue tracker.
 
+[1.4.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.4.0
 [1.3.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.3.0
 [1.2.3]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.3
 [1.2.2]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.2

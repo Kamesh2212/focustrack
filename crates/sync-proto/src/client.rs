@@ -247,6 +247,20 @@ pub fn signup(
     Ok((session, key))
 }
 
+/// The server's key-derivation settings for `email`, refused if they're
+/// weaker than devices accept (see [`KdfParams::strong_enough`]).
+pub fn checked_params(client: &Client, email: &str) -> Result<AuthParams> {
+    let params = client.auth_params(email)?;
+    if !params.kdf.strong_enough() {
+        return Err(ClientError::Bad(
+            "The sync server asked for unusually weak password protection, so FocusTrack didn't send anything \
+             derived from your password. Check the server address."
+                .into(),
+        ));
+    }
+    Ok(params)
+}
+
 /// Signs in on a (new) device and unwraps the account key with the password.
 pub fn signin(
     client: &mut Client,
@@ -254,7 +268,7 @@ pub fn signin(
     password: &str,
     device: NewDevice,
 ) -> Result<(Session, AccountKey)> {
-    let params = client.auth_params(email)?;
+    let params = checked_params(client, email)?;
     let master = MasterKey::derive(password, &params.salt, &params.kdf)?;
     let session = client.signin_raw(&SigninRequest {
         email: email.into(),
@@ -274,10 +288,19 @@ pub fn change_password(
     new_password: &str,
     key: &AccountKey,
 ) -> Result<()> {
-    let params = client.auth_params(email)?;
+    let params = checked_params(client, email)?;
     let old = MasterKey::derive(old_password, &params.salt, &params.kdf)?;
     let new_salt = new_salt();
-    let new_kdf = params.kdf.clone();
+    // Never weaker than today's standard, so a password change also upgrades
+    // accounts made with older, cheaper settings.
+    let std = KdfParams::standard();
+    let new_kdf = if cfg!(feature = "weak-kdf-for-tests")
+        || (params.kdf.m_kib >= std.m_kib && params.kdf.t >= std.t)
+    {
+        params.kdf.clone()
+    } else {
+        std
+    };
     let new = MasterKey::derive(new_password, &new_salt, &new_kdf)?;
     client.change_password_raw(&ChangePasswordRequest {
         auth_key: old.auth_key(),

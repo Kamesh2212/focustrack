@@ -99,6 +99,14 @@ pub fn open(path: &str) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+/// The salt shown for an email without an account: stable, and shaped like a
+/// real one (16 random-looking bytes, base64).
+pub fn fake_salt(secret: &str, email: &str) -> String {
+    use base64::Engine;
+    let h = Sha256::digest(format!("{secret}:{email}").as_bytes());
+    base64::engine::general_purpose::STANDARD.encode(&h[..16])
+}
+
 /// A per-server secret (for fake parameters of unknown emails).
 pub fn server_secret(conn: &Connection) -> rusqlite::Result<String> {
     if let Some(s) = conn

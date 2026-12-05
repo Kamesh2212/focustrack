@@ -280,6 +280,9 @@ pub fn background_run(data_dir: &std::path::Path, input_json: &str) -> Backgroun
             Err(e) => out.error = Some(format!("sync: {e}")),
         }
     }
+    if let Err(e) = import_urges(&conn, data_dir) {
+        out.error.get_or_insert(format!("urges: {e}"));
+    }
     // The background job runs without the app: respect the quotes setting.
     crate::quotes::set_enabled(
         db::get_setting(&conn, "show_quotes")
@@ -314,6 +317,17 @@ pub struct BlockPlan {
     /// Websites to block right now (focus session or Focus first, used-up
     /// website limits): the phone's DNS filter answers "no such site" (#84).
     pub sites: Vec<String>,
+    /// #32: apps that get a breathing pause first (when the pause is on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pause: Option<PausePlan>,
+}
+
+#[derive(Debug, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PausePlan {
+    pub packages: Vec<String>,
+    pub secs: u32,
+    pub allow_mins: u32,
 }
 
 #[derive(Debug, serde::Serialize, PartialEq)]
@@ -368,11 +382,18 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         if !l.enabled || l.action == "notify" {
             continue;
         }
-        // A website limit used up (on any device, for limits across devices).
-        if l.target_type == "website" && l.used_secs >= l.daily_limit_secs + l.extra_secs {
-            sites.push(l.key.to_ascii_lowercase());
+        // A used-up limit's websites (its own and its group's, #6), on any device
+        // for limits across devices.
+        if l.used_secs >= l.daily_limit_secs + l.extra_secs {
+            sites.extend(l.site_keys());
         }
-        let packages: Vec<String> = if l.target_type == "app" {
+        let group_apps: Vec<String> = l
+            .members
+            .iter()
+            .filter(|m| m.is_app() && is_package(&m.key))
+            .map(|m| m.key.clone())
+            .collect();
+        let mut packages: Vec<String> = if l.target_type == "app" {
             if is_package(&l.key) {
                 vec![l.key.to_ascii_lowercase()]
             } else {
@@ -387,10 +408,15 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         } else {
             Vec::new()
         };
+        for p in group_apps {
+            if !packages.contains(&p) {
+                packages.push(p);
+            }
+        }
         if !packages.is_empty() {
             limits.push(LimitBlock {
                 id: l.id,
-                name: l.name.clone(),
+                name: l.display_name().to_string(),
                 packages,
                 allowed_secs: l.daily_limit_secs + l.extra_secs,
                 used_secs: l.used_secs,
@@ -400,8 +426,8 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     }
     let session = match crate::focus::blocking_session(conn, now)? {
         Some((label, until, profile)) => {
-            let preview = profile.and_then(|id| crate::focus::preview(conn, id).ok());
-            preview.map(|(_, p)| {
+            let preview = profile.and_then(|id| crate::profiles::preview(conn, id).ok());
+            preview.map(|(profile, p)| {
                 let apps = if p.mode == "allow_only" {
                     &p.allowed_apps
                 } else {
@@ -412,6 +438,12 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                     .map(|a| a.exe_name.to_ascii_lowercase())
                     .filter(|e| is_package(e))
                     .collect();
+                // Well-known apps in the profile's categories, even before first use.
+                packages.extend(
+                    crate::categories::android_apps_in(&profile.categories)
+                        .into_iter()
+                        .map(str::to_string),
+                );
                 packages.sort();
                 packages.dedup();
                 FocusBlock {
@@ -426,11 +458,13 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         }
         None => None,
     };
-    // No session blocking (none, or one without a profile): Focus first, until
-    // the day's productive time is done.
+    // No session blocking (none, or one without a profile): a schedule (#31),
+    // or Focus first until the day's productive time is done.
+    let standing = crate::schedules::standing(conn, now)?;
     let focus = match session {
         Some(f) => Some(f),
-        None => crate::focusfirst::blocks(conn, now)?.map(|(st, p)| {
+        None => standing.as_ref().map(|s| {
+            let p = &s.preview;
             let apps = if p.mode == "allow_only" {
                 &p.allowed_apps
             } else {
@@ -441,25 +475,24 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 .map(|a| a.exe_name.to_ascii_lowercase())
                 .filter(|e| is_package(e))
                 .collect();
+            packages.extend(
+                crate::categories::android_apps_in(&s.categories)
+                    .into_iter()
+                    .map(str::to_string),
+            );
             packages.sort();
             packages.dedup();
-            let midnight = (now.date() + chrono::Duration::days(1))
-                .and_hms_opt(0, 0, 0)
-                .unwrap_or(now);
             FocusBlock {
-                quotes: crate::quotes::for_seed(&format!("focus first|{}", ms(midnight)), 12),
-                label: "Focus first".into(),
-                until: ms(midnight),
+                quotes: crate::quotes::for_seed(&format!("{}|{}", s.name, ms(s.until)), 12),
+                label: s.name.clone(),
+                until: ms(s.until),
                 mode: p.mode.clone(),
                 packages,
-                note: Some(format!(
-                    "Do {} more productive work (on any of your devices) and it opens.",
-                    crate::focusfirst::fmt_left(st.target_secs - st.productive_secs)
-                )),
+                note: s.note.clone(),
             }
         }),
     };
-    let day = crate::limits::limit_day(conn, now)?;
+    let day = crate::clock::limit_day(conn, now)?;
     let per_day = db::load_settings(conn)?.overrides_per_day;
     let used: i64 = conn.query_row(
         "SELECT COALESCE(SUM(count), 0) FROM limit_overrides WHERE day = ?1",
@@ -471,14 +504,14 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     let counted_until = db::get_setting(conn, "phone_usage_since")?
         .and_then(|v| v.parse().ok())
         .unwrap_or(day_start);
-    // The sites the session's (or Focus first's) profile blocks.
+    // The sites the session's (or a schedule's, or Focus first's) profile blocks.
     let session_profile = match crate::focus::blocking_session(conn, now)? {
-        Some((_, _, Some(id))) => crate::focus::preview(conn, id).ok().map(|(_, p)| p),
+        Some((_, _, Some(id))) => crate::profiles::preview(conn, id).ok().map(|(_, p)| p),
         _ => None,
     };
     let preview = match session_profile {
         Some(p) => Some(p),
-        None => crate::focusfirst::blocks(conn, now)?.map(|(_, p)| p),
+        None => standing.map(|s| s.preview),
     };
     if let Some(p) = preview.filter(|p| p.mode != "allow_only") {
         sites.extend(p.blocked_sites);
@@ -486,6 +519,19 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     sites.retain(|s| crate::hosts::valid_domain(s));
     sites.sort();
     sites.dedup();
+    let cfg = crate::mindful::load(conn)?;
+    let pause = if cfg.enabled {
+        let (apps, _) = crate::mindful::targets(conn)?;
+        let mut packages: Vec<String> = apps.into_iter().filter(|a| is_package(a)).collect();
+        packages.sort();
+        Some(PausePlan {
+            packages,
+            secs: cfg.secs,
+            allow_mins: cfg.allow_mins,
+        })
+    } else {
+        None
+    };
     Ok(BlockPlan {
         counted_until,
         day_start,
@@ -493,7 +539,58 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         limits,
         extensions_left: (per_day - used).max(0),
         sites,
+        pause,
     })
+}
+
+/// One line of `urges.jsonl`, written by the phone's blocker (#32).
+#[derive(serde::Deserialize)]
+struct PhoneUrge {
+    /// Unix ms.
+    at: i64,
+    key: String,
+    #[serde(default)]
+    name: String,
+    outcome: String,
+}
+
+/// Records the urges the phone's blocker wrote (blocked apps, pause answers)
+/// and removes the file. Returns how many were new.
+pub fn import_urges(conn: &Connection, data_dir: &std::path::Path) -> Result<usize, String> {
+    let file = data_dir.join("urges.jsonl");
+    if !file.exists() {
+        return Ok(0);
+    }
+    // Move it aside first: the blocker keeps appending to a new file meanwhile.
+    let taken = data_dir.join("urges.jsonl.importing");
+    std::fs::rename(&file, &taken).map_err(|e| e.to_string())?;
+    let text = std::fs::read_to_string(&taken).unwrap_or_default();
+    let mut n = 0;
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let Ok(u) = serde_json::from_str::<PhoneUrge>(line) else {
+            continue;
+        };
+        let at = chrono::DateTime::from_timestamp_millis(u.at)
+            .map(|t| t.with_timezone(&Local).naive_local());
+        let urge = crate::mindful::Urge {
+            kind: "app".into(),
+            name: if u.name.is_empty() {
+                u.key.clone()
+            } else {
+                u.name
+            },
+            key: u.key,
+            outcome: u.outcome,
+            at,
+        };
+        if crate::mindful::record(conn, &urge, Local::now().naive_local())
+            .map_err(|e| e.to_string())?
+        {
+            n += 1;
+        }
+    }
+    let _ = std::fs::remove_file(&taken);
+    Ok(n)
 }
 
 /// Writes the plan for the blocker if it changed; returns whether it did.
@@ -519,7 +616,7 @@ pub fn write_blocks(
 pub fn extend_limit(data_dir: &std::path::Path, limit_id: i64) -> Result<(), String> {
     let conn = db::open(&data_dir.join("focustrack.db")).map_err(|e| e.to_string())?;
     let now = Local::now().naive_local();
-    let day = crate::limits::limit_day(&conn, now).map_err(|e| e.to_string())?;
+    let day = crate::clock::limit_day(&conn, now).map_err(|e| e.to_string())?;
     let per_day = db::load_settings(&conn)
         .map_err(|e| e.to_string())?
         .overrides_per_day;
@@ -587,13 +684,13 @@ pub fn spawn<R: tauri::Runtime>(
             if let Some(dir) = db_path.parent().and_then(|d| d.to_str()) {
                 use tauri_plugin_focustrack_usage::UsageExt;
                 if let Err(e) = app.usage().enable_background(dir) {
-                    eprintln!("[phone] couldn't schedule background import: {e}");
+                    crate::applog!("[phone] couldn't schedule background import: {e}");
                 }
             }
             let conn = match db::open(&db_path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("[phone] cannot open database: {e}");
+                    crate::applog!("[phone] cannot open database: {e}");
                     return;
                 }
             };
@@ -607,12 +704,15 @@ pub fn spawn<R: tauri::Runtime>(
                     match import(&app, &conn) {
                         Ok(Some(n)) if n > 0 => sync.wake(),
                         Ok(_) => {}
-                        Err(e) => eprintln!("[phone] usage import failed: {e}"),
+                        Err(e) => crate::applog!("[phone] usage import failed: {e}"),
                     }
                 }
                 if let Some(dir) = db_path.parent() {
+                    if let Err(e) = import_urges(&conn, dir) {
+                        crate::applog!("[phone] couldn't record urges: {e}");
+                    }
                     if let Err(e) = write_blocks(&conn, dir, &mut last_plan) {
-                        eprintln!("[phone] couldn't update the block plan: {e}");
+                        crate::applog!("[phone] couldn't update the block plan: {e}");
                     }
                 }
                 std::thread::sleep(std::time::Duration::from_secs(5));
@@ -624,6 +724,101 @@ pub fn spawn<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_apps_are_blocked_before_their_first_use() {
+        let conn = db::open_in_memory().unwrap();
+        let now = Local::now()
+            .naive_local()
+            .date()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        crate::focusfirst::set(
+            &conn,
+            crate::focusfirst::Config {
+                enabled: true,
+                mins: 60,
+                ..Default::default()
+            },
+            None,
+            now,
+        )
+        .unwrap();
+        // Snapchat was never opened since FocusTrack came: Study Mode still blocks it.
+        let plan = block_plan(&conn, now).unwrap();
+        let f = plan.focus.expect("Focus first blocks");
+        assert!(
+            f.packages.contains(&"com.snapchat.android".to_string()),
+            "{:?}",
+            f.packages
+        );
+        assert!(
+            !f.packages.contains(&"com.whatsapp".to_string()),
+            "Communication isn't blocked"
+        );
+    }
+
+    #[test]
+    fn the_plan_lists_paused_apps_and_urges_come_back() {
+        let conn = db::open_in_memory().unwrap();
+        let now = Local::now().naive_local();
+        let (insta, _) = db::get_or_create_app(
+            &conn,
+            "com.instagram.android",
+            "",
+            || "Instagram".into(),
+            now,
+        )
+        .unwrap();
+        let social: i64 = conn
+            .query_row(
+                "SELECT id FROM categories WHERE name = 'Social Media'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        conn.execute(
+            "UPDATE applications SET category_id = ?1 WHERE id = ?2",
+            rusqlite::params![social, insta],
+        )
+        .unwrap();
+        assert!(
+            block_plan(&conn, now).unwrap().pause.is_none(),
+            "off by default"
+        );
+        crate::mindful::set(
+            &conn,
+            crate::mindful::PauseConfig {
+                enabled: true,
+                secs: 10,
+                allow_mins: 15,
+            },
+        )
+        .unwrap();
+        let pause = block_plan(&conn, now).unwrap().pause.unwrap();
+        assert_eq!(pause.packages, vec!["com.instagram.android".to_string()]);
+
+        let dir = std::env::temp_dir().join(format!("ft-urges-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ms = Local::now().timestamp_millis();
+        std::fs::write(
+            dir.join("urges.jsonl"),
+            format!(
+                "{{\"at\":{ms},\"key\":\"com.instagram.android\",\"name\":\"Instagram\",\"outcome\":\"resisted\"}}
+not json
+{{\"at\":{ms},\"key\":\"com.instagram.android\",\"name\":\"Instagram\",\"outcome\":\"opened\"}}
+"
+            ),
+        )
+        .unwrap();
+        assert_eq!(import_urges(&conn, &dir).unwrap(), 2);
+        assert!(!dir.join("urges.jsonl").exists());
+        assert_eq!(import_urges(&conn, &dir).unwrap(), 0, "nothing new");
+        let day = crate::clock::limit_day(&conn, now).unwrap();
+        let s = crate::mindful::summary(&conn, &day, &day).unwrap();
+        assert_eq!((s.resisted, s.opened), (1, 1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn block_plan_has_phone_limits_and_the_focus_session() {
@@ -693,7 +888,7 @@ mod tests {
         assert_eq!(plan.extensions_left, 1);
 
         // A focus session with Study Mode blocks Instagram (Social Media) on the phone.
-        let shared = crate::tracker::Shared::new(false, 300);
+        let shared = crate::state::Shared::new(false, 300);
         let study: i64 = conn
             .query_row(
                 "SELECT id FROM block_profiles WHERE name = 'Study Mode'",
@@ -715,6 +910,8 @@ mod tests {
                 subject: None,
                 goal_text: None,
                 goal_id: None,
+                task: None,
+                task_title: None,
             },
             vec![],
         )
@@ -747,7 +944,7 @@ mod tests {
         );
         assert!(!f.packages.iter().any(|p| p.ends_with(".exe")));
         assert_eq!(f.until, ms(db::parse_time(&st.plan_ends_at).unwrap()));
-        crate::focus::stop(&conn, &shared, Some(crate::focus::STOP_PHRASE)).unwrap();
+        crate::focus::stop(&conn, &shared, Some(crate::profiles::STOP_PHRASE)).unwrap();
         assert!(block_plan(&conn, now).unwrap().focus.is_none());
     }
 

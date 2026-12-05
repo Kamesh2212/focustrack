@@ -1,20 +1,23 @@
 //! "Focus first": every day, distracting apps and websites stay blocked until
 //! you've done a set amount of productive work (productive-category time on
 //! any synced device). The setting syncs to every device, so the phone blocks
-//! too. Turning it off, loosening it or skipping a day takes the stop phrase.
+//! too. Turning it off, loosening it or skipping a day takes "I want to give up".
 
 use crate::analytics;
 use crate::db;
-use crate::focus::STOP_PHRASE;
 use crate::profiles::BlockPreview;
+use crate::shared_store;
 use chrono::{Datelike, NaiveDateTime, Weekday};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 const KEY: &str = "focus_first";
+/// What loosening or skipping Focus first (or quitting meanwhile) takes.
+pub const GIVE_UP_PHRASE: &str = "I want to give up";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FocusFirstConfig"))]
 pub struct Config {
     pub enabled: bool,
     /// Productive minutes that unlock the rest of the day.
@@ -25,6 +28,9 @@ pub struct Config {
     /// The day it was skipped ("2026-11-29"), if any.
     #[serde(default)]
     pub skipped_day: Option<String>,
+    /// The devices it applies on (their sync IDs); empty: every device.
+    #[serde(default)]
+    pub devices: Vec<String>,
 }
 
 impl Default for Config {
@@ -35,6 +41,7 @@ impl Default for Config {
             profile: Some(focustrack_sync_proto::name_id("profile", "Study Mode")),
             weekdays_only: false,
             skipped_day: None,
+            devices: Vec::new(),
         }
     }
 }
@@ -46,11 +53,20 @@ impl Config {
             || new.mins < self.mins
             || (new.weekdays_only && !self.weekdays_only)
             || new.profile != self.profile
+            // Fewer devices than before (all → some, or one taken off).
+            || (!new.devices.is_empty()
+                && (self.devices.is_empty() || self.devices.iter().any(|d| !new.devices.contains(d))))
+    }
+
+    /// Whether it applies on the device `me`.
+    pub fn on_device(&self, me: &str) -> bool {
+        self.devices.is_empty() || self.devices.iter().any(|d| d == me)
     }
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "FocusFirstStatus"))]
 pub struct Status {
     pub config: Config,
     pub profile_id: Option<i64>,
@@ -66,26 +82,11 @@ pub struct Status {
 }
 
 pub fn load(conn: &Connection) -> rusqlite::Result<Config> {
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT value FROM shared_settings WHERE key = ?1",
-            params![KEY],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(raw
-        .and_then(|r| serde_json::from_str(&r).ok())
-        .unwrap_or_default())
+    Ok(shared_store::get(conn, KEY)?.unwrap_or_default())
 }
 
 fn save(conn: &Connection, c: &Config) -> rusqlite::Result<()> {
-    let value = serde_json::to_string(c).unwrap_or_default();
-    conn.execute(
-        "INSERT INTO shared_settings (key, value, uuid) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![KEY, value, focustrack_sync_proto::name_id("setting", KEY)],
-    )?;
-    Ok(())
+    shared_store::set(conn, KEY, c)
 }
 
 fn is_weekend(day: &str) -> bool {
@@ -121,8 +122,10 @@ fn profile_of(conn: &Connection, c: &Config) -> rusqlite::Result<Option<(i64, St
 
 pub fn status(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Status> {
     let config = load(conn)?;
-    let day = crate::limits::limit_day(conn, now)?;
-    let applies_today = config.enabled && !(config.weekdays_only && is_weekend(&day));
+    let day = crate::clock::limit_day(conn, now)?;
+    let me = crate::device::id(conn)?;
+    let applies_today =
+        config.enabled && config.on_device(&me) && !(config.weekdays_only && is_weekend(&day));
     let skipped_today = config.skipped_day.as_deref() == Some(day.as_str());
     let productive_secs = productive_secs(conn, &day)?;
     let target_secs = config.mins as i64 * 60;
@@ -143,7 +146,7 @@ pub fn status(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Status>
 }
 
 fn phrase_ok(phrase: Option<&str>) -> bool {
-    phrase.is_some_and(|p| p.trim().eq_ignore_ascii_case(STOP_PHRASE))
+    phrase.is_some_and(|p| p.trim().eq_ignore_ascii_case(GIVE_UP_PHRASE))
 }
 
 /// Changes the setting. While it's blocking, anything that asks less of you
@@ -157,9 +160,15 @@ pub fn set(
     if !(15..=12 * 60).contains(&new.mins) {
         return Err("Choose between 15 minutes and 12 hours".into());
     }
+    new.devices.retain(|d| !d.trim().is_empty());
+    new.devices.sort();
+    new.devices.dedup();
+    if new.devices.len() > 50 {
+        return Err("Too many devices".into());
+    }
     let st = status(conn, now).map_err(|e| e.to_string())?;
     if st.blocking && st.config.looser(&new) && !phrase_ok(phrase) {
-        return Err(format!("Type \"{STOP_PHRASE}\" to loosen Focus first"));
+        return Err(format!("Type \"{GIVE_UP_PHRASE}\" to loosen Focus first"));
     }
     new.skipped_day = st.config.skipped_day;
     save(conn, &new).map_err(|e| e.to_string())?;
@@ -173,10 +182,12 @@ pub fn skip_today(
     now: NaiveDateTime,
 ) -> Result<Status, String> {
     if !phrase_ok(phrase) {
-        return Err(format!("Type \"{STOP_PHRASE}\" to skip Focus first today"));
+        return Err(format!(
+            "Type \"{GIVE_UP_PHRASE}\" to skip Focus first today"
+        ));
     }
     let mut c = load(conn).map_err(|e| e.to_string())?;
-    c.skipped_day = Some(crate::limits::limit_day(conn, now).map_err(|e| e.to_string())?);
+    c.skipped_day = Some(crate::clock::limit_day(conn, now).map_err(|e| e.to_string())?);
     save(conn, &c).map_err(|e| e.to_string())?;
     status(conn, now).map_err(|e| e.to_string())
 }
@@ -192,7 +203,7 @@ pub fn blocks(
     }
     Ok(st
         .profile_id
-        .and_then(|id| crate::focus::preview(conn, id).ok())
+        .and_then(|id| crate::profiles::preview(conn, id).ok())
         .map(|(_, p)| (st, p)))
 }
 
@@ -246,6 +257,28 @@ mod tests {
     }
 
     #[test]
+    fn it_can_apply_on_some_devices_only() {
+        let conn = db::open_in_memory().unwrap();
+        db::set_setting(&conn, "device_id", "laptop").unwrap();
+        let only = |devices: &[&str]| Config {
+            enabled: true,
+            mins: 60,
+            devices: devices.iter().map(|d| d.to_string()).collect(),
+            ..Config::default()
+        };
+        // On the phone only: this laptop doesn't block.
+        let st = set(&conn, only(&["phone"]), None, at(9)).unwrap();
+        assert!(!st.applies_today && !st.blocking);
+        // Adding this laptop is asking more: fine. It blocks here now.
+        let st = set(&conn, only(&["phone", "laptop"]), None, at(9)).unwrap();
+        assert!(st.blocking);
+        // Taking a device off while it blocks needs the phrase; all devices doesn't.
+        assert!(set(&conn, only(&["laptop"]), None, at(9)).is_err());
+        assert!(set(&conn, only(&[]), None, at(9)).unwrap().blocking);
+        assert!(set(&conn, only(&["laptop"]), Some(GIVE_UP_PHRASE), at(9)).is_ok());
+    }
+
+    #[test]
     fn loosening_or_skipping_needs_the_phrase_while_blocking() {
         let conn = db::open_in_memory().unwrap();
         let on = Config {
@@ -281,7 +314,7 @@ mod tests {
         )
         .unwrap();
         assert!(skip_today(&conn, None, at(9)).is_err());
-        let st = skip_today(&conn, Some(STOP_PHRASE), at(9)).unwrap();
+        let st = skip_today(&conn, Some(GIVE_UP_PHRASE), at(9)).unwrap();
         assert!(st.skipped_today && !st.blocking);
         // Skipped (not blocking): turning it off no longer needs the phrase.
         assert!(!set(&conn, off, None, at(9)).unwrap().config.enabled);

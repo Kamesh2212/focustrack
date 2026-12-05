@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FilePlus2, Link2, Search, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
+import { logged } from "../lib/logged";
 import { isPhone, usePlatform } from "../lib/platform";
 import { useLoad } from "../lib/hooks";
 import { dayLabel, clock } from "../lib/format";
@@ -50,7 +51,7 @@ function Editor({ note, notebooks, fixedNotebook, onSaved, onDelete }: {
     () => () => {
       if (timer.current) {
         window.clearTimeout(timer.current);
-        api.updateNote(note.id, latest.current.notebook, latest.current.title, latest.current.body).catch(() => {});
+        api.updateNote(note.id, latest.current.notebook, latest.current.title, latest.current.body).catch(logged("Notes: save on leaving"));
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -157,8 +158,8 @@ export function NotesPanel({ notebook, notebooks = [] }: { notebook?: string; no
   const current = notes.find((n) => n.id === selected) ?? null;
 
   useEffect(() => {
-    if (selected === null && notes.length) setSelected(notes[0].id);
-  }, [notes, selected]);
+    if (selected === null && data?.length) setSelected(data[0].id);
+  }, [data, selected]);
 
   const create = async () => {
     setError(null);

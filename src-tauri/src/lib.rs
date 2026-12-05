@@ -9,14 +9,20 @@
 
 mod admin;
 mod analytics;
+mod applog;
 mod blocker;
 mod browser;
 mod categories;
+mod challenges;
 mod clock;
+mod cmd_error;
 mod commands;
 mod crash;
 mod db;
+mod device;
 mod focus;
+mod focus_session;
+mod focus_worker;
 mod focusfirst;
 mod goals;
 mod hosts;
@@ -24,14 +30,26 @@ mod identity;
 mod insights;
 mod installed;
 mod limits;
+mod limits_worker;
+mod mediacard;
+mod mindful;
 mod notes;
+mod notify;
+mod pairing;
+mod pause;
 mod phone;
 mod platform;
 mod popup;
 mod profile;
 mod profiles;
+mod progress;
 mod quotes;
+mod schedules;
+mod shared_store;
+mod state;
+mod study;
 mod sync;
+mod timers;
 mod tracker;
 mod update;
 
@@ -46,7 +64,7 @@ use tauri::{AppHandle, Manager, WindowEvent};
 
 pub struct AppState {
     pub db: Mutex<rusqlite::Connection>,
-    pub shared: Arc<tracker::Shared>,
+    pub shared: Arc<crate::state::Shared>,
     pub data_dir: PathBuf,
     pub sync: Arc<sync::SyncHandle>,
 }
@@ -73,7 +91,12 @@ pub(crate) fn quit(app: &AppHandle) {
 /// Everything a clean exit does before the process ends (also before an update
 /// installs): stop tracking, close the open session, clear the hosts file.
 pub(crate) fn prepare_exit(app: &AppHandle) {
-    let shared = app.state::<AppState>().shared.clone();
+    let state = app.state::<AppState>();
+    // A clean exit: not "closed during a session" next time (#10).
+    if let Ok(conn) = state.db.lock() {
+        let _ = db::set_setting(&conn, "clean_exit", "1");
+    }
+    let shared = state.shared.clone();
     shared.shutdown.store(true, Ordering::SeqCst);
     // Don't leave sites blocked in the hosts file after FocusTrack stops (#9).
     if platform::is_elevated() {
@@ -115,10 +138,20 @@ fn build_tray(app: &tauri::App, paused: bool) -> tauri::Result<()> {
             "pause" => {
                 let paused = app.state::<AppState>().shared.paused.load(Ordering::SeqCst);
                 if let Err(e) = commands::apply_paused(app, !paused) {
-                    eprintln!("[tray] pause toggle failed: {e}");
+                    crate::applog!("[tray] pause toggle failed: {e}");
                 }
             }
-            "quit" => quit(app),
+            // During a focus session or Focus first, quitting takes a deliberate
+            // step in the window (#10); otherwise it quits right away.
+            "quit" => {
+                if commands::quit_guard(app).is_some() {
+                    show_main(app);
+                    use tauri::Emitter;
+                    let _ = app.emit_to("main", "ft-quit-request", ());
+                } else {
+                    quit(app);
+                }
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -142,6 +175,19 @@ fn build_tray(app: &tauri::App, paused: bool) -> tauri::Result<()> {
 pub fn run() {
     // `focustrack.exe --clear-hosts` (run as administrator by the uninstaller or
     // the Settings button): remove FocusTrack's blocked sites from the hosts file.
+    // `focustrack.exe --media-card <data folder>`: shows the timers in Windows'
+    // media card for a FocusTrack that runs as administrator.
+    #[cfg(windows)]
+    {
+        let args: Vec<String> = std::env::args().collect();
+        if let Some(i) = args.iter().position(|a| a == "--media-card") {
+            let dir = args
+                .get(i + 1)
+                .map(std::path::PathBuf::from)
+                .unwrap_or_default();
+            std::process::exit(mediacard::helper::run(dir));
+        }
+    }
     #[cfg(desktop)]
     if std::env::args().any(|a| a == "--clear-hosts") {
         std::process::exit(if hosts::apply(&[]).is_ok() { 0 } else { 1 });
@@ -180,11 +226,13 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             // From here on, an unexpected error is written to crash.log before FocusTrack ends.
             crash::install(data_dir.clone());
+            // What the background loops report goes to focustrack.log too.
+            applog::init(&data_dir);
             let db_path = data_dir.join("focustrack.db");
 
             let conn = db::open(&db_path)?;
             let settings = db::load_settings(&conn)?;
-            let shared = Arc::new(tracker::Shared::new(
+            let shared = Arc::new(crate::state::Shared::new(
                 settings.paused,
                 settings.idle_threshold_secs,
             ));
@@ -210,9 +258,22 @@ pub fn run() {
                 tracker::spawn(db_path.clone(), shared.clone());
                 browser::spawn_server(shared.clone(), db_path.clone());
             }
-            focus::spawn(app.handle().clone(), db_path.clone(), shared.clone());
+            // A session was running and FocusTrack didn't quit cleanly (Task
+            // Manager, a crash): record it (#10). Phones close apps all the time.
+            #[cfg(desktop)]
+            if focus::note_unclean_exit(&conn, chrono::Local::now().naive_local())? {
+                crate::notify::send(
+                    app.handle(),
+                    "FocusTrack was closed during a focus session",
+                    "It's noted under Focus. The session carries on where it was.",
+                );
+            }
+            focus_worker::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             #[cfg(desktop)]
             blocker::spawn(app.handle().clone(), shared.clone());
+            // The pause before distracting apps, and the urge log (#32).
+            #[cfg(desktop)]
+            pause::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             // Administrator mode: bring an older start-up task up to date, or say
             // why this copy runs without administrator rights.
             #[cfg(desktop)]
@@ -221,15 +282,15 @@ pub fn run() {
                 std::thread::spawn(move || {
                     admin::upgrade_task();
                     if admin::held_back() {
-                        limits::notify(
+                        crate::notify::send(
                             &handle,
                             "FocusTrack started without administrator rights",
-                            "Windows didn't start it as administrator (its start-up task is from an older version). Open Settings → Administrator mode and choose Repair.",
+                            "Windows didn't start it as administrator (its start-up task is from an older version). Open Profile → Settings → Administrator mode and choose Repair.",
                         );
                     }
                 });
             }
-            limits::spawn(app.handle().clone(), db_path.clone(), shared.clone());
+            limits_worker::spawn(app.handle().clone(), db_path.clone(), shared.clone());
             let sync = sync::SyncHandle::new(data_dir.clone());
             sync::refresh_status(&sync, &conn);
             #[cfg(mobile)]
@@ -270,6 +331,16 @@ pub fn run() {
             commands::set_app_category,
             commands::rename_app,
             commands::get_report,
+            commands::get_monthly,
+            commands::get_schedules,
+            commands::get_progress,
+            commands::set_week_goal,
+            commands::get_pause,
+            commands::set_pause,
+            commands::pause_status,
+            commands::pause_answer,
+            commands::get_urges,
+            commands::set_schedules,
             commands::get_history,
             commands::export_csv,
             commands::get_settings,
@@ -280,6 +351,7 @@ pub fn run() {
             commands::delete_all_data,
             commands::delete_data_older_than,
             commands::set_notifications_enabled,
+            commands::set_media_card,
             commands::set_show_quotes,
             commands::set_system_site_blocking,
             commands::clear_site_blocks,
@@ -310,6 +382,23 @@ pub fn run() {
             commands::override_limit,
             commands::preview_profile,
             commands::request_stop_focus,
+            commands::pause_focus,
+            commands::unpause_focus,
+            commands::get_challenges,
+            commands::get_running_challenge,
+            commands::find_problems,
+            commands::add_problem,
+            commands::remove_problem,
+            commands::swap_challenge,
+            commands::get_unlock,
+            commands::set_unlock,
+            commands::start_challenge,
+            commands::finish_challenge,
+            commands::get_study,
+            commands::save_study_subject,
+            commands::save_study_task,
+            commands::save_study_entry,
+            commands::delete_study_item,
             commands::get_profiles,
             commands::save_profile,
             commands::delete_profile,
@@ -323,6 +412,7 @@ pub fn run() {
             commands::add_resource,
             commands::delete_resource,
             commands::open_url,
+            commands::log_ui_error,
             commands::get_study_time,
             commands::get_admin_mode,
             commands::show_main_window,
@@ -353,6 +443,13 @@ pub fn run() {
             commands::phone_site_blocking,
             commands::check_update,
             commands::install_update,
+            commands::pairing_status,
+            commands::start_pairing,
+            commands::unpair_browser,
+            commands::quit_status,
+            commands::request_quit,
+            commands::confirm_quit,
+            commands::get_focus_events,
             commands::debug_verify_update,
             commands::phone_blocking_status,
             commands::repair_phone_blocking,

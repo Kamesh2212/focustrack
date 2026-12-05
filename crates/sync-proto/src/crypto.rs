@@ -67,6 +67,19 @@ impl KdfParams {
         }
     }
 
+    /// Whether a device should derive keys with these settings when a server
+    /// hands them out (sign-in, password change). A malicious or hacked server
+    /// could otherwise send cheap settings, so the auth key it then receives is
+    /// quick to brute-force back to the password (and the password unwraps the
+    /// account key). The floor is OWASP's Argon2id minimum: 19 MiB, 2 passes.
+    /// Tests build with `weak-kdf-for-tests` to use cheap settings.
+    pub fn strong_enough(&self) -> bool {
+        if cfg!(feature = "weak-kdf-for-tests") {
+            return self.is_acceptable();
+        }
+        self.is_acceptable() && self.m_kib >= 19 * 1024 && self.t >= 2
+    }
+
     pub fn is_acceptable(&self) -> bool {
         // Servers reject accounts below the test floor and absurd values.
         (64..=1024 * 1024).contains(&self.m_kib)
@@ -320,6 +333,20 @@ mod tests {
         assert!(env
             .open::<serde_json::Value>(&AccountKey::generate())
             .is_err());
+    }
+
+    #[test]
+    fn devices_refuse_weak_settings_from_a_server() {
+        assert!(KdfParams::standard().strong_enough());
+        if !cfg!(feature = "weak-kdf-for-tests") {
+            assert!(!KdfParams::insecure_for_tests().strong_enough());
+            assert!(!KdfParams {
+                m_kib: 64 * 1024,
+                t: 1,
+                p: 1
+            }
+            .strong_enough());
+        }
     }
 
     #[test]

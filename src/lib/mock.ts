@@ -1,7 +1,7 @@
 // Sample data so the UI can be developed in a normal browser (`npm run dev`)
 // without the Rust backend. Never used inside the desktop app.
 
-import type {
+import type { UnlockStatus, Challenge, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, ScheduleStatus, Schedule,
   AppUsage,
   Category,
   CategoryUsage,
@@ -63,9 +63,9 @@ const SITES: [number, string, number, number][] = [
 ];
 
 let limits: LimitStatus[] = [
-  { id: 1, targetType: "website", targetId: 1, name: "youtube.com", key: "youtube.com", color: "#ef4444", dailyLimitSecs: 3600, warnPct: 80, action: "block", enabled: true, usedSecs: 3010, extraSecs: 0, overridesUsed: 0, path: "", scope: null, reach: "all", othersSecs: 1240 },
-  { id: 2, targetType: "website", targetId: 3, name: "instagram.com", key: "instagram.com", color: "#ec4899", dailyLimitSecs: 1800, warnPct: 80, action: "notify", enabled: true, usedSecs: 1950, extraSecs: 0, overridesUsed: 0, path: "", scope: null, reach: "device", othersSecs: 0 },
-  { id: 3, targetType: "app", targetId: 6, name: "Steam", key: "launcher.exe", color: "#8b5cf6", dailyLimitSecs: 2700, warnPct: 80, action: "warn_then_block", enabled: true, usedSecs: 2400, extraSecs: 0, overridesUsed: 0, path: "C:\\Program Files\\HoYoPlay\\launcher.exe", scope: "c:\\program files\\hoyoplay\\", reach: "device", othersSecs: 0 },
+  { id: 1, targetType: "website", targetId: 1, name: "youtube.com", key: "youtube.com", color: "#ef4444", dailyLimitSecs: 3600, warnPct: 80, action: "block", enabled: true, usedSecs: 3010, extraSecs: 0, overridesUsed: 0, path: "", scope: null, reach: "all", othersSecs: 1240, label: null, members: [], baseLimitSecs: 3600, daySecs: [null, null, null, null, null, 7200, 7200], period: "day" },
+  { id: 2, targetType: "website", targetId: 3, name: "instagram.com", key: "instagram.com", color: "#ec4899", dailyLimitSecs: 1800, warnPct: 80, action: "notify", enabled: true, usedSecs: 1950, extraSecs: 0, overridesUsed: 0, path: "", scope: null, reach: "device", othersSecs: 0, label: "Social media", members: [{ kind: "website", key: "tiktok.com" }, { kind: "app", key: "discord.exe" }], baseLimitSecs: 1800, daySecs: [], period: "day" },
+  { id: 3, targetType: "app", targetId: 6, name: "Steam", key: "launcher.exe", color: "#8b5cf6", dailyLimitSecs: 18000, warnPct: 80, action: "warn_then_block", enabled: true, usedSecs: 12600, extraSecs: 0, overridesUsed: 0, path: "C:\\Program Files\\HoYoPlay\\launcher.exe", scope: "c:\\program files\\hoyoplay\\", reach: "device", othersSecs: 0, label: null, members: [], baseLimitSecs: 18000, daySecs: [], period: "week" },
 ];
 let nextLimitId = 4;
 
@@ -107,14 +107,14 @@ let nextProfileId = 5;
 function previewFor(id: number): BlockPreview {
   const p = profiles.find((x) => x.id === id)!;
   const all = [
-    { name: "Steam", exeName: "steam.exe", category: "Gaming" },
-    { name: "Epic Games Launcher", exeName: "EpicGamesLauncher.exe", category: "Gaming" },
-    { name: "Spotify", exeName: "Spotify.exe", category: "Entertainment" },
-    { name: "Netflix", exeName: "Netflix.exe", category: "Entertainment" },
-    { name: "Discord", exeName: "Discord.exe", category: "Communication" },
-    { name: "Visual Studio Code", exeName: "Code.exe", category: "Development" },
-    { name: "Microsoft Word", exeName: "WINWORD.EXE", category: "Productivity" },
-    { name: "Anki", exeName: "anki.exe", category: "Study" },
+    { name: "Steam", exeName: "steam.exe", category: "Gaming", path: null },
+    { name: "Epic Games Launcher", exeName: "EpicGamesLauncher.exe", category: "Gaming", path: null },
+    { name: "Spotify", exeName: "Spotify.exe", category: "Entertainment", path: null },
+    { name: "Netflix", exeName: "Netflix.exe", category: "Entertainment", path: null },
+    { name: "Discord", exeName: "Discord.exe", category: "Communication", path: null },
+    { name: "Visual Studio Code", exeName: "Code.exe", category: "Development", path: null },
+    { name: "Microsoft Word", exeName: "WINWORD.EXE", category: "Productivity", path: null },
+    { name: "Anki", exeName: "anki.exe", category: "Study", path: null },
   ];
   const sites: Record<string, string> = {
     "youtube.com": "Entertainment", "netflix.com": "Entertainment", "twitch.tv": "Entertainment",
@@ -137,10 +137,121 @@ let notes: Note[] = [
 let nextNoteId = 4;
 
 let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
+let mockPairCode: string | null = null;
+let mockPause: PauseConfig = { enabled: false, secs: 10, allowMins: 15 };
+const mockStudy: { subjects: StudySubject[]; tasks: StudyTask[]; entries: StudyEntry[] } = {
+  subjects: [
+    { id: "s1", name: "Computer science", color: "#6366f1", icon: "💻", weeklyGoalMins: 600, archived: false, aliases: [], deleted: false, todaySecs: 5400, weekSecs: 21600, totalSecs: 180000 },
+    { id: "s2", name: "Maths", color: "#14b8a6", icon: "📐", weeklyGoalMins: 240, archived: false, aliases: [], deleted: false, todaySecs: 0, weekSecs: 7200, totalSecs: 64800 },
+    { id: "s3", name: "German", color: "#f59e0b", icon: "🌍", weeklyGoalMins: null, archived: false, aliases: [], deleted: false, todaySecs: 1500, weekSecs: 3300, totalSecs: 20400 },
+  ],
+  tasks: [
+    { id: "t1", subjectId: "s1", title: "Binary trees: traversal", due: "2026-12-05", notes: "Recursive first, then iterative.", doneAt: null, deleted: false, totalSecs: 4200 },
+    { id: "t2", subjectId: "s2", title: "Problem set 4", due: "2026-12-01", notes: "", doneAt: null, deleted: false, totalSecs: 0 },
+    { id: "t3", subjectId: "s3", title: "Chapter 2 vocabulary", due: null, notes: "", doneAt: "2026-11-30", deleted: false, totalSecs: 1800 },
+  ],
+  entries: [{ id: "e1", start: "2026-12-02 19:00:00", end: "2026-12-02 20:30:00", subjectId: "s2", taskId: null, note: "Textbook", deleted: false, countedSecs: 3600 }],
+};
+function mockStudyData(): StudyData {
+  const now = new Date();
+  return {
+    subjects: mockStudy.subjects.map((x) => ({ ...x })),
+    tasks: mockStudy.tasks.map((x) => ({ ...x })),
+    entries: mockStudy.entries.map((x) => ({ ...x })),
+    todaySecs: 6900,
+    weekSecs: 32100,
+    weekTrackedSecs: 28500,
+    weekManualSecs: 3600,
+    streakDays: 5,
+    bestStreak: 12,
+    days: Array.from({ length: 14 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13 + i);
+      return { day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, trackedSecs: ((i * 37) % 11) * 900, manualSecs: i % 4 === 0 ? 2700 : 0 };
+    }),
+  };
+}
+const MOCK_ITEMS = [
+  { id: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], attempts: 1, solved: true, own: false },
+  { id: "number-of-islands", title: "Number of Islands", difficulty: "medium", topics: ["Graphs"], attempts: 0, solved: false, own: false },
+  { id: "binary-tree-maximum-path-sum", title: "Binary Tree Maximum Path Sum", difficulty: "hard", topics: ["Trees"], attempts: 0, solved: false, own: false },
+];
+let mockUnlock: UnlockStatus = { config: { enabled: false, difficulties: ["easy"], topic: "", perDay: 3 }, extension: true, checker: false, left: null, reason: "Solve to unlock is off" };
+let mockChallenge: Challenge | null = null;
+let mockResults: Challenge[] = [
+  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, device: "this-pc", last: "Accepted", unlock: null },
+];
+let mockGoal: number | null = 420;
+function mockProgress(): ProgressData {
+  const now = new Date();
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const d = (offset: number) => {
+    const x = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + offset);
+    return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  };
+  const week = (o: number, scale: number, goal: number | null) => ({
+    from: d(o),
+    to: d(o + 6),
+    partial: o === 0,
+    activeSecs: Math.round(30 * 3600 * scale),
+    prevActiveSecs: Math.round(34 * 3600 * scale),
+    productiveSecs: Math.round(14 * 3600 * scale),
+    prevProductiveSecs: Math.round(12 * 3600 * scale),
+    distractingSecs: Math.round(6 * 3600 * scale),
+    prevDistractingSecs: Math.round(9 * 3600 * scale),
+    focusSecs: Math.round(6 * 3600 * scale),
+    focusSessions: Math.round(9 * scale),
+    urgesResisted: 7,
+    urges: 12,
+    bestDay: [d(o + 1), 4 * 3600 + 1200] as [string, number],
+    changes: [
+      { name: "Gaming", secs: 7200, prevSecs: 14400, pct: -50 },
+      { name: "Social Media", secs: 9000, prevSecs: 7200, pct: 25 },
+    ],
+    goalMins: goal,
+  });
+  return {
+    streaks: [
+      { kind: "focus", days: 4, best: 9, available: true },
+      { kind: "limits", days: 2, best: 6, available: true },
+    ],
+    achievements: [
+      { id: "first_focus", title: "First focus session", detail: "Finish a focus session.", earned: true, progress: 1 },
+      { id: "focus_10", title: "Ten sessions", detail: "Finish 10 focus sessions (23 so far).", earned: true, progress: 1 },
+      { id: "focus_hours_25", title: "25 hours of focus", detail: "19 of 25 hours focused.", earned: false, progress: 0.76 },
+      { id: "focus_week", title: "A week of focus", detail: "Focus every day for 7 days in a row (best: 9).", earned: true, progress: 1 },
+      { id: "limits_week", title: "Seven days within limits", detail: "Stay within all your daily limits for 7 days in a row (best: 6).", earned: false, progress: 6 / 7 },
+      { id: "urges_10", title: "Let it go", detail: 'Say "Not now" to a pause 10 times (7 so far).', earned: false, progress: 0.7 },
+      { id: "cut_back", title: "Gaming down 50%", detail: "Last week: 2h on Gaming, down from 4h.", earned: true, progress: 1 },
+      { id: "week_goal", title: "Weekly goal met", detail: "Set a goal for the week and keep to it.", earned: false, progress: 0 },
+    ],
+    thisWeek: week(0, 0.4, mockGoal),
+    lastWeek: week(-7, 1, null),
+  };
+}
+const STUDY_UUID = "0193f3a0-0000-7000-8000-000000000001";
+let mockSchedules: Schedule[] = [
+  { id: "s1", name: "Bedtime", start: "22:30", end: "07:00", days: [true, true, true, true, true, true, true], profile: STUDY_UUID, enabled: true },
+];
+/** A schedule is "on" in the preview when its hours include now. */
+function scheduleStatus(): ScheduleStatus {
+  const now = new Date();
+  const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const on = mockSchedules.find((s) => s.enabled && (s.start < s.end ? s.start <= hm && hm < s.end : hm >= s.start || hm < s.end));
+  const day = now.toISOString().slice(0, 10);
+  return {
+    schedules: mockSchedules.map((s) => ({ ...s })),
+    active: on ? { id: on.id, name: on.name, until: `${day} ${on.end}:00`, profileId: 1, profileName: "Study Mode" } : null,
+    profiles: [
+      { uuid: STUDY_UUID, name: "Study Mode" },
+      { uuid: "0193f3a0-0000-7000-8000-000000000002", name: "Work Mode" },
+    ],
+  };
+}
+let mockPaired = [{ id: "a1b2c3d4e5f6", browser: "chrome", paired: "2026-11-30 09:12" }];
 // Preview a stopped blocker with ?blocker=stopped
 const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
 let mockSites = false;
-let mockFirst: FocusFirstConfig = { enabled: false, mins: 120, profile: null, weekdaysOnly: false, skippedDay: null };
+let mockFirst: FocusFirstConfig = { enabled: false, mins: 120, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
 let mockFirstProfile = 1;
 function focusFirstStatus(): FocusFirstStatus {
   const productiveSecs = 47 * 60;
@@ -201,7 +312,7 @@ function startFocus(plan: FocusPlan, devices: string[] = []): FocusStatus {
     blocking: plan.profileId != null,
     preview: plan.profileId != null ? previewFor(plan.profileId) : null,
     endEarly: profiles.find((p) => p.id === plan.profileId)?.endEarly ?? "allow",
-    stopWaitSecs: null,
+    paused: false, canPause: true, stopWaitSecs: null,
     run: devices.length ? { id: "run1", joined: false, origin: "This PC", devices } : null,
   };
   return focusActive;
@@ -224,6 +335,7 @@ const settings: Settings & { systemSiteBlocking?: boolean } = {
   goalReminder: "20:00",
   dashboardLayout: "",
   notificationsEnabled: true,
+  mediaCard: true,
   showQuotes: true,
   breakReminderMins: 120,
   websiteTracking: true,
@@ -470,6 +582,118 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return appsFor(a.from, a.to);
       case "get_categories":
         return CATEGORIES;
+      case "get_challenges":
+        return { tracks: [{ id: "leetcode", name: "LeetCode", topics: ["Arrays", "Graphs", "Trees"], count: 1889 }], active: mockChallenge, history: mockResults };
+      case "get_running_challenge":
+        return mockChallenge;
+      case "start_challenge": {
+        const c = a.choice as { item: string | null; limitMins: number };
+        const i = MOCK_ITEMS.find((x) => x.id === c.item) ?? MOCK_ITEMS[1];
+        mockChallenge = { id: "c1", track: "leetcode", item: i.id, title: i.title, difficulty: i.difficulty, topics: i.topics, url: "https://leetcode.com/problems/" + i.id + "/", start: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " "), end: null, limitMins: c.limitMins, outcome: "running", verified: false, device: "this-pc", last: null, unlock: null };
+        return mockChallenge;
+      }
+      case "find_problems": {
+        const c = a.choice as { difficulties: string[]; topic: string };
+        const found = MOCK_ITEMS.filter((x) => (!c.difficulties.length || c.difficulties.includes(x.difficulty)) && (!c.topic || x.topics.includes(c.topic)) && x.title.toLowerCase().includes(String(a.text).toLowerCase()));
+        return { total: found.length, items: found };
+      }
+      case "add_problem":
+        if (!/leetcode\.com\/problems\/[a-z0-9-]+/.test(String(a.link))) throw new Error("Paste a link like https://leetcode.com/problems/two-sum/");
+        MOCK_ITEMS.push({ id: "own" + MOCK_ITEMS.length, title: "Added problem", difficulty: String(a.difficulty), topics: [], attempts: 0, solved: false, own: true });
+        return null;
+      case "swap_challenge":
+        if (mockChallenge) mockChallenge = { ...mockChallenge, title: MOCK_ITEMS[0].title };
+        return mockChallenge;
+      case "get_unlock":
+        return mockUnlock;
+      case "set_unlock":
+        mockUnlock = { ...mockUnlock, config: a.config as UnlockStatus["config"], left: 3 };
+        return mockUnlock;
+      case "finish_challenge":
+        if (mockChallenge) mockResults = [{ ...mockChallenge, end: mockChallenge.start, outcome: a.outcome as Challenge["outcome"] }, ...mockResults];
+        mockChallenge = null;
+        return null;
+      case "get_study":
+        return mockStudyData();
+      case "save_study_subject": {
+        const x = a.subject as StudySubject;
+        const old = mockStudy.subjects.find((s) => s.id === x.id);
+        if (!x.name.trim()) throw new Error("Give the subject a name of up to 60 characters");
+        if (old) Object.assign(old, x);
+        else mockStudy.subjects.push({ ...x, id: `s${Date.now()}`, todaySecs: 0, weekSecs: 0, totalSecs: 0 });
+        return x;
+      }
+      case "save_study_task": {
+        const x = a.task as StudyTask;
+        const old = mockStudy.tasks.find((t) => t.id === x.id);
+        if (!x.title.trim()) throw new Error("Give the task a title of up to 120 characters");
+        if (old) Object.assign(old, x);
+        else mockStudy.tasks.push({ ...x, id: `t${Date.now()}`, totalSecs: 0 });
+        return x;
+      }
+      case "save_study_entry": {
+        const x = a.entry as StudyEntry;
+        const secs = (new Date(x.end.replace(" ", "T")).getTime() - new Date(x.start.replace(" ", "T")).getTime()) / 1000;
+        if (!(secs > 0)) throw new Error("Choose a start and an end time");
+        const old = mockStudy.entries.find((e) => e.id === x.id);
+        if (old) Object.assign(old, x, { countedSecs: secs });
+        else mockStudy.entries.unshift({ ...x, id: `e${Date.now()}`, countedSecs: secs });
+        return x;
+      }
+      case "delete_study_item":
+        mockStudy.subjects = mockStudy.subjects.filter((x) => x.id !== a.id);
+        mockStudy.tasks = mockStudy.tasks.filter((x) => x.id !== a.id);
+        mockStudy.entries = mockStudy.entries.filter((x) => x.id !== a.id);
+        return null;
+      case "pause_focus":
+        if (focusActive) focusActive = { ...focusActive, paused: true, canPause: false };
+        return null;
+      case "unpause_focus":
+        if (focusActive) focusActive = { ...focusActive, paused: false, canPause: true };
+        return null;
+      case "get_progress":
+        return mockProgress();
+      case "set_week_goal":
+        mockGoal = a.mins as number | null;
+        return null;
+      case "get_pause":
+        return mockPause;
+      case "set_pause":
+        mockPause = a.config as PauseConfig;
+        return mockPause;
+      case "pause_status":
+        return { key: "steam.exe", name: "Steam", secs: 10, allowMins: mockPause.allowMins, today: 3 };
+      case "pause_answer":
+        return null;
+      case "get_urges":
+        return { blocked: 5, resisted: 3, opened: 2, top: [{ name: "youtube.com", kind: "site", count: 6 }, { name: "Steam", kind: "app", count: 4 }], days: [] };
+      case "get_schedules":
+        return scheduleStatus();
+      case "set_schedules": {
+        const list = (a.schedules as Schedule[]).map((x) => ({ ...x, id: x.id || `s${Math.random().toString(16).slice(2, 10)}` }));
+        const on = scheduleStatus().active;
+        const changed = on && !list.some((x) => JSON.stringify(x) === JSON.stringify(mockSchedules.find((y) => y.id === on.id)));
+        if (changed && String(a.phrase ?? "").trim().toLowerCase() !== "i want to stop") {
+          throw new Error(`${on.name} is blocking now. Type "I want to stop" to change it`);
+        }
+        mockSchedules = list;
+        return scheduleStatus();
+      }
+      case "get_monthly": {
+        // Seven months, the newest one partly done.
+        const now = new Date();
+        return Array.from({ length: 7 }, (_, i) => {
+          const d = new Date(now.getFullYear(), now.getMonth() - 6 + i, 1);
+          const days = i === 6 ? now.getDate() : 30 - (i % 3);
+          const avg = (4.2 + Math.sin(i) * 1.1) * 3600;
+          return {
+            month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+            activeSecs: Math.round(avg * days),
+            idleSecs: Math.round(avg * days * 0.12),
+            activeDays: days,
+          };
+        });
+      }
       case "get_report": {
         const r = withDevices(report(a.from, a.to), a.device);
         return {
@@ -514,12 +738,16 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           l.targetType === "app"
             ? APPS.find((x) => x[0] === l.targetId)?.[1] ?? "App"
             : SITES.find((x) => x[0] === l.targetId)?.[1] ?? "site";
-        if (existing) Object.assign(existing, l, l.reach === "all" ? {} : { othersSecs: 0 });
-        else limits.push({ ...l, id: nextLimitId++, name, color: "#6366f1", usedSecs: 600, othersSecs: l.reach === "all" ? 240 : 0 });
+        const plan = { baseLimitSecs: l.dailyLimitSecs, daySecs: l.daySecs ?? [], period: l.period ?? "day" };
+        if (existing) Object.assign(existing, l, plan, l.reach === "all" ? {} : { othersSecs: 0 });
+        else limits.push({ ...l, ...plan, id: nextLimitId++, name, color: "#6366f1", usedSecs: 600, othersSecs: l.reach === "all" ? 240 : 0, label: l.label ?? null, members: l.members ?? [] });
         return null;
       }
       case "delete_limit":
         limits = limits.filter((l) => l.id !== a.id);
+        return null;
+      case "set_media_card":
+        settings.mediaCard = a.enabled;
         return null;
       case "set_notifications_enabled":
         settings.notificationsEnabled = a.enabled;
@@ -619,6 +847,21 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "open_url":
         window.open(String(a.url), "_blank", "noopener");
         return null;
+      case "pairing_status":
+        return { code: mockPairCode, expiresInSecs: mockPairCode ? 240 : null, browsers: mockPaired, unpairedRecently: true };
+      case "start_pairing":
+        mockPairCode = "482913";
+        return { code: mockPairCode, expiresInSecs: 300, browsers: mockPaired, unpairedRecently: true };
+      case "unpair_browser":
+        mockPaired = mockPaired.filter((b) => b.id !== a.id);
+        return null;
+      case "quit_status":
+        return null;
+      case "get_focus_events":
+        return [
+          { at: "2026-11-29 21:14:00", kind: "quit", label: "Deep work" },
+          { at: "2026-11-27 16:02:00", kind: "closed", label: "Pomodoro" },
+        ];
       case "check_update":
         // Preview the update banner with ?update=1
         return new URLSearchParams(window.location.search).has("update")
@@ -640,15 +883,16 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return focusFirstStatus();
       case "set_focus_first": {
         const cfg = (args as { config: FocusFirstConfig }).config;
-        const loosen = mockFirst.enabled && (!cfg.enabled || cfg.mins < mockFirst.mins);
-        if (focusFirstStatus().blocking && loosen && String(a.phrase ?? "").toLowerCase() !== "i want to stop")
-          throw new Error('Type "I want to stop" to loosen Focus first');
+        const fewer = cfg.devices.length > 0 && (mockFirst.devices.length === 0 || mockFirst.devices.some((d) => !cfg.devices.includes(d)));
+        const loosen = mockFirst.enabled && (!cfg.enabled || cfg.mins < mockFirst.mins || fewer);
+        if (focusFirstStatus().blocking && loosen && String(a.phrase ?? "").toLowerCase() !== "i want to give up")
+          throw new Error('Type "I want to give up" to loosen Focus first');
         mockFirst = { ...cfg, skippedDay: mockFirst.skippedDay };
         if (a.profileId) mockFirstProfile = a.profileId;
         return focusFirstStatus();
       }
       case "skip_focus_first":
-        if (String(a.phrase ?? "").toLowerCase() !== "i want to stop") throw new Error('Type "I want to stop" to skip Focus first today');
+        if (String(a.phrase ?? "").toLowerCase() !== "i want to give up") throw new Error('Type "I want to give up" to skip Focus first today');
         mockFirst = { ...mockFirst, skippedDay: today() };
         return focusFirstStatus();
       case "phone_blocking":

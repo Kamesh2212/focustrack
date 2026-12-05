@@ -20,7 +20,7 @@ env:
 
 jobs:
   frontend:
-    name: Frontend (TypeScript + build)
+    name: Frontend (lint, tests, TypeScript + build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,6 +29,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
 
   extension:
@@ -43,9 +45,8 @@ jobs:
         working-directory: extension
         run: |
           node -e "const m=require('./manifest.json'); if(m.manifest_version!==3) throw new Error('MV3 expected'); console.log('manifest', m.version)"
-          node --check background.js
-          node --check blocked.js
-          for f in usage.js popup.js sidepanel.js; do node --input-type=module --check < "$f"; done
+          for f in config.js rules.js background.js blocked.js pause.js leetcode.js; do node --check "$f"; done
+          for f in usage.js popup.js sidepanel.js allow.js; do node --input-type=module --check < "$f"; done
       - name: Versions match
         run: |
           app=$(node -p "require('./package.json').version")
@@ -81,6 +82,38 @@ jobs:
       - name: tests
         working-directory: src-tauri
         run: cargo test --locked
+      - name: TypeScript bindings are up to date
+        shell: bash
+        run: |
+          git add -N src/lib/bindings
+          git diff --exit-code -- src/lib/bindings || {
+            echo "::error::Run 'cargo test' in src-tauri and commit src/lib/bindings."; exit 1; }
+
+  # The sync server and the shared encryption library are crates of their own.
+  crates:
+    name: Rust (fmt, clippy, tests) — ${{ matrix.crate }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [server, crates/sync-proto]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.crate }}
+      - name: rustfmt
+        working-directory: ${{ matrix.crate }}
+        run: cargo fmt --check
+      - name: clippy
+        working-directory: ${{ matrix.crate }}
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - name: tests
+        working-directory: ${{ matrix.crate }}
+        run: cargo test --all-features --locked
 
   audit:
     name: Dependency audit

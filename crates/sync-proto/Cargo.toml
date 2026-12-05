@@ -10,6 +10,9 @@ publish = false
 default = []
 # Blocking HTTP client for the sync API (used by the desktop app and tests).
 client = ["dep:ureq"]
+# Tests only (dev-dependencies): devices accept the cheap key-derivation
+# settings that tests use. Never enable it in a build that ships.
+weak-kdf-for-tests = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

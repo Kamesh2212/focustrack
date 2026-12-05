@@ -362,3 +362,106 @@ textarea {
 .focus-banner .big {
   margin: 2px 0;
 }
+
+/* Pairing (#16) */
+.code-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 8px 10px;
+  font: 600 20px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.3em;
+  text-align: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+}
+.steps {
+  margin: 4px 0 4px 18px;
+  padding: 0;
+}
+.error {
+  color: #e11d48;
+  min-height: 1em;
+}
+
+/* Pause page (#32) */
+.pause .breathe {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 12px;
+}
+.pause .breathe::before,
+.pause .breathe span {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  animation: ft-breathe 8s ease-in-out infinite;
+}
+.pause .breathe span {
+  inset: 22px;
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  animation-delay: 0.4s;
+}
+@keyframes ft-breathe {
+  0%,
+  100% {
+    transform: scale(0.75);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pause .breathe::before,
+  .pause .breathe span {
+    animation: none;
+  }
+}
+.pause .caps {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.pause-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.btn.secondary {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--border, #cbd5e1);
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* LeetCode in the popup */
+.row {
+  display: flex;
+  gap: 6px;
+}
+.row .btn {
+  flex: 1;
+}
+
+.checks {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  text-align: left;
+}
+.checks li {
+  padding: 4px 0;
+}
+.checks .ok {
+  color: #10b981;
+}

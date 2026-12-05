@@ -336,53 +336,63 @@ pub fn apps_for_site(domain: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// Common Android apps and their categories, by package name (lower case).
+pub const ANDROID_APPS: &[(&str, &str)] = &[
+    ("com.google.android.youtube", "Entertainment"),
+    ("com.netflix.mediaclient", "Entertainment"),
+    ("com.spotify.music", "Entertainment"),
+    ("com.amazon.avod.thirdpartyclient", "Entertainment"),
+    ("com.disney.disneyplus", "Entertainment"),
+    ("tv.twitch.android.app", "Entertainment"),
+    ("com.google.android.apps.youtube.music", "Entertainment"),
+    ("com.instagram.android", "Social Media"),
+    ("com.facebook.katana", "Social Media"),
+    ("com.zhiliaoapp.musically", "Social Media"),
+    ("com.ss.android.ugc.trill", "Social Media"),
+    ("com.twitter.android", "Social Media"),
+    ("com.reddit.frontpage", "Social Media"),
+    ("com.snapchat.android", "Social Media"),
+    ("com.pinterest", "Social Media"),
+    ("com.instagram.barcelona", "Social Media"),
+    ("com.whatsapp", "Communication"),
+    ("org.telegram.messenger", "Communication"),
+    ("org.thoughtcrime.securesms", "Communication"),
+    ("com.google.android.gm", "Communication"),
+    ("com.discord", "Communication"),
+    ("com.slack", "Communication"),
+    ("com.microsoft.teams", "Communication"),
+    ("com.google.android.apps.messaging", "Communication"),
+    ("com.microsoft.office.outlook", "Communication"),
+    ("com.duolingo", "Study"),
+    ("com.ichi2.anki", "Study"),
+    ("org.khanacademy.android", "Study"),
+    ("com.quizlet.quizletandroid", "Study"),
+    ("com.amazon.kindle", "Study"),
+    ("com.google.android.apps.docs", "Productivity"),
+    ("com.google.android.apps.docs.editors.docs", "Productivity"),
+    (
+        "com.google.android.apps.docs.editors.sheets",
+        "Productivity",
+    ),
+    ("com.microsoft.office.word", "Productivity"),
+    ("com.microsoft.office.excel", "Productivity"),
+    ("notion.id", "Productivity"),
+    ("md.obsidian", "Productivity"),
+    ("com.todoist", "Productivity"),
+    ("com.google.android.calendar", "Productivity"),
+    ("com.google.android.keep", "Productivity"),
+];
+
 /// Categories for common Android apps, by package name (lower case).
 fn android_category(pkg: &str) -> Option<&'static str> {
     if !pkg.contains('.') || pkg.ends_with(".exe") || pkg.contains(['\\', '/']) {
         return None;
     }
+    if let Some((_, c)) = ANDROID_APPS.iter().find(|(p, _)| *p == pkg) {
+        return Some(c);
+    }
     let starts = |p: &[&str]| p.iter().any(|x| pkg.starts_with(x));
     Some(match pkg {
-        "com.google.android.youtube"
-        | "com.netflix.mediaclient"
-        | "com.spotify.music"
-        | "com.amazon.avod.thirdpartyclient"
-        | "com.disney.disneyplus"
-        | "tv.twitch.android.app"
-        | "com.google.android.apps.youtube.music" => "Entertainment",
-        "com.instagram.android"
-        | "com.facebook.katana"
-        | "com.zhiliaoapp.musically"
-        | "com.ss.android.ugc.trill"
-        | "com.twitter.android"
-        | "com.reddit.frontpage"
-        | "com.snapchat.android"
-        | "com.pinterest"
-        | "com.instagram.barcelona" => "Social Media",
-        "com.whatsapp"
-        | "org.telegram.messenger"
-        | "org.thoughtcrime.securesms"
-        | "com.google.android.gm"
-        | "com.discord"
-        | "com.slack"
-        | "com.microsoft.teams"
-        | "com.google.android.apps.messaging"
-        | "com.microsoft.office.outlook" => "Communication",
-        "com.duolingo"
-        | "com.ichi2.anki"
-        | "org.khanacademy.android"
-        | "com.quizlet.quizletandroid"
-        | "com.amazon.kindle" => "Study",
-        "com.google.android.apps.docs"
-        | "com.google.android.apps.docs.editors.docs"
-        | "com.google.android.apps.docs.editors.sheets"
-        | "com.microsoft.office.word"
-        | "com.microsoft.office.excel"
-        | "notion.id"
-        | "md.obsidian"
-        | "com.todoist"
-        | "com.google.android.calendar"
-        | "com.google.android.keep" => "Productivity",
         _ if starts(&[
             "com.mihoyo.",
             "com.hoyoverse.",
@@ -417,6 +427,16 @@ pub fn browser_family(exe_name: &str) -> Option<&'static str> {
         "vivaldi" => "vivaldi",
         _ => return None,
     })
+}
+
+/// Well-known phone apps in these categories, used or not (#31): a profile
+/// blocks them on the phone even before FocusTrack has seen them in use.
+pub fn android_apps_in(categories: &[String]) -> Vec<&'static str> {
+    ANDROID_APPS
+        .iter()
+        .filter(|(_, c)| categories.iter().any(|x| x == c))
+        .map(|(p, _)| *p)
+        .collect()
 }
 
 #[cfg(test)]

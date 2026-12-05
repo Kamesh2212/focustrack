@@ -46,3 +46,25 @@ pub fn data_dir(base: std::path::PathBuf) -> std::path::PathBuf {
         None => base,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The browser extension names the API address once (config.js), and the
+    /// manifest must allow it: both have to follow this port.
+    #[test]
+    fn the_extension_talks_to_this_port() {
+        let base = format!("http://127.0.0.1:{DEFAULT_PORT}");
+        let config = include_str!("../../extension/config.js");
+        assert!(
+            config.contains(&format!("\"{base}/v1\"")),
+            "extension/config.js"
+        );
+        let manifest = include_str!("../../extension/manifest.json");
+        assert!(
+            manifest.contains(&format!("\"{base}/*\"")),
+            "extension/manifest.json"
+        );
+    }
+}

@@ -18,3 +18,6 @@ plugins/*/android/build/
 plugins/*/android/.gradle/
 plugins/*/target/
 plugins/*/android/.tauri/
+
+# Written by the sync snapshot test when records change
+src-tauri/testdata/*.actual.txt

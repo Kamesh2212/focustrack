@@ -40,3 +40,14 @@ body {
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+
+/* The pause window's breathing circle (#32): 4 s in, 4 s out. */
+@keyframes ft-breathe {
+  0%, 100% { transform: scale(0.75); opacity: 0.6; }
+  50% { transform: scale(1); opacity: 1; }
+}
+.ft-breathe { animation: ft-breathe 8s ease-in-out infinite; }
+.ft-breathe-inner { animation: ft-breathe 8s ease-in-out infinite 0.4s; }
+@media (prefers-reduced-motion: reduce) {
+  .ft-breathe, .ft-breathe-inner { animation: none; }
+}

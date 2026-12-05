@@ -8,6 +8,19 @@ export function fmtDuration(secs: number): string {
   return `${s}s`;
 }
 
+/** A timer counting down: 1109 -> "18:29", 3909 -> "1:05:09" */
+export function countdown(secs: number): string {
+  const s = Math.max(0, Math.round(secs));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/** The backend's local "2026-11-18 09:05:00" -> milliseconds since 1970. */
+export function tsMs(ts: string): number {
+  return new Date(ts.replace(" ", "T")).getTime();
+}
+
 /** Hours with one decimal, for chart axes. */
 export function toHours(secs: number): number {
   return Math.round((secs / 3600) * 10) / 10;

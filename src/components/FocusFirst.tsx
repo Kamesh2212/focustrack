@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Lock, Sunrise } from "lucide-react";
 import { api } from "../lib/api";
+import { openPage } from "../lib/nav";
+import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
 import type { FocusFirstConfig, FocusFirstStatus } from "../lib/types";
@@ -10,7 +12,7 @@ const HOURS = [30, 60, 90, 120, 180, 240, 360];
 
 function stateText(s: FocusFirstStatus): string {
   if (!s.config.enabled) return "Off";
-  if (!s.appliesToday) return "Not today (weekdays only)";
+  if (!s.appliesToday) return s.config.devices.length > 0 ? "Not on this device" : "Not today (weekdays only)";
   if (s.skippedToday) return "Skipped today: everything is open";
   if (s.blocking) return `Blocking until you've done ${fmtDuration(s.targetSecs - s.productiveSecs)} more`;
   return "Earned for today: everything is open";
@@ -20,6 +22,9 @@ function stateText(s: FocusFirstStatus): string {
 export function FocusFirstCard() {
   const { data: s, reload } = useLoad(() => api.focusFirst(), [], 15000);
   const profiles = useLoad(() => api.profiles(), []);
+  // Which devices it applies on: only worth asking with more than one.
+  const sync = useLoad(() => api.syncStatus(), []);
+  const devices = useLoad(() => (sync.data?.signedIn ? api.syncDevices() : Promise.resolve([])), [sync.data?.signedIn]);
   const [error, setError] = useState<string | null>(null);
   // An action that needs the stop phrase, waiting for it.
   const [pending, setPending] = useState<((phrase: string) => Promise<FocusFirstStatus>) | null>(null);
@@ -32,7 +37,7 @@ export function FocusFirstCard() {
       reload();
     } catch (e) {
       const msg = String(e);
-      if (msg.includes("I want to stop")) {
+      if (msg.includes("I want to give up")) {
         setPending(() => (p: string) => action(p));
         setPhrase("");
       } else {
@@ -87,6 +92,52 @@ export function FocusFirstCard() {
             </label>
           </div>
 
+          {(devices.data?.length ?? 0) > 1 && (
+            <div className="mt-3 text-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-slate-500">Applies on</span>
+                <label className="flex items-center gap-1.5">
+                  <input type="radio" name="ff-devices" checked={s.config.devices.length === 0} onChange={() => save({ devices: [] })} />
+                  All my devices
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="ff-devices"
+                    checked={s.config.devices.length > 0}
+                    onChange={() => save({ devices: (devices.data ?? []).filter((d) => d.current).map((d) => d.id) })}
+                  />
+                  Only some
+                </label>
+              </div>
+              {s.config.devices.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 pl-1">
+                  {devices.data!.map((d) => {
+                    const on = s.config.devices.includes(d.id);
+                    return (
+                      <label key={d.id} className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={() => {
+                            const next = on ? s.config.devices.filter((x) => x !== d.id) : [...s.config.devices, d.id];
+                            // Unticking the last one means every device; ask for that explicitly instead.
+                            if (next.length > 0) save({ devices: next });
+                          }}
+                        />
+                        {d.name}
+                        {d.current && <span className="text-xs text-slate-500">(this device)</span>}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+              {!s.appliesToday && s.config.devices.length > 0 && !devices.data!.some((d) => d.current && s.config.devices.includes(d.id)) && (
+                <p className="mt-1.5 text-xs text-slate-500">Not on this device: nothing is blocked here.</p>
+              )}
+            </div>
+          )}
+
           <div className="mt-4">
             <div className="mb-1 flex items-center gap-2 text-sm">
               {s.blocking ? <Lock size={14} className="text-rose-500" /> : <CheckCircle2 size={14} className="text-emerald-500" />}
@@ -111,13 +162,13 @@ export function FocusFirstCard() {
       {pending && (
         <div className="mt-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
           <p className="mb-2 text-slate-600 dark:text-slate-300">
-            Type <b>I want to stop</b> to continue. Focus first is there for the moments you&apos;d rather not.
+            Type <b>I want to give up</b> to continue. Focus first is there for the moments you&apos;d rather not.
           </p>
           <input value={phrase} onChange={(e) => setPhrase(e.target.value)} className={cx(field, "mb-2 w-full")} aria-label="Confirmation phrase" autoFocus />
           <div className="flex gap-2">
             <Button
               variant="danger"
-              disabled={phrase.trim().toLowerCase() !== "i want to stop"}
+              disabled={phrase.trim().toLowerCase() !== "i want to give up"}
               onClick={async () => {
                 const action = pending;
                 setPending(null);
@@ -143,7 +194,7 @@ export function FocusFirstCard() {
 export function FocusFirstBanner() {
   const [s, setS] = useState<FocusFirstStatus | null>(null);
   useEffect(() => {
-    const load = () => api.focusFirst().then(setS).catch(() => {});
+    const load = () => api.focusFirst().then(setS).catch(logged("Focus first: load"));
     load();
     const t = setInterval(load, 30000);
     return () => clearInterval(t);
@@ -153,8 +204,8 @@ export function FocusFirstBanner() {
   return (
     <button
       type="button"
-      onClick={() => window.dispatchEvent(new CustomEvent("ft-navigate", { detail: "focus" }))}
-      aria-label="Open Focus Mode"
+      onClick={() => openPage("blocking")}
+      aria-label="Open Focus first"
       className="mb-3 block w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-left text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/60"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

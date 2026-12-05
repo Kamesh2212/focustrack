@@ -1,27 +1,21 @@
-import { useEffect, useState, useRef } from "react";
-import {
-  AppWindow,
-  BarChart3,
-  Globe,
-  History as HistoryIcon,
-  LayoutDashboard,
-  Settings as SettingsIcon,
-  Target,
-  Timer,
-  GraduationCap,
-  NotebookPen,
-  Menu,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { BarChart3, Timer, User, type LucideIcon } from "lucide-react";
 import { api, isTauri } from "./lib/api";
+import { logged } from "./lib/logged";
 import type { Theme } from "./lib/types";
-import { cx } from "./components/ui";
+import { SECTIONS, SETTINGS_PAGES, isPage, sectionOf, tabOf, type PageId, type SectionId } from "./lib/nav";
+import { Segmented, cx } from "./components/ui";
 import { isPhone, usePlatform } from "./lib/platform";
 import { UpdateBanner } from "./components/Updates";
+import { QuitDialog } from "./components/QuitGuard";
+import { useTouchTooltipReset } from "./components/charts";
 import Dashboard from "./pages/Dashboard";
+import Today from "./pages/Today";
 import Applications from "./pages/Applications";
 import Reports from "./pages/Reports";
+import Progress from "./pages/Progress";
+import Profile from "./pages/Profile";
+import Blocking from "./pages/Blocking";
 import History from "./pages/History";
 import Websites from "./pages/Websites";
 import Limits from "./pages/Limits";
@@ -31,26 +25,13 @@ import Notes from "./pages/Notes";
 import { useMusicController } from "./components/FocusMusic";
 import Settings from "./pages/Settings";
 
-type PageId = "dashboard" | "applications" | "websites" | "reports" | "focus" | "study" | "notes" | "limits" | "history" | "settings";
-
-const NAV: { id: PageId; label: string; icon: LucideIcon }[] = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "applications", label: "Applications", icon: AppWindow },
-  { id: "websites", label: "Websites", icon: Globe },
-  { id: "reports", label: "Reports", icon: BarChart3 },
-  { id: "focus", label: "Focus Mode", icon: Timer },
-  { id: "study", label: "Study", icon: GraduationCap },
-  { id: "notes", label: "Notes", icon: NotebookPen },
-  { id: "limits", label: "Usage Limits", icon: Target },
-  { id: "history", label: "History", icon: HistoryIcon },
-  { id: "settings", label: "Settings", icon: SettingsIcon },
-];
+const ICONS: Record<SectionId, LucideIcon> = { productivity: Timer, analytics: BarChart3, profile: User };
 
 function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>("system");
 
   useEffect(() => {
-    api.settings().then((s) => setTheme(s.theme)).catch(() => {});
+    api.settings().then((s) => setTheme(s.theme)).catch(logged("App: theme"));
   }, []);
 
   useEffect(() => {
@@ -68,18 +49,18 @@ function useTheme(): [Theme, (t: Theme) => void] {
 }
 
 function initialPage(): PageId {
-  const hash = window.location.hash.slice(1) as PageId;
-  return NAV.some((n) => n.id === hash) ? hash : "dashboard";
+  const hash = window.location.hash.slice(1);
+  return isPage(hash) ? hash : "dashboard";
 }
 
 export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
-  const [menuOpen, setMenuOpen] = useState(false);
   const phone = isPhone(usePlatform());
+  useTouchTooltipReset();
   // The footer says where data lives: only on this device, or synced.
   const [synced, setSynced] = useState(false);
   useEffect(() => {
-    const load = () => api.syncStatus().then((st) => setSynced(Boolean(st.signedIn && st.enabled))).catch(() => {});
+    const load = () => api.syncStatus().then((st) => setSynced(Boolean(st.signedIn && st.enabled))).catch(logged("App: sync status"));
     load();
     const t = setInterval(load, 60000);
     return () => clearInterval(t);
@@ -96,21 +77,31 @@ export default function App() {
           document.documentElement.style.setProperty("--ft-inset-top", `${top}px`);
           document.documentElement.style.setProperty("--ft-inset-bottom", `${bottom}px`);
         })
-        .catch(() => {});
+        .catch(logged("App: screen insets"));
     apply();
     // The first measurement can arrive just after start-up.
     const again = window.setTimeout(apply, 800);
-    window.addEventListener("resize", apply);
+    // Started behind the lock screen, the system bars measure 0: measure again
+    // when the app comes to the front (and once more when the bars are drawn).
+    const front = () => {
+      if (document.visibilityState !== "visible") return;
+      apply();
+      window.setTimeout(apply, 800);
+    };
+    window.addEventListener("resize", front);
+    window.addEventListener("focus", front);
+    document.addEventListener("visibilitychange", front);
     return () => {
       window.clearTimeout(again);
-      window.removeEventListener("resize", apply);
+      window.removeEventListener("resize", front);
+      window.removeEventListener("focus", front);
+      document.removeEventListener("visibilitychange", front);
     };
   }, [phone]);
   const [, setTheme] = useTheme();
 
   const go = (id: PageId) => {
     setPage(id);
-    setMenuOpen(false);
     window.history.replaceState(null, "", `#${id}`);
     document.querySelector("main")?.scrollTo({ top: 0 });
   };
@@ -118,35 +109,15 @@ export default function App() {
   // Dashboard widgets can open other pages.
   useEffect(() => {
     const onNav = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail as PageId;
-      if (NAV.some((n) => n.id === id)) go(id);
+      const id = (e as CustomEvent<string>).detail;
+      if (isPage(id)) go(id);
     };
     window.addEventListener("ft-navigate", onNav);
     return () => window.removeEventListener("ft-navigate", onNav);
   }, []);
 
-  const navList = (
-    <ul className="space-y-0.5">
-      {NAV.map(({ id, label, icon: Icon }) => (
-        <li key={id}>
-          <button
-            type="button"
-            onClick={() => go(id)}
-            aria-current={page === id ? "page" : undefined}
-            className={cx(
-              "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-              page === id
-                ? "bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-            )}
-          >
-            <Icon size={17} />
-            {label}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
+  const section = sectionOf(page);
+  const tab = tabOf(page);
   const logo = (
     <div className="flex items-center gap-2.5">
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
@@ -164,71 +135,77 @@ export default function App() {
           ? "All data stays on this phone"
           : "All data stays on this PC"
   }`;
-  // Phones (#80): a swipe right that starts in the left part of the screen opens
-  // the menu; a swipe to the left closes it. Starting from the very edge is
-  // Android's own Back gesture, so the app never sees those.
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const onTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0];
-    const fromEdge = !menuOpen && t.clientX <= window.innerWidth * 0.4;
-    swipe.current = window.innerWidth < 768 && (fromEdge || menuOpen) ? { x: t.clientX, y: t.clientY } : null;
-  };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const start = swipe.current;
-    swipe.current = null;
-    if (!start) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - start.x;
-    const dy = Math.abs(t.clientY - start.y);
-    if (dy > Math.abs(dx) / 2) return; // mostly vertical: a scroll
-    if (!menuOpen && dx > 60) setMenuOpen(true);
-    else if (menuOpen && dx < -60) setMenuOpen(false);
-  };
-
   return (
-    <div className="flex h-full flex-col md:flex-row" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      {/* Phones and narrow windows: a top bar and a slide-in menu. */}
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 pb-2.5 pt-[max(0.625rem,var(--ft-inset-top,env(safe-area-inset-top)))] md:hidden dark:border-slate-800 dark:bg-slate-900">
-        {/* The menu slides in from the left, so its button is on the left (#79). */}
-        <button
-          type="button"
-          onClick={() => setMenuOpen(true)}
-          className="-ml-2 rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-          aria-label="Open menu"
-          aria-expanded={menuOpen}
-        >
-          <Menu size={20} />
-        </button>
-        <button type="button" onClick={() => go("dashboard")} className="rounded-lg" aria-label="FocusTrack: open the dashboard">
+    <div className="flex h-full flex-col md:flex-row">
+      <header className="border-b border-slate-200 bg-white px-4 pb-2.5 pt-[max(0.625rem,var(--ft-inset-top,env(safe-area-inset-top)))] md:hidden dark:border-slate-800 dark:bg-slate-900">
+        <button type="button" onClick={() => go("dashboard")} className="rounded-lg" aria-label="FocusTrack: open Today">
           {logo}
         </button>
       </header>
-      {menuOpen && (
-        <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setMenuOpen(false)} />
-          <nav className="absolute inset-y-0 left-0 flex w-64 max-w-[80%] flex-col bg-white px-3 pb-[max(1rem,var(--ft-inset-bottom,env(safe-area-inset-bottom)))] pt-[max(1rem,var(--ft-inset-top,env(safe-area-inset-top)))] shadow-xl dark:bg-slate-900">
-            <div className="mb-5 flex items-center justify-between px-2">
-              {logo}
-              <button type="button" onClick={() => setMenuOpen(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close menu">
-                <X size={18} />
-              </button>
-            </div>
-            {navList}
-            <div className="mt-auto px-2 pt-4 text-xs text-slate-400">{footer}</div>
-          </nav>
-        </div>
-      )}
-      <nav className="hidden w-56 shrink-0 flex-col border-r border-slate-200 bg-white px-3 py-5 md:flex dark:border-slate-800 dark:bg-slate-900">
+      <nav aria-label="Main" className="hidden w-52 shrink-0 flex-col border-r border-slate-200 bg-white px-3 py-5 md:flex dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-6 px-2">{logo}</div>
-        {navList}
+        <ul className="space-y-1">
+          {SECTIONS.map(({ id, label, home }) => {
+            const Icon = ICONS[id];
+            return (
+              <li key={id}>
+                <button
+                  type="button"
+                  onClick={() => go(home)}
+                  aria-current={section.id === id ? "page" : undefined}
+                  className={cx(
+                    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                    section.id === id
+                      ? "bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                      : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+                  )}
+                >
+                  <Icon size={18} />
+                  {label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
         <div className="mt-auto px-2 text-xs text-slate-400">{footer}</div>
       </nav>
-      <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-4 pt-5 pb-[max(1.25rem,var(--ft-inset-bottom,0px))] md:px-8 md:py-7">
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-7">
           <UpdateBanner />
-          {page === "dashboard" && <Dashboard />}
+          <QuitDialog />
+          {page !== "profile" && (
+            <div className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200 dark:border-slate-800" role="tablist" aria-label={section.label}>
+              {section.tabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  onClick={() => go(t.id)}
+                  className={cx(
+                    "whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
+                    tab === t.id
+                      ? "border-indigo-600 font-medium text-indigo-700 dark:border-indigo-400 dark:text-indigo-300"
+                      : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "settings" && (
+            <div className="mb-5 overflow-x-auto">
+              <Segmented<PageId> value={page} onChange={go} options={SETTINGS_PAGES.map((x) => ({ value: x.id, label: x.label }))} />
+            </div>
+          )}
+          {page === "dashboard" && <Today />}
+          {page === "overview" && <Dashboard />}
           {page === "applications" && <Applications />}
           {page === "reports" && <Reports />}
+          {page === "progress" && <Progress />}
+          {page === "profile" && <Profile />}
+          {page === "blocking" && <Blocking />}
           {page === "history" && <History />}
           {page === "settings" && <Settings onThemeChange={setTheme} />}
           {page === "websites" && <Websites />}
@@ -238,6 +215,24 @@ export default function App() {
           {page === "notes" && <Notes />}
         </div>
       </main>
+      {/* Phones and narrow windows: the destinations at the bottom, in reach. */}
+      <nav aria-label="Main" className="flex shrink-0 border-t border-slate-200 bg-white pb-[var(--ft-inset-bottom,env(safe-area-inset-bottom))] md:hidden dark:border-slate-800 dark:bg-slate-900">
+        {SECTIONS.map(({ id, label, home }) => {
+          const Icon = ICONS[id];
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => go(home)}
+              aria-current={section.id === id ? "page" : undefined}
+              className={cx("flex flex-1 flex-col items-center gap-0.5 py-2 text-xs", section.id === id ? "font-medium text-indigo-600 dark:text-indigo-300" : "text-slate-500")}
+            >
+              <Icon size={20} />
+              {label}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pause — FocusTrack</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="blocked pause">
+    <main>
+      <div class="breathe" aria-hidden="true"><span></span></div>
+      <p class="small caps" id="phase">Breathe in… and out</p>
+      <h1>Do you really want to open <span id="domain">this site</span>?</h1>
+      <p>FocusTrack pauses sites in distracting categories for a moment. Often the urge passes.</p>
+      <div class="pause-actions">
+        <button type="button" class="btn wide" id="back">Not now</button>
+        <button type="button" class="btn wide secondary" id="open" disabled>Wait…</button>
+      </div>
+    </main>
+    <script src="config.js"></script>
+    <script src="pause.js"></script>
+  </body>
+</html>

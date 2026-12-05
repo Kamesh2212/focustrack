@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   Bar,
   BarChart,
@@ -10,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { CategoryUsage, DayKinds, DayTotal } from "../lib/types";
+import type { CategoryUsage, DayKinds, DayTotal, MonthTotal } from "../lib/types";
 import { dayLabel, fmtDuration, hourLabel, toHours, weekdayShort } from "../lib/format";
 import { Empty } from "./ui";
 
@@ -66,6 +67,107 @@ export function DailyChart({ days, height = 220 }: { days: DayTotal[]; height?: 
         />
         <Bar dataKey="active" stackId="t" fill={ACTIVE} radius={[0, 0, 0, 0]} maxBarSize={36} />
         <Bar dataKey="idle" stackId="t" fill={IDLE} radius={[4, 4, 0, 0]} maxBarSize={36} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+const WEEKEND = "#f59e0b";
+
+/** Average active time per day of the week, Monday first; weekends stand out (#30). */
+export function weekdayAverages(days: DayTotal[]) {
+  const sums = Array.from({ length: 7 }, () => ({ secs: 0, days: 0 }));
+  for (const d of days) {
+    if (d.activeSecs <= 0) continue;
+    const [y, m, day] = d.day.split("-").map(Number);
+    const i = (new Date(y, m - 1, day).getDay() + 6) % 7; // Monday = 0
+    sums[i].secs += d.activeSecs;
+    sums[i].days += 1;
+  }
+  // 2024-01-01 was a Monday: names in the user's language.
+  return sums.map((s, i) => ({
+    i,
+    label: new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: "short" }),
+    name: new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: "long" }),
+    weekend: i >= 5,
+    avgSecs: s.days ? Math.round(s.secs / s.days) : 0,
+    days: s.days,
+  }));
+}
+
+export function WeekdayChart({ days, height = 200 }: { days: DayTotal[]; height?: number }) {
+  const data = weekdayAverages(days).map((d) => ({ ...d, hours: toHours(d.avgSecs) }));
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>
+        <CartesianGrid vertical={false} strokeOpacity={0.15} />
+        <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} interval={0} />
+        <YAxis tick={AXIS} tickLine={false} axisLine={false} unit="h" allowDecimals={false} />
+        <Tooltip
+          cursor={{ fill: "rgba(148,163,184,0.12)" }}
+          content={({ active, payload }) => {
+            if (!active || !payload?.length) return null;
+            const d = payload[0].payload as ReturnType<typeof weekdayAverages>[number];
+            return (
+              <TooltipBox
+                title={`Average ${d.name}`}
+                rows={[
+                  { label: "Active", value: d.days ? fmtDuration(d.avgSecs) : "No data", color: d.weekend ? WEEKEND : ACTIVE },
+                  { label: "Days used", value: String(d.days) },
+                ]}
+              />
+            );
+          }}
+        />
+        <Bar dataKey="hours" radius={[4, 4, 0, 0]} maxBarSize={40}>
+          {data.map((d) => (
+            <Cell key={d.i} fill={d.weekend ? WEEKEND : ACTIVE} />
+          ))}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+function monthLabel(month: string, withYear: boolean): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString(undefined, withYear ? { month: "short", year: "2-digit" } : { month: "short" });
+}
+
+/** Average active time per used day, month by month (#30). */
+export function MonthlyChart({ months, height = 200 }: { months: MonthTotal[]; height?: number }) {
+  const years = new Set(months.map((m) => m.month.slice(0, 4))).size > 1;
+  const data = months.map((m) => ({
+    ...m,
+    label: monthLabel(m.month, years),
+    avgSecs: m.activeDays ? Math.round(m.activeSecs / m.activeDays) : 0,
+    hours: m.activeDays ? toHours(m.activeSecs / m.activeDays) : 0,
+  }));
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>
+        <CartesianGrid vertical={false} strokeOpacity={0.15} />
+        <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={4} />
+        <YAxis tick={AXIS} tickLine={false} axisLine={false} unit="h" allowDecimals={false} />
+        <Tooltip
+          cursor={{ fill: "rgba(148,163,184,0.12)" }}
+          content={({ active, payload }) => {
+            if (!active || !payload?.length) return null;
+            const d = payload[0].payload as (typeof data)[number];
+            const [y, m] = d.month.split("-").map(Number);
+            return (
+              <TooltipBox
+                title={new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+                rows={[
+                  { label: "Average day", value: fmtDuration(d.avgSecs), color: ACTIVE },
+                  { label: "Total", value: fmtDuration(d.activeSecs) },
+                  { label: "Days used", value: String(d.activeDays) },
+                ]}
+              />
+            );
+          }}
+        />
+        <Bar dataKey="hours" fill={ACTIVE} radius={[4, 4, 0, 0]} maxBarSize={40} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -215,4 +317,30 @@ export function ProductivityChart({ days, height = 220 }: { days: DayKinds[]; he
       </BarChart>
     </ResponsiveContainer>
   );
+}
+
+/**
+ * Touch screens: a chart's tooltip stays up after the finger lifts (there's no
+ * "mouse leave" on touch). Hide every chart tooltip shortly after a touch ends.
+ */
+export function useTouchTooltipReset() {
+  useEffect(() => {
+    let timer: number | undefined;
+    const onTouchEnd = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        for (const w of document.querySelectorAll(".recharts-wrapper")) {
+          for (const el of [w, w.querySelector("svg")]) {
+            el?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
+            el?.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false, relatedTarget: document.body }));
+          }
+        }
+      }, 2500);
+    };
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener("touchend", onTouchEnd);
+      window.clearTimeout(timer);
+    };
+  }, []);
 }

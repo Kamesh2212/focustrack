@@ -7,8 +7,8 @@
 //!   may be used; everything else is blocked. Browsers stay open and are
 //!   filtered per website.
 
-use crate::blocker::is_protected_name;
 use crate::categories::{browser_family, default_category_for, DOMAIN_MAP};
+use crate::identity::is_protected_name;
 use crate::installed::InstalledApp;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Profile {
     pub id: Option<i64>,
     pub name: String,
@@ -35,6 +36,12 @@ pub struct Profile {
     pub builtin: bool,
 }
 
+/// Typed to end a session early when its profile says `confirm`, or to
+/// loosen a schedule while it blocks.
+pub const STOP_PHRASE: &str = "I want to stop";
+/// How long a `strict` profile makes the user wait before ending early.
+pub const STRICT_WAIT_SECS: i64 = 60;
+
 impl Profile {
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() || self.name.len() > 60 {
@@ -52,6 +59,7 @@ impl Profile {
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AppRef {
     pub name: String,
     pub exe_name: String,
@@ -69,6 +77,7 @@ impl AppRef {
 /// What a profile will do, shown before a session starts.
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BlockPreview {
     pub mode: String,
     pub blocked_apps: Vec<AppRef>,
@@ -297,6 +306,27 @@ pub fn resolve(
     })
 }
 
+/// The profile and what it blocks right now (with the installed apps).
+pub fn preview(conn: &Connection, profile_id: i64) -> Result<(Profile, BlockPreview), String> {
+    let p = get(conn, profile_id)
+        .map_err(|e| e.to_string())?
+        .ok_or("Profile not found")?;
+    let prev = resolve(conn, &p, &crate::installed::cached()).map_err(|e| e.to_string())?;
+    Ok((p, prev))
+}
+
+/// A profile's synced ID (the same on every device), from its local ID.
+pub fn uuid(conn: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT uuid FROM block_profiles WHERE id = ?1",
+            params![id],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -417,5 +447,18 @@ mod tests {
             .unwrap();
         delete(&conn, builtin.id.unwrap()).unwrap();
         assert!(get(&conn, builtin.id.unwrap()).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_profiles_synced_id_from_its_local_one() {
+        let conn = db::open_in_memory().unwrap();
+        let id: i64 = conn
+            .query_row("SELECT MIN(id) FROM block_profiles", [], |r| r.get(0))
+            .unwrap();
+        let synced = uuid(&conn, id)
+            .unwrap()
+            .expect("built-in profiles have one");
+        assert_eq!(synced.len(), 36);
+        assert_eq!(uuid(&conn, 9_999).unwrap(), None);
     }
 }

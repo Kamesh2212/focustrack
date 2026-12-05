@@ -3,11 +3,7 @@
 //! Before that happens, this writes what went wrong and where (source file and
 //! line) to `crash.log` in FocusTrack's data folder.
 
-use std::io::Write;
-use std::path::{Path, PathBuf};
-
-/// The log is kept small: when it grows past this, it moves to `crash.old.log`.
-const MAX_BYTES: u64 = 256 * 1024;
+use std::path::PathBuf;
 
 pub fn install(data_dir: PathBuf) {
     let path = data_dir.join("crash.log");
@@ -31,7 +27,7 @@ pub fn install(data_dir: PathBuf) {
             cut -= 1;
         }
         backtrace.truncate(cut);
-        record(
+        crate::applog::append_capped(
             &path,
             &entry(
                 thread.name().unwrap_or("unnamed"),
@@ -53,27 +49,12 @@ fn entry(thread: &str, place: &str, message: &str, backtrace: &str) -> String {
     )
 }
 
-/// Appends to the log, moving a full one aside first. Never panics itself.
-fn record(path: &Path, text: &str) {
-    if std::fs::metadata(path).is_ok_and(|m| m.len() > MAX_BYTES) {
-        let _ = std::fs::rename(path, path.with_file_name("crash.old.log"));
-    }
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        let _ = f.write_all(text.as_bytes());
-        let _ = f.flush();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn records_and_rotates() {
+    fn records_where_and_what() {
         let dir = std::env::temp_dir().join(format!("ft-crash-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -81,8 +62,8 @@ mod tests {
         let e = entry("focustrack-tracker", "src/tracker.rs:10:5", "boom", "");
         assert!(e.contains("thread 'focustrack-tracker' panicked at src/tracker.rs:10:5"));
         assert!(e.contains("  boom"));
-        record(&log, &e);
-        record(&log, &e);
+        crate::applog::append_capped(&log, &e);
+        crate::applog::append_capped(&log, &e);
         assert_eq!(
             std::fs::read_to_string(&log)
                 .unwrap()
@@ -90,11 +71,6 @@ mod tests {
                 .count(),
             2
         );
-        // Full: moved aside, a fresh log starts.
-        std::fs::write(&log, vec![b'x'; MAX_BYTES as usize + 1]).unwrap();
-        record(&log, &e);
-        assert!(dir.join("crash.old.log").exists());
-        assert_eq!(std::fs::read_to_string(&log).unwrap(), e);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

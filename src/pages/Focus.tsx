@@ -1,13 +1,15 @@
-import { Flame, Timer } from "lucide-react";
+import { ShieldCheck, Flame, Timer } from "lucide-react";
+import { openPage } from "../lib/nav";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { clock, dayLabel, fmtDuration } from "../lib/format";
 import type { FocusRecord } from "../lib/types";
-import { Card, Empty, ErrorNote, PageHeader, Stat, cx } from "../components/ui";
+import { Button, Card, Empty, ErrorNote, PageHeader, Stat, cx } from "../components/ui";
 import { GoalManager } from "../components/Goals";
-import { ActiveSession, FOCUS_PRESETS, ProfileManager, SessionStarter } from "../components/Session";
+import { ActiveSession } from "../components/session/ActiveSession";
+import { FOCUS_PRESETS, SessionStarter } from "../components/session/SessionStarter";
 import { FocusMusicCard } from "../components/FocusMusic";
-import { FocusFirstCard } from "../components/FocusFirst";
+import { InterruptionsCard } from "../components/QuitGuard";
 
 export function SessionHistory({ items }: { items: FocusRecord[] }) {
   if (!items.length) return <Empty>Completed sessions will show up here.</Empty>;
@@ -26,7 +28,7 @@ export function SessionHistory({ items }: { items: FocusRecord[] }) {
           <div className="text-right">
             <div className="tabular">{fmtDuration(h.actualSecs)}</div>
             <div className={cx("text-xs", h.completed ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400")}>
-              {h.completed ? "completed" : "ended early"}
+              {h.completed ? "completed" : h.paused ? "paused" : "ended early"}
             </div>
           </div>
         </li>
@@ -41,8 +43,13 @@ export default function Focus() {
   return (
     <>
       <PageHeader
-        title="Focus Mode"
-        subtitle="Pick a blocking profile, see exactly what will be blocked, and focus. Everything opens again when the session ends."
+        title="Focus"
+        subtitle="Pick a blocking profile and focus. Everything opens again when the session ends."
+        actions={
+          <Button onClick={() => openPage("blocking")}>
+            <ShieldCheck size={15} /> Focus & blocking
+          </Button>
+        }
       />
       <ErrorNote error={error} />
 
@@ -70,19 +77,14 @@ export default function Focus() {
       </Card>
 
       <div className="mt-4">
-        <FocusFirstCard />
-      </div>
-
-      <div className="mt-4">
         <FocusMusicCard />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <ProfileManager />
-        <Card title="History">
-          <SessionHistory items={data?.history ?? []} />
-        </Card>
-      </div>
+      <Card className="mt-4" title="Recent sessions">
+        <SessionHistory items={data?.history ?? []} />
+      </Card>
+
+      <InterruptionsCard />
 
       <Card className="mt-4" title="Daily goals">
         <GoalManager />
