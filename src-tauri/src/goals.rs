@@ -5,7 +5,7 @@
 use crate::analytics;
 use crate::categories::browser_family;
 use crate::focus;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 pub const KINDS: &[&str] = &[
@@ -269,25 +269,35 @@ pub fn goal_notice(g: &GoalStatus) -> Option<(String, String, String)> {
 }
 
 /// Ticks or unticks a custom goal for `day`. Returns the new state.
-pub fn toggle_check(conn: &Connection, id: i64, day: &str) -> rusqlite::Result<bool> {
-    let removed = conn.execute(
-        "DELETE FROM goal_checks WHERE goal_id = ?1 AND day = ?2",
-        params![id, day],
-    )?;
+pub fn toggle_check(conn: &Connection, id: i64, day: &str) -> Result<bool, String> {
+    let db = |e: rusqlite::Error| e.to_string();
+    let removed = conn
+        .execute(
+            "DELETE FROM goal_checks WHERE goal_id = ?1 AND day = ?2",
+            params![id, day],
+        )
+        .map_err(db)?;
     if removed > 0 {
         return Ok(false);
     }
     // The same goal ticked on the same day has the same ID on every device.
-    let goal_uuid: Option<String> =
-        conn.query_row("SELECT uuid FROM goals WHERE id = ?1", params![id], |r| {
+    let goal_uuid: Option<String> = conn
+        .query_row("SELECT uuid FROM goals WHERE id = ?1", params![id], |r| {
             r.get(0)
-        })?;
+        })
+        .optional()
+        .map_err(db)?
+        .ok_or(NO_SUCH_GOAL)?;
     conn.execute(
         "INSERT INTO goal_checks (goal_id, day, uuid) VALUES (?1, ?2, ?3)",
         params![id, day, goal_uuid.map(|g| check_id(&g, day))],
-    )?;
+    )
+    .map_err(db)?;
     Ok(true)
 }
+
+/// Asked about a goal that was deleted (or never existed).
+pub const NO_SUCH_GOAL: &str = "That goal no longer exists";
 
 /// Stable record ID for "goal `goal_uuid` ticked on `day`".
 pub fn check_id(goal_uuid: &str, day: &str) -> String {
@@ -509,6 +519,10 @@ mod tests {
             "resets the next day"
         );
         assert!(!toggle_check(&conn, g.id, "2026-11-18").unwrap());
+        assert_eq!(
+            toggle_check(&conn, g.id + 999, "2026-11-18"),
+            Err(NO_SUCH_GOAL.into())
+        );
     }
 
     fn goal(kind: &str, category: Option<i64>, target: i64, title: Option<&str>) -> GoalInput {

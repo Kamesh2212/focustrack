@@ -1045,7 +1045,7 @@ mod tests {
                 "POST",
                 "/v1/goals/toggle",
                 r#"{"id":1}"#,
-                r#"400 {"error":"Query returned no rows"}"#,
+                r#"400 {"error":"That goal no longer exists"}"#,
             ),
             (
                 "POST",
