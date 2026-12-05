@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
 import { openPage } from "../lib/nav";
+import { LENGTHS, quickPlan, usualProfile, type SessionMode } from "../lib/session";
 import type { StudyData } from "../lib/types";
 import { Button, Card, ErrorNote, PageHeader, Segmented, cx } from "../components/ui";
 import { ActiveSession } from "../components/session/ActiveSession";
@@ -14,14 +15,7 @@ import { ScheduleBanner } from "../components/Schedules";
 import { startSessionMusic } from "../components/FocusMusic";
 import { Numbers } from "../components/Numbers";
 
-type Mode = "focus" | "study";
-
-const LENGTHS = [
-  { id: "25", label: "25 min", focusMins: 25, breakMins: 0, longBreakMins: 0, rounds: 1 },
-  { id: "50", label: "50 min", focusMins: 50, breakMins: 0, longBreakMins: 0, rounds: 1 },
-  { id: "90", label: "90 min", focusMins: 90, breakMins: 0, longBreakMins: 0, rounds: 1 },
-  { id: "pomodoro", label: "Pomodoro 4 × 25", focusMins: 25, breakMins: 5, longBreakMins: 15, rounds: 4 },
-];
+type Mode = SessionMode;
 
 function remembered(key: string, fallback: string): string {
   try {
@@ -54,7 +48,7 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
   // Each mode starts with its usual blocking profile.
   useEffect(() => {
     const list = profiles.data ?? [];
-    const usual = list.find((p) => p.name === (mode === "study" ? "Study Mode" : "Work Mode")) ?? list[0];
+    const usual = list.find((p) => p.name === usualProfile(mode)) ?? list[0];
     setProfileId(usual?.id ?? null);
   }, [profiles.data, mode]);
 
@@ -64,20 +58,7 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
     remember("ft-quick-mode", mode);
     remember("ft-quick-length", plan.id);
     try {
-      await api.startFocus({
-        label: mode === "study" ? subject || "Study" : "Focus",
-        focusMins: plan.focusMins,
-        breakMins: plan.breakMins,
-        longBreakMins: plan.longBreakMins,
-        rounds: plan.rounds,
-        profileId,
-        mode,
-        subject: mode === "study" ? subject || null : null,
-        goalText: null,
-        goalId: null,
-        task: null,
-        taskTitle: null,
-      });
+      await api.startFocus(quickPlan(mode, plan, profileId, subject));
       startSessionMusic();
       onStarted();
     } catch (e) {

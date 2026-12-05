@@ -6,6 +6,7 @@ import { PLACES, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
 import { isPhone, usePlatform } from "./lib/platform";
 import { UpdateBanner } from "./components/Updates";
 import { QuitDialog } from "./components/QuitGuard";
+import { CommandPalette } from "./components/CommandPalette";
 import { BottomNav, Logo, PlaceTabs, Rail } from "./components/Rail";
 import { useTouchTooltipReset } from "./components/charts";
 import Dashboard from "./pages/Dashboard";
@@ -167,6 +168,7 @@ export default function App() {
         </div>
       </main>
       <BottomNav current={place.id} onPick={pick} />
+      {!phone && <CommandPalette />}
     </div>
   );
 }

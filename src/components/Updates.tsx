@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, RefreshCw, X } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
 import type { UpdateInfo } from "../lib/types";
@@ -67,26 +67,24 @@ export function UpdateBanner() {
 
   if (!update) return null;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100">
-      <Download size={16} className="shrink-0" />
+    <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] bg-focus-soft px-4 py-3 text-[13px] text-focus-ink">
+      <Download size={16} className="shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">
-        <b>FocusTrack {update.version}</b> is available (you have {update.current}).
-        {error && <span className="block text-rose-600 dark:text-rose-400">{error}</span>}
+        <b>FocusTrack {update.version}</b> is ready (you have {update.current}).
+        {error && <span className="block text-distraction-ink">{error}</span>}
       </span>
-      <Button variant="primary" disabled={busy} onClick={() => install(update, setBusy, setError)}>
-        {busy ? "Updating…" : update.downloadUrl ? "Download" : "Update now"}
-      </Button>
-      <button
+      <Button
         onClick={() => {
           write(DISMISSED, update.version);
           setUpdate(null);
         }}
-        className="rounded p-1 text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-900"
-        aria-label="Remind me later"
         title="Remind me about the next version"
       >
-        <X size={15} />
-      </button>
+        Later
+      </Button>
+      <Button variant="primary" disabled={busy} onClick={() => install(update, setBusy, setError)}>
+        {busy ? "Updating…" : update.downloadUrl ? "Download" : "Install"}
+      </Button>
     </div>
   );
 }
