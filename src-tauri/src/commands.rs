@@ -51,6 +51,7 @@ macro_rules! conn {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Dashboard {
     pub today: String,
     pub screen_secs: i64,
@@ -210,6 +211,7 @@ pub fn rename_app(state: State<'_, AppState>, app_id: i64, name: String) -> CmdR
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Report {
     pub from: String,
     pub to: String,
@@ -435,6 +437,7 @@ pub fn export_csv(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Settings {
     pub paused: bool,
     pub idle_threshold_secs: u64,
@@ -731,6 +734,7 @@ pub fn set_website_category(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BrowserConn {
     pub browser: String,
     pub last_seen_secs: i64,
@@ -739,6 +743,7 @@ pub struct BrowserConn {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BrowserStatus {
     pub server_running: bool,
     pub port: u16,
@@ -808,6 +813,7 @@ pub fn get_browser_status(state: State<'_, AppState>) -> BrowserStatus {
 /// Blocking sites in every browser through the hosts file (#9).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct SystemBlocking {
     pub enabled: bool,
     /// Running as administrator (Administrator mode), which editing the hosts file needs.
@@ -968,6 +974,7 @@ pub fn ensure_app(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FocusOverview {
     pub active: Option<crate::focus::FocusStatus>,
     pub today_secs: i64,
@@ -1161,6 +1168,7 @@ pub fn swap_challenge(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct UnlockStatus {
     pub config: crate::challenges::UnlockConfig,
     /// A FocusTrack browser extension is connected (sent a heartbeat lately).
@@ -1322,6 +1330,7 @@ pub async fn start_focus(
 /// What quitting FocusTrack would interrupt (#10).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "QuitGuardInfo"))]
 pub struct QuitGuard {
     /// `session` | `focus_first`
     pub kind: String,
@@ -1513,6 +1522,7 @@ pub fn get_focus_events(state: State<'_, AppState>) -> CmdResult<Vec<crate::focu
 /// Pairing the browser extension (#16).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PairingStatus {
     /// The open code, while it's valid.
     pub code: Option<String>,
@@ -1774,6 +1784,7 @@ pub fn get_study_time(state: State<'_, AppState>) -> CmdResult<(i64, i64)> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct AdminMode {
     /// FocusTrack is running with administrator rights right now.
     pub elevated: bool,

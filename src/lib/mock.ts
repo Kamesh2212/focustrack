@@ -107,14 +107,14 @@ let nextProfileId = 5;
 function previewFor(id: number): BlockPreview {
   const p = profiles.find((x) => x.id === id)!;
   const all = [
-    { name: "Steam", exeName: "steam.exe", category: "Gaming" },
-    { name: "Epic Games Launcher", exeName: "EpicGamesLauncher.exe", category: "Gaming" },
-    { name: "Spotify", exeName: "Spotify.exe", category: "Entertainment" },
-    { name: "Netflix", exeName: "Netflix.exe", category: "Entertainment" },
-    { name: "Discord", exeName: "Discord.exe", category: "Communication" },
-    { name: "Visual Studio Code", exeName: "Code.exe", category: "Development" },
-    { name: "Microsoft Word", exeName: "WINWORD.EXE", category: "Productivity" },
-    { name: "Anki", exeName: "anki.exe", category: "Study" },
+    { name: "Steam", exeName: "steam.exe", category: "Gaming", path: null },
+    { name: "Epic Games Launcher", exeName: "EpicGamesLauncher.exe", category: "Gaming", path: null },
+    { name: "Spotify", exeName: "Spotify.exe", category: "Entertainment", path: null },
+    { name: "Netflix", exeName: "Netflix.exe", category: "Entertainment", path: null },
+    { name: "Discord", exeName: "Discord.exe", category: "Communication", path: null },
+    { name: "Visual Studio Code", exeName: "Code.exe", category: "Development", path: null },
+    { name: "Microsoft Word", exeName: "WINWORD.EXE", category: "Productivity", path: null },
+    { name: "Anki", exeName: "anki.exe", category: "Study", path: null },
   ];
   const sites: Record<string, string> = {
     "youtube.com": "Entertainment", "netflix.com": "Entertainment", "twitch.tv": "Entertainment",
@@ -141,16 +141,16 @@ let mockPairCode: string | null = null;
 let mockPause: PauseConfig = { enabled: false, secs: 10, allowMins: 15 };
 const mockStudy: { subjects: StudySubject[]; tasks: StudyTask[]; entries: StudyEntry[] } = {
   subjects: [
-    { id: "s1", name: "Computer science", color: "#6366f1", icon: "💻", weeklyGoalMins: 600, archived: false, todaySecs: 5400, weekSecs: 21600, totalSecs: 180000 },
-    { id: "s2", name: "Maths", color: "#14b8a6", icon: "📐", weeklyGoalMins: 240, archived: false, todaySecs: 0, weekSecs: 7200, totalSecs: 64800 },
-    { id: "s3", name: "German", color: "#f59e0b", icon: "🌍", weeklyGoalMins: null, archived: false, todaySecs: 1500, weekSecs: 3300, totalSecs: 20400 },
+    { id: "s1", name: "Computer science", color: "#6366f1", icon: "💻", weeklyGoalMins: 600, archived: false, aliases: [], deleted: false, todaySecs: 5400, weekSecs: 21600, totalSecs: 180000 },
+    { id: "s2", name: "Maths", color: "#14b8a6", icon: "📐", weeklyGoalMins: 240, archived: false, aliases: [], deleted: false, todaySecs: 0, weekSecs: 7200, totalSecs: 64800 },
+    { id: "s3", name: "German", color: "#f59e0b", icon: "🌍", weeklyGoalMins: null, archived: false, aliases: [], deleted: false, todaySecs: 1500, weekSecs: 3300, totalSecs: 20400 },
   ],
   tasks: [
-    { id: "t1", subjectId: "s1", title: "Binary trees: traversal", due: "2026-12-05", notes: "Recursive first, then iterative.", doneAt: null, totalSecs: 4200 },
-    { id: "t2", subjectId: "s2", title: "Problem set 4", due: "2026-12-01", notes: "", doneAt: null, totalSecs: 0 },
-    { id: "t3", subjectId: "s3", title: "Chapter 2 vocabulary", due: null, notes: "", doneAt: "2026-11-30", totalSecs: 1800 },
+    { id: "t1", subjectId: "s1", title: "Binary trees: traversal", due: "2026-12-05", notes: "Recursive first, then iterative.", doneAt: null, deleted: false, totalSecs: 4200 },
+    { id: "t2", subjectId: "s2", title: "Problem set 4", due: "2026-12-01", notes: "", doneAt: null, deleted: false, totalSecs: 0 },
+    { id: "t3", subjectId: "s3", title: "Chapter 2 vocabulary", due: null, notes: "", doneAt: "2026-11-30", deleted: false, totalSecs: 1800 },
   ],
-  entries: [{ id: "e1", start: "2026-12-02 19:00:00", end: "2026-12-02 20:30:00", subjectId: "s2", taskId: null, note: "Textbook", countedSecs: 3600 }],
+  entries: [{ id: "e1", start: "2026-12-02 19:00:00", end: "2026-12-02 20:30:00", subjectId: "s2", taskId: null, note: "Textbook", deleted: false, countedSecs: 3600 }],
 };
 function mockStudyData(): StudyData {
   const now = new Date();
@@ -178,7 +178,7 @@ const MOCK_ITEMS = [
 let mockUnlock: UnlockStatus = { config: { enabled: false, difficulties: ["easy"], topic: "", perDay: 3 }, extension: true, checker: false, left: null, reason: "Solve to unlock is off" };
 let mockChallenge: Challenge | null = null;
 let mockResults: Challenge[] = [
-  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, last: "Accepted", unlock: null },
+  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, device: "this-pc", last: "Accepted", unlock: null },
 ];
 let mockGoal: number | null = 420;
 function mockProgress(): ProgressData {
@@ -589,7 +589,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "start_challenge": {
         const c = a.choice as { item: string | null; limitMins: number };
         const i = MOCK_ITEMS.find((x) => x.id === c.item) ?? MOCK_ITEMS[1];
-        mockChallenge = { id: "c1", track: "leetcode", item: i.id, title: i.title, difficulty: i.difficulty, topics: i.topics, url: "https://leetcode.com/problems/" + i.id + "/", start: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " "), end: null, limitMins: c.limitMins, outcome: "running", verified: false, last: null, unlock: null };
+        mockChallenge = { id: "c1", track: "leetcode", item: i.id, title: i.title, difficulty: i.difficulty, topics: i.topics, url: "https://leetcode.com/problems/" + i.id + "/", start: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " "), end: null, limitMins: c.limitMins, outcome: "running", verified: false, device: "this-pc", last: null, unlock: null };
         return mockChallenge;
       }
       case "find_problems": {

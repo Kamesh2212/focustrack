@@ -24,6 +24,7 @@ const STREAK_SECS: i64 = 10 * 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "StudySubject"))]
 pub struct Subject {
     pub id: String,
     pub name: String,
@@ -38,6 +39,7 @@ pub struct Subject {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "StudyTask"))]
 pub struct Task {
     pub id: String,
     pub subject_id: Option<String>,
@@ -51,6 +53,7 @@ pub struct Task {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "StudyEntry"))]
 pub struct Entry {
     pub id: String,
     /// `YYYY-MM-DD HH:MM:SS`
@@ -64,6 +67,7 @@ pub struct Entry {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "StudySubjectInfo"))]
 pub struct SubjectInfo {
     #[serde(flatten)]
     pub subject: Subject,
@@ -74,6 +78,7 @@ pub struct SubjectInfo {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "StudyTaskInfo"))]
 pub struct TaskInfo {
     #[serde(flatten)]
     pub task: Task,
@@ -82,6 +87,7 @@ pub struct TaskInfo {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "StudyEntryInfo"))]
 pub struct EntryInfo {
     #[serde(flatten)]
     pub entry: Entry,
@@ -91,6 +97,7 @@ pub struct EntryInfo {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct StudyDay {
     pub day: String,
     pub tracked_secs: i64,
@@ -99,6 +106,7 @@ pub struct StudyDay {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "StudyData"))]
 pub struct Overview {
     pub subjects: Vec<SubjectInfo>,
     pub tasks: Vec<TaskInfo>,

@@ -18,6 +18,7 @@ pub const KINDS: &[&str] = &[
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct GoalStatus {
     pub id: i64,
     pub kind: String,
@@ -42,6 +43,7 @@ pub struct GoalStatus {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DeviceProgress {
     pub id: String,
     pub name: String,

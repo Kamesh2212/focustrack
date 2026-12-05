@@ -10,6 +10,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Insight {
     /// `good` | `warn` | `info`
     pub tone: &'static str,

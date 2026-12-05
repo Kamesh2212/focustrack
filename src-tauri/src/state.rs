@@ -124,6 +124,7 @@ impl Shared {
 
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct LiveStatus {
     /// `starting` | `active` | `idle` | `locked` | `paused`
     pub state: String,

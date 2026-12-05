@@ -25,6 +25,7 @@ pub const OUTCOMES: &[&str] = &["blocked", "resisted", "opened"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct PauseConfig {
     pub enabled: bool,
     /// How long the breathing pause lasts before "Open" works.
@@ -137,6 +138,7 @@ pub fn record(conn: &Connection, u: &Urge, now: NaiveDateTime) -> rusqlite::Resu
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UrgeTop {
     pub name: String,
     pub kind: String,
@@ -145,6 +147,7 @@ pub struct UrgeTop {
 
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct UrgeSummary {
     pub blocked: i64,
     pub resisted: i64,

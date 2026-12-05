@@ -39,6 +39,7 @@ struct Stored {
 /// A paired browser, for Settings.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PairedBrowser {
     /// Short ID (start of the token's hash), to remove it.
     pub id: String,

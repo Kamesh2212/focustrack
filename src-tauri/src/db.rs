@@ -1097,6 +1097,7 @@ pub fn delete_usage_before(conn: &Connection, day: &str) -> rusqlite::Result<usi
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Category {
     pub id: i64,
     pub name: String,

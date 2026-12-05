@@ -11,6 +11,7 @@ pub const SESSION_GAP_SECS: i64 = 5 * 60;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DayTotal {
     pub day: String,
     pub active_secs: i64,
@@ -19,6 +20,7 @@ pub struct DayTotal {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct AppUsage {
     pub id: i64,
     pub name: String,
@@ -38,6 +40,7 @@ pub struct AppUsage {
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DeviceSecs {
     pub id: String,
     pub name: String,
@@ -47,6 +50,7 @@ pub struct DeviceSecs {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct CategoryUsage {
     pub name: String,
     pub color: String,
@@ -143,6 +147,7 @@ pub fn daily_totals(
 /// Activity in one calendar month (#30).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct MonthTotal {
     /// `YYYY-MM`
     pub month: String,
@@ -361,6 +366,7 @@ pub fn category_usage(
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SiteUsage {
     pub id: i64,
     pub domain: String,
@@ -535,6 +541,7 @@ pub fn sites_by_device(
 /// One device compared with the others (#65).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DeviceStats {
     pub id: String,
     pub name: String,
@@ -640,6 +647,7 @@ pub fn union_secs(spans: &[(NaiveDateTime, NaiveDateTime)]) -> i64 {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct DeviceTotal {
     pub id: String,
     pub name: String,
@@ -879,6 +887,7 @@ pub fn average_of_active_days(days: &[DayTotal]) -> i64 {
 /// A recorded app or website session, for the history list and CSV export.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SessionRow {
     pub id: i64,
     pub app_name: String,
@@ -946,6 +955,7 @@ pub fn history(
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DayKinds {
     pub day: String,
     pub productive_secs: i64,

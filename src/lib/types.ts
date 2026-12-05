@@ -347,8 +347,8 @@ export interface FocusPlan {
   goalText: string | null;
   goalId: number | null;
   /** Study task (#102). */
-  task?: string | null;
-  taskTitle?: string | null;
+  task: string | null;
+  taskTitle: string | null;
 }
 
 export interface Challenge {
@@ -364,6 +364,8 @@ export interface Challenge {
   limitMins: number;
   outcome: "running" | "accepted" | "not_accepted" | "timed_out" | "given_up";
   verified: boolean;
+  /** The device it runs on. */
+  device: string;
   /** LeetCode's last result while it runs. */
   last: string | null;
   /** What solving it opens. */
@@ -376,6 +378,7 @@ export interface Problem {
   difficulty: string;
   topics: string[];
   own: boolean;
+  deleted: boolean;
   attempts: number;
   solved: boolean;
 }
@@ -411,6 +414,8 @@ export interface StudySubject {
   icon: string;
   weeklyGoalMins: number | null;
   archived: boolean;
+  aliases: string[];
+  deleted: boolean;
   todaySecs: number;
   weekSecs: number;
   totalSecs: number;
@@ -423,6 +428,7 @@ export interface StudyTask {
   due: string | null;
   notes: string;
   doneAt: string | null;
+  deleted: boolean;
   totalSecs: number;
 }
 
@@ -433,6 +439,7 @@ export interface StudyEntry {
   subjectId: string | null;
   taskId: string | null;
   note: string;
+  deleted: boolean;
   /** Without what was tracked already or overlaps another entry. */
   countedSecs: number;
 }
@@ -610,7 +617,7 @@ export interface FocusRecord {
   actualSecs: number;
   completed: boolean;
   /** This stretch ended in a pause. */
-  paused?: boolean;
+  paused: boolean;
 }
 
 export interface FocusOverview {
@@ -665,6 +672,8 @@ export interface AppRef {
   name: string;
   exeName: string;
   category: string;
+  /** Full path when known; identifies generic exes and launcher folders. */
+  path: string | null;
 }
 
 export interface BlockPreview {

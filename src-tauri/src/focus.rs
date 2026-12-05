@@ -22,6 +22,7 @@ pub use crate::focus_session::{ActiveFocus, FocusPlan, Phase, RunLink};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FocusStatus {
     pub label: String,
     pub mode: String,
@@ -270,6 +271,7 @@ fn persist(conn: &Connection, active: Option<&ActiveFocus>) -> rusqlite::Result<
 /// confirming) or `closed` (Task Manager, a crash, a forced restart).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct FocusEvent {
     pub at: String,
     pub kind: String,
@@ -1110,6 +1112,7 @@ pub fn tick(
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct FocusRecord {
     pub id: i64,
     pub label: String,

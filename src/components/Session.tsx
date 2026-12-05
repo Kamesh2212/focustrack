@@ -130,7 +130,7 @@ export function SessionStarter({
   const profiles = useLoad(() => api.profiles(), []);
   const goals = useLoad(() => api.goals(), []);
   const [presetId, setPresetId] = useState(presets[0].id);
-  const [plan, setPlan] = useState<FocusPlan>({ ...presets[0].plan, profileId: null, mode, subject: null, goalText: null, goalId: null });
+  const [plan, setPlan] = useState<FocusPlan>({ ...presets[0].plan, profileId: null, mode, subject: null, goalText: null, goalId: null, task: null, taskTitle: null });
   const [preview, setPreview] = useState<BlockPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);

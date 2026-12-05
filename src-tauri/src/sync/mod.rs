@@ -55,6 +55,7 @@ pub use secrets::*;
 
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct SyncStatus {
     pub signed_in: bool,
     pub enabled: bool,

@@ -18,6 +18,7 @@ const MAX: usize = 20;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Schedule {
     /// A record ID, the same on every device.
     #[serde(default)]
@@ -37,6 +38,7 @@ pub struct Schedule {
 /// A schedule blocking right now.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "ScheduleActive"))]
 pub struct Active {
     pub id: String,
     pub name: String,
@@ -49,6 +51,7 @@ pub struct Active {
 /// A blocking profile to choose from (by its record ID, which syncs).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct ProfileRef {
     pub uuid: String,
     pub name: String,
@@ -56,6 +59,7 @@ pub struct ProfileRef {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "ScheduleStatus"))]
 pub struct Status {
     pub schedules: Vec<Schedule>,
     pub active: Option<Active>,

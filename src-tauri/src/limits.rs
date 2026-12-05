@@ -25,6 +25,7 @@ pub const ACTIONS: &[&str] = &["notify", "block", "warn_then_block"];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct LimitStatus {
     pub id: i64,
     /// `app` | `website`
@@ -68,6 +69,7 @@ pub struct LimitStatus {
 /// An app or website in a limit's group (#6).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct LimitMember {
     /// `app` | `website`
     pub kind: String,

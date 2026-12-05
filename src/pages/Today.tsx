@@ -75,6 +75,8 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
         subject: mode === "study" ? subject || null : null,
         goalText: null,
         goalId: null,
+        task: null,
+        taskTitle: null,
       });
       startSessionMusic();
       onStarted();

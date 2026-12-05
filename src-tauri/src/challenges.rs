@@ -47,8 +47,10 @@ pub const TRACKS: &[Track] = &[Track {
     data: include_str!("../data/leetcode.tsv"),
 }];
 
+/// A problem as saved. The UI lists them as [`Item`]s.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "SavedProblem"))]
 pub struct Problem {
     pub id: String,
     pub title: String,
@@ -172,6 +174,7 @@ pub fn remove(conn: &Connection, id: &str) -> Result<(), String> {
 /// What a solved challenge opens for a while.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "ChallengeUnlock"))]
 pub struct Unlock {
     /// `app` | `site`
     pub kind: String,
@@ -182,6 +185,7 @@ pub struct Unlock {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Challenge {
     pub id: String,
     pub track: String,
@@ -207,6 +211,7 @@ pub struct Challenge {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct TrackInfo {
     pub id: String,
     pub name: String,
@@ -216,6 +221,7 @@ pub struct TrackInfo {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "ChallengeData"))]
 pub struct Overview {
     pub tracks: Vec<TrackInfo>,
     pub active: Option<Challenge>,
@@ -225,6 +231,7 @@ pub struct Overview {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "Problem"))]
 pub struct Item {
     #[serde(flatten)]
     pub problem: Problem,
@@ -234,6 +241,7 @@ pub struct Item {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "ProblemSearch"))]
 pub struct Found {
     pub total: usize,
     /// The first 100.
@@ -534,6 +542,7 @@ pub fn report(
 /// This computer's setting.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", from = "StoredUnlockConfig")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UnlockConfig {
     pub enabled: bool,
     /// The problems given: any of these difficulties, easiest first.

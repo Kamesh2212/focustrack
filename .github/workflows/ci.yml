@@ -82,6 +82,12 @@ jobs:
       - name: tests
         working-directory: src-tauri
         run: cargo test --locked
+      - name: TypeScript bindings are up to date
+        shell: bash
+        run: |
+          git add -N src/lib/bindings
+          git diff --exit-code -- src/lib/bindings || {
+            echo "::error::Run 'cargo test' in src-tauri and commit src/lib/bindings."; exit 1; }
 
   # The sync server and the shared encryption library are crates of their own.
   crates:

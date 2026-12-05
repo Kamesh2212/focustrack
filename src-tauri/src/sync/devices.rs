@@ -110,6 +110,7 @@ pub fn set_device_control(
 /// Devices on the account, with names and status from their device records.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "SyncDevice"))]
 pub struct DeviceRow {
     pub id: String,
     pub name: String,

@@ -18,6 +18,7 @@ pub const ENDPOINT: &str =
 /// An update that's available.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct UpdateInfo {
     /// The version running now.
     pub current: String,

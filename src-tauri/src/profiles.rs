@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Profile {
     pub id: Option<i64>,
     pub name: String,
@@ -58,6 +59,7 @@ impl Profile {
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AppRef {
     pub name: String,
     pub exe_name: String,
@@ -75,6 +77,7 @@ impl AppRef {
 /// What a profile will do, shown before a session starts.
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct BlockPreview {
     pub mode: String,
     pub blocked_apps: Vec<AppRef>,

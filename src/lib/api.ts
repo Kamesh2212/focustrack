@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Problem, UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
+import type { UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppUsage,
   BrowserStatus,
@@ -33,6 +33,11 @@ import type { Problem, UnlockConfig, UnlockStatus, Challenge, ChallengeData, Stu
   SyncStatus,
   Theme,
 } from "./types";
+import type { StudySubject as SavedStudySubject } from "./bindings/StudySubject";
+import type { StudyTask as SavedStudyTask } from "./bindings/StudyTask";
+import type { StudyEntry as SavedStudyEntry } from "./bindings/StudyEntry";
+import type { SavedProblem } from "./bindings/SavedProblem";
+import type { ProblemSearch } from "./bindings/ProblemSearch";
 
 /** True inside the Tauri webview; false in a plain browser (`npm run dev`). */
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -143,17 +148,17 @@ export const api = {
   focusFirst: () => call<FocusFirstStatus>("get_focus_first"),
   /** Study: subjects, tasks and time added by hand (#101, #102, #104). */
   study: () => call<StudyData>("get_study"),
-  saveSubject: (subject: Partial<StudySubject>) => call<StudySubject>("save_study_subject", { subject }),
-  saveTask: (task: Partial<StudyTask>) => call<StudyTask>("save_study_task", { task }),
-  saveEntry: (entry: Partial<StudyEntry>) => call<StudyEntry>("save_study_entry", { entry }),
+  saveSubject: (subject: Partial<StudySubject>) => call<SavedStudySubject>("save_study_subject", { subject }),
+  saveTask: (task: Partial<StudyTask>) => call<SavedStudyTask>("save_study_task", { task }),
+  saveEntry: (entry: Partial<StudyEntry>) => call<SavedStudyEntry>("save_study_entry", { entry }),
   deleteStudy: (kind: "subject" | "task" | "entry", id: string) => call<void>("delete_study_item", { kind, id }),
   /** Timed challenges (#107): computers only. */
   challenges: () => call<ChallengeData>("get_challenges"),
   /** The challenge running on this computer, for the timer pop-up (cheap; doesn't end late ones). */
   runningChallenge: () => call<Challenge | null>("get_running_challenge"),
   findProblems: (choice: { track: string; difficulties: string[]; topic: string }, text: string) =>
-    call<{ total: number; items: Problem[] }>("find_problems", { choice, text }),
-  addProblem: (link: string, difficulty: string) => call<Problem>("add_problem", { link, difficulty }),
+    call<ProblemSearch>("find_problems", { choice, text }),
+  addProblem: (link: string, difficulty: string) => call<SavedProblem>("add_problem", { link, difficulty }),
   removeProblem: (id: string) => call<void>("remove_problem", { id }),
   swapChallenge: (id: string) => call<Challenge>("swap_challenge", { id }),
   unlock: () => call<UnlockStatus>("get_unlock"),

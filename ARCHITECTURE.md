@@ -122,6 +122,10 @@ API; widget choice/order is kept in `chrome.storage.sync`.
 
 ## Build & release
 
+- The UI's types (`src/lib/types.ts`) are checked against types generated from the Rust structs the
+  commands answer with: `cargo test` writes them to `src/lib/bindings/` (ts-rs, a test-only dependency),
+  and `src/lib/types.check.ts` fails the TypeScript build on a missing, renamed, retyped or nullable
+  field. CI fails when the committed bindings are out of date.
 - Module dependencies point one way; `src-tauri/tests/module_cycles.rs` fails on any circular dependency.
 - CI (`.github/workflows/ci.yml`): TypeScript build, `cargo fmt --check`, `cargo clippy -D warnings`,
   `cargo test` on Windows, extension syntax checks, dependency audits.

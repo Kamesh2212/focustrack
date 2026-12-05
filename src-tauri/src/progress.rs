@@ -18,6 +18,7 @@ const LOOKBACK_DAYS: i64 = 120;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Streak {
     /// `focus` | `limits`
     pub kind: String,
@@ -30,6 +31,7 @@ pub struct Streak {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Achievement {
     pub id: String,
     pub title: String,
@@ -41,6 +43,7 @@ pub struct Achievement {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct CategoryChange {
     pub name: String,
     pub secs: i64,
@@ -51,6 +54,7 @@ pub struct CategoryChange {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct WeekReview {
     /// Monday and Sunday of the week.
     pub from: String,
@@ -77,6 +81,7 @@ pub struct WeekReview {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "ProgressData"))]
 pub struct Progress {
     pub streaks: Vec<Streak>,
     pub achievements: Vec<Achievement>,

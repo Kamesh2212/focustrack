@@ -17,6 +17,7 @@ pub const GIVE_UP_PHRASE: &str = "I want to give up";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FocusFirstConfig"))]
 pub struct Config {
     pub enabled: bool,
     /// Productive minutes that unlock the rest of the day.
@@ -65,6 +66,7 @@ impl Config {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "FocusFirstStatus"))]
 pub struct Status {
     pub config: Config,
     pub profile_id: Option<i64>,
