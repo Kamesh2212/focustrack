@@ -33,13 +33,14 @@ import type { Problem, UnlockConfig, UnlockStatus, Challenge, ChallengeData, Stu
   SyncStatus,
   Theme,
 } from "./types";
-import { mock } from "./mock";
 
 /** True inside the Tauri webview; false in a plain browser (`npm run dev`). */
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (!isTauri) return mock<T>(cmd, args ?? {});
+  // Sample data for UI work in a plain browser: loaded only there, so the
+  // app's own bundle doesn't carry it.
+  if (!isTauri) return import("./mock").then((m) => m.mock<T>(cmd, args ?? {}));
   return invoke<T>(cmd, args);
 }
 
