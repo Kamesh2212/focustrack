@@ -17,6 +17,22 @@ if (reason === "focus") {
   document.getElementById("how").textContent = "To end the session early, open FocusTrack → Productivity → Focus.";
 }
 
+// Focus first: solving a LeetCode problem opens the site; `why` says what stopped that.
+if (reason === "focusfirst") {
+  const why = q.get("why");
+  document.getElementById("headline-rest").textContent = " is blocked by Focus first";
+  document.getElementById("reason").textContent = "Focus first keeps distracting sites closed until you've done your focus time for today.";
+  document.getElementById("how").textContent = "With Solve to unlock on (FocusTrack → Profile → Settings → Focus & blocking), a LeetCode problem opens instead, and solving it opens this site for a while.";
+  if (why) {
+    document.getElementById("why-text").textContent = `No problem was started: ${why}`;
+    document.getElementById("why").hidden = false;
+    chrome.permissions.contains({ origins: ["https://leetcode.com/*"] }).then(
+      (ok) => (document.getElementById("allow").hidden = ok),
+      () => {},
+    );
+  }
+}
+
 // #32: reaching for a blocked site counts as an urge in FocusTrack's Reports.
 (async () => {
   if (!domain) return;

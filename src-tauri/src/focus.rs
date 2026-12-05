@@ -1205,8 +1205,9 @@ pub fn streak(conn: &Connection, today: chrono::NaiveDate) -> rusqlite::Result<i
     Ok(count)
 }
 
-/// Whether something Focus first blocks can be solved for right now.
-pub fn can_unlock(shared: &Shared, at: NaiveDateTime) -> bool {
+/// Why something Focus first blocks can't be solved for right now; `None`
+/// when it can. The text is shown to the user as it is.
+pub fn unlock_blocker(shared: &Shared, at: NaiveDateTime) -> Option<&'static str> {
     let session = shared
         .focus
         .lock()
@@ -1215,7 +1216,20 @@ pub fn can_unlock(shared: &Shared, at: NaiveDateTime) -> bool {
         .checker_seen
         .lock()
         .is_ok_and(|c| c.is_some_and(|t| (at - t).num_seconds() < crate::challenges::CHECKER_SECS));
-    !session && checked && shared.focus_first_blocks.load(Ordering::SeqCst)
+    if session {
+        Some("A focus session is running. Solving doesn't open sites until it ends.")
+    } else if !shared.focus_first_blocks.load(Ordering::SeqCst) {
+        Some("Focus first isn't what's blocking this site.")
+    } else if !checked {
+        Some("The FocusTrack extension isn't allowed to read LeetCode results, so a solve can't be checked.")
+    } else {
+        None
+    }
+}
+
+/// Whether something Focus first blocks can be solved for right now.
+pub fn can_unlock(shared: &Shared, at: NaiveDateTime) -> bool {
+    unlock_blocker(shared, at).is_none()
 }
 
 #[cfg(test)]
@@ -1237,6 +1251,28 @@ mod tests {
             task: None,
             task_title: None,
         }
+    }
+
+    #[test]
+    fn unlocking_says_what_stands_in_the_way() {
+        let conn = db::open_in_memory().unwrap();
+        let shared = Shared::new(false, 300);
+        let at = now();
+        let why = |s: &Shared| unlock_blocker(s, at).unwrap_or("ready");
+        assert!(why(&shared).starts_with("Focus first isn't"));
+        shared.focus_first_blocks.store(true, Ordering::SeqCst);
+        assert!(why(&shared).contains("LeetCode results"));
+        // Seen too long ago counts as not seen.
+        *shared.checker_seen.lock().unwrap() =
+            Some(at - Duration::seconds(crate::challenges::CHECKER_SECS));
+        assert!(why(&shared).contains("LeetCode results"));
+        *shared.checker_seen.lock().unwrap() = Some(at);
+        assert_eq!(why(&shared), "ready");
+        assert!(can_unlock(&shared, at));
+        let mut p = plan(1, 0, 0);
+        p.profile_id = Some(profile_id(&conn, "Deep Focus"));
+        start(&conn, &shared, p, vec![]).unwrap();
+        assert!(why(&shared).starts_with("A focus session"));
     }
 
     #[test]

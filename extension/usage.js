@@ -55,7 +55,7 @@ export const LEETCODE = { origins: ["https://leetcode.com/*"], permissions: ["sc
 /** Which steps of the result check work, in order. */
 export async function checkSteps() {
   const allowed = await chrome.permissions.contains(LEETCODE).catch(() => false);
-  const { connected, lastError, leetcodeStep: s } = await chrome.storage.session.get(["connected", "lastError", "leetcodeStep"]);
+  const { connected, lastError, leetcodeStep: s, unlockStep: u } = await chrome.storage.session.get(["connected", "lastError", "leetcodeStep", "unlockStep"]);
   const last = {
     page: "LeetCode page seen. Press Submit there to test it.",
     submit: "Submit seen. Waiting for LeetCode's result…",
@@ -70,6 +70,7 @@ export async function checkSteps() {
       text: !paired ? "This browser isn't paired with FocusTrack." : connected === true ? "Connected to FocusTrack." : `Not connected to FocusTrack${lastError ? `: ${lastError}` : ""}.`,
     },
     { ok: !!s, text: last ?? "No LeetCode page seen yet: open or reload a problem." },
+    ...(u ? [{ ok: !u.why, text: u.why ? `Opening ${u.domain}: no problem started (${u.why}).` : `Opening ${u.domain}: its problem opened.` }] : []),
   ];
 }
 

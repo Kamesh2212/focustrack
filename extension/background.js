@@ -34,14 +34,13 @@ function matches(domain, list) {
 }
 
 async function blockState() {
-  const s = await chrome.storage.session.get(["blocked", "focusBlocked", "focusAllowOnly", "focusEndsAt", "pause", "unlock"]);
+  const s = await chrome.storage.session.get(["blocked", "focusBlocked", "focusAllowOnly", "focusEndsAt", "pause"]);
   return {
     blocked: Array.isArray(s.blocked) ? s.blocked : [],
     focusBlocked: Array.isArray(s.focusBlocked) ? s.focusBlocked : [],
     focusAllowOnly: Array.isArray(s.focusAllowOnly) ? s.focusAllowOnly : null,
     focusEndsAt: s.focusEndsAt ?? null,
     pause: s.pause && Array.isArray(s.pause.sites) ? s.pause : null,
-    unlock: s.unlock === true,
   };
 }
 
@@ -69,17 +68,73 @@ async function enforce(tab, state) {
   // "Allow only" sessions: any site not on the list is blocked.
   else if (domain && state.focusAllowOnly && !matches(domain, state.focusAllowOnly)) reason = "focus";
   if (!reason) return pauseFirst(tab, domain, state.pause);
-  // Focus first with solve to unlock: a LeetCode problem instead of the site.
-  if (reason === "focus" && state.unlock) {
-    const c = await post("/unlock", { domain }).catch(() => null);
-    if (typeof c?.url === "string" && c.url.startsWith("https://leetcode.com/problems/")) {
-      await chrome.tabs.update(tab.id, { url: c.url });
-      return;
-    }
-  }
   const q = new URLSearchParams({ d: domain, r: reason });
   if (reason === "focus" && state.focusEndsAt) q.set("until", state.focusEndsAt);
+  // Focus first (no session, so no end time): solve a LeetCode problem to open
+  // the site. When that can't start, the blocked page says why.
+  if (reason === "focus" && !state.focusEndsAt) {
+    q.set("r", "focusfirst");
+    const why = await unlockSite(tab, domain);
+    if (!why) return;
+    q.set("why", why);
+  }
   await chrome.tabs.update(tab.id, { url: chrome.runtime.getURL(`blocked.html?${q}`) });
+}
+
+/** Where a tab is or is about to be (its pending address while it loads). */
+const headedTo = (t) => t?.pendingUrl || t?.url || "";
+
+/**
+ * Takes the tab to the problem. Chrome can turn this down (another navigation
+ * replaced it, or it swapped in a tab it had loaded ahead): then whichever tab
+ * shows the site now is moved, and only with none a new tab opens. Never
+ * throws: the problem is already running, whatever happens to the tab.
+ */
+async function openProblem(tab, domain, url) {
+  try {
+    await chrome.tabs.update(tab.id, { url });
+    return;
+  } catch {
+    /* tried again below */
+  }
+  const tabs = await chrome.tabs.query({}).catch(() => []);
+  if (tabs.some((t) => headedTo(t) === url)) return; // already on its way
+  const site = tabs.find((t) => t.active && domainOf(headedTo(t)) === domain) ?? tabs.find((t) => domainOf(headedTo(t)) === domain);
+  try {
+    if (site) return void (await chrome.tabs.update(site.id, { url }));
+  } catch {
+    /* a new tab below */
+  }
+  await chrome.tabs.create({ url, active: true }).catch(() => {});
+}
+
+/** Tab id → its unlock. Kept a little after it ends, so the events of the tab's own move don't ask again. */
+const unlocking = new Map();
+const UNLOCK_SETTLE_MS = 5000;
+
+/**
+ * Asks FocusTrack for a LeetCode problem that opens `domain` and takes the tab
+ * there. Returns why not, or null when the problem is open. The last attempt
+ * is kept for the pop-up's check list.
+ */
+function unlockSite(tab, domain) {
+  if (!unlocking.has(tab.id)) {
+    const run = (async () => {
+      let why = null;
+      try {
+        const c = await post("/unlock", { domain });
+        if (typeof c?.url !== "string" || !c.url.startsWith("https://leetcode.com/problems/")) why = "FocusTrack sent no problem";
+        else await openProblem(tab, domain, c.url);
+      } catch (e) {
+        why = String(e?.message ?? e);
+      }
+      await chrome.storage.session.set({ unlockStep: { domain, why, at: Date.now() } }).catch(() => {});
+      return why;
+    })();
+    unlocking.set(tab.id, run);
+    run.then((why) => setTimeout(() => unlocking.delete(tab.id), why ? 0 : UNLOCK_SETTLE_MS));
+  }
+  return unlocking.get(tab.id);
 }
 
 async function activeState() {
@@ -127,7 +182,11 @@ async function post(path, body) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(5000),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    // The app says why in plain words; keep that for the user.
+    const why = await res.json().then((j) => j?.error, () => null);
+    throw new Error(typeof why === "string" && why ? why : `HTTP ${res.status}`);
+  }
   return res.json();
 }
 
@@ -206,7 +265,6 @@ function beat() {
       focusAllowOnly: Array.isArray(data.focusAllowOnly) ? data.focusAllowOnly : null,
       focusEndsAt: data.focusEndsAt ?? null,
       pause: data.pause && Array.isArray(data.pause.sites) ? data.pause : null,
-      unlock: data.unlock === true,
     };
     const before = await blockState();
     const wasFocus = before.focusBlocked.length > 0 || before.focusAllowOnly !== null;

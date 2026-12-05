@@ -250,8 +250,8 @@ fn leetcode(
     match url {
         "/v1/unlock" => {
             let domain = normalize_domain(text("domain")).ok_or("bad domain")?;
-            if !crate::focus::can_unlock(shared, now()) {
-                return Err("This can't be unlocked by solving".into());
+            if let Some(why) = crate::focus::unlock_blocker(shared, now()) {
+                return Err(why.into());
             }
             let covers = |l: &[String]| {
                 l.iter()
@@ -1069,7 +1069,7 @@ mod tests {
                 "POST",
                 "/v1/unlock",
                 r#"{"domain":"youtube.com"}"#,
-                r#"409 {"error":"This can't be unlocked by solving"}"#,
+                r#"409 {"error":"Focus first isn't what's blocking this site."}"#,
             ),
             (
                 "POST",
