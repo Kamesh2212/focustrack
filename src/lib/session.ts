@@ -32,6 +32,24 @@ export function planBlocks(t: Timing): { kind: "focus" | "break"; mins: number }
   return out;
 }
 
+/**
+ * The running session's blocks, each with how much of it is done (0 to 1):
+ * the current phase is `phaseDone` along, earlier blocks are full.
+ */
+export function roundStrip(t: Timing, phase: "focus" | "break", round: number, phaseDone: number) {
+  let r = 0;
+  let passed = false;
+  return planBlocks(t).map((b) => {
+    if (b.kind === "focus") r++;
+    if (passed) return { ...b, done: 0 };
+    if (b.kind === phase && r === round) {
+      passed = true;
+      return { ...b, done: Math.max(0, Math.min(1, phaseDone)) };
+    }
+    return { ...b, done: 1 };
+  });
+}
+
 /** The whole session, breaks included. */
 export function planMinutes(t: Timing): number {
   return planBlocks(t).reduce((n, b) => n + b.mins, 0);

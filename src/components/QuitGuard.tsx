@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import { LogOut, PowerOff, ShieldAlert } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { logged } from "../lib/logged";
-import { useLoad } from "../lib/hooks";
-import { clock, dayLabel } from "../lib/format";
 import type { QuitGuardInfo } from "../lib/types";
-import { Button, Card } from "./ui";
+import { Button } from "./ui";
 
 /**
  * #10: quitting FocusTrack during a focus session or Focus first lifts all
@@ -136,29 +134,3 @@ export function QuitDialog() {
 }
 
 /** Focus Mode: sessions interrupted by quitting or closing FocusTrack (last 30 days). */
-export function InterruptionsCard() {
-  const { data } = useLoad(() => api.focusEvents(), [], 60000);
-  if (!data?.length) return null;
-  return (
-    <Card title="Interruptions" className="mt-4">
-      <p className="mb-2 text-xs text-slate-500">
-        Focus sessions cut short by quitting FocusTrack, or by FocusTrack being closed another way (Task Manager, a crash), in
-        the last 30 days.
-      </p>
-      <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800/60">
-        {data.map((e) => (
-          <li key={e.at + e.kind} className="flex items-center gap-3 py-2">
-            {e.kind === "quit" ? <LogOut size={15} className="text-amber-500" /> : <PowerOff size={15} className="text-rose-500" />}
-            <span className="min-w-0 flex-1 truncate">
-              {e.kind === "quit" ? "Quit FocusTrack during " : "FocusTrack was closed during "}
-              <b>{e.label}</b>
-            </span>
-            <span className="tabular shrink-0 text-xs text-slate-500">
-              {dayLabel(e.at.slice(0, 10))} {clock(e.at)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}

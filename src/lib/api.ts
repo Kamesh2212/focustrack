@@ -197,6 +197,8 @@ export const api = {
   addResource: (title: string, url: string, subject: string | null) => call<void>("add_resource", { title, url, subject }),
   deleteResource: (id: number) => call<void>("delete_resource", { id }),
   openUrl: (url: string) => call<void>("open_url", { url }),
+  /** Desktop: the always-on-top timer, with the main window minimized. */
+  showMiniTimer: () => call<void>("show_mini_timer"),
   logUiError: (place: string, message: string) => call<void>("log_ui_error", { place, message }),
   /** #16: pairing the browser extension. */
   pairingStatus: () => call<PairingStatus>("pairing_status"),

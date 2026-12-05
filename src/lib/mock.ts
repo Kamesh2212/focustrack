@@ -847,6 +847,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "open_url":
         window.open(String(a.url), "_blank", "noopener");
         return null;
+      case "show_mini_timer":
+        return null;
       case "pairing_status":
         return { code: mockPairCode, expiresInSecs: mockPairCode ? 240 : null, browsers: mockPaired, unpairedRecently: true };
       case "start_pairing":

@@ -6,12 +6,12 @@ import { newSession } from "../lib/session";
 import { clock, dayLabel, fmtDuration, today, weekdayShort } from "../lib/format";
 import type { StudyData, StudyEntry, StudySubject, StudyTask } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, PageHeader, Segmented, cx } from "../components/ui";
-import { ActiveSession } from "../components/session/ActiveSession";
+import { RunningBanner } from "../components/session/ActiveSession";
 import { Challenges } from "../components/Challenges";
 import { isPhone, usePlatform } from "../lib/platform";
 import { Numbers } from "../components/Numbers";
 import { NotesPanel } from "../components/NotesPanel";
-import { SessionHistory } from "./Focus";
+import { SessionTable } from "../components/session/SessionTable";
 import { FocusMusicCard } from "../components/FocusMusic";
 
 const COLORS = ["#14b8a6", "#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#ec4899", "#8b5cf6"];
@@ -422,20 +422,17 @@ function Resources() {
 type Tab = "study" | "challenges" | "tasks" | "subjects" | "time" | "notes";
 
 export default function Study() {
-  const { data, error, reload } = useLoad(() => api.focus("study"), [], 5000);
+  const { data, error } = useLoad(() => api.focus("study"), [], 5000);
   const study = useLoad(() => api.study(), [], 30000);
   const apps = useLoad(() => api.studyTime(), [], 60000);
   const notebooks = useLoad(() => api.notebooks(), []);
+  const events = useLoad(() => api.focusEvents(), [], 60000);
   const [tab, setTab] = useState<Tab>("study");
   const [notebook, setNotebook] = useState("");
   // LeetCode challenges are for computers (#107).
   const platform = usePlatform();
   const phone = platform === null || isPhone(platform);
   const d = study.data;
-  const refresh = () => {
-    reload();
-    study.reload();
-  };
   const names = d?.subjects.filter((s) => !s.archived).map((s) => s.name) ?? [];
   const books = [...new Set([...names, ...(notebooks.data?.map((n) => n.name) ?? []), "General"])];
   const activeSubject = data?.active?.mode === "study" ? data.active.subject ?? "" : "";
@@ -469,9 +466,14 @@ export default function Study() {
               { label: "Streak", value: `${d?.streakDays ?? 0} ${d?.streakDays === 1 ? "day" : "days"}`, hint: `10 minutes a day · best ${d?.bestStreak ?? 0}` },
             ]}
           />
-          <Card className="mt-4" title={data?.active ? (data.active.mode === "study" ? "Studying" : "A focus session is running") : "Start studying"}>
+          {data?.active && (
+            <div className="mt-4">
+              <RunningBanner f={data.active} />
+            </div>
+          )}
+          <Card className="mt-4" title="Start studying">
             {data?.active ? (
-              <ActiveSession f={data.active} stopPhrase={data.stopPhrase} onChange={refresh} />
+              <p className="text-sm text-muted">A session is running. It's on Today, with its timer, notes and music.</p>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="primary" onClick={() => newSession("study")}>
@@ -498,7 +500,7 @@ export default function Study() {
             title="Study sessions"
             action={<span className="text-xs text-slate-500">Study apps and sites today: {fmtDuration(apps.data?.[0] ?? 0)}</span>}
           >
-            <SessionHistory items={data?.history ?? []} />
+            <SessionTable items={data?.history ?? []} events={events.data ?? []} />
           </Card>
         </div>
       )}

@@ -68,6 +68,39 @@ export function useMusicController() {
   }, []);
 }
 
+/** The running session's player: play or stop, and the volume (#114). */
+export function MusicPlayer() {
+  const [prefs, setPrefs] = useState<MusicPrefs>(loadPrefs);
+  const playing = useMusicState();
+  const name = SOUNDS.find((s) => s.id === prefs.sound)?.name ?? "Focus music";
+  const setVolume = (volume: number) => {
+    const next = { ...prefs, volume };
+    setPrefs(next);
+    savePrefs(next);
+    music.setVolume(volume);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        aria-label={playing ? "Stop music" : "Play music"}
+        onClick={() => (playing ? music.stop() : void music.play(prefs.sound, prefs.volume))}
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-focus-soft text-focus-ink hover:brightness-110"
+      >
+        {playing ? <Pause size={14} /> : <Play size={14} />}
+      </button>
+      <div className="min-w-28 flex-1">
+        <p className="text-[13px]">{name}</p>
+        <p className="text-xs text-muted">{prefs.pauseOnBreaks ? "pauses on breaks" : "plays through breaks"}</p>
+      </div>
+      <label className="flex items-center gap-1.5 text-xs text-muted">
+        Volume
+        <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => setVolume(Number(e.target.value))} className="w-[90px] accent-[var(--ft-focus)]" />
+      </label>
+    </div>
+  );
+}
+
 export function FocusMusicCard() {
   const [prefs, setPrefs] = useState<MusicPrefs>(loadPrefs);
   const playing = useMusicState();

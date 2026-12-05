@@ -154,7 +154,7 @@ function liveText(d: Dashboard, now: number): string | null {
   return l.since ? `Using ${name} · ${fmtDuration((now - tsMs(l.since)) / 1000)}` : `Using ${name}`;
 }
 
-function DayCard({ d, focused, studied }: { d: Dashboard | null; focused: { secs: number; note: string }; studied: { secs: number; note: string } }) {
+function DayCard({ d, focused, studied, wide }: { d: Dashboard | null; focused: { secs: number; note: string }; studied: { secs: number; note: string }; wide: boolean }) {
   const now = useNow(30000);
   const hours = d ? ribbonHours(d.hourly, new Date(now).getHours()) : [];
   const live = d ? liveText(d, now) : null;
@@ -168,7 +168,7 @@ function DayCard({ d, focused, studied }: { d: Dashboard | null; focused: { secs
   return (
     <Card
       title="Your day, hour by hour"
-      className="lg:col-span-7"
+      className={wide ? "lg:col-span-12" : "lg:col-span-7"}
       action={
         live && (
           <span className="flex items-center gap-2 text-xs text-muted">
@@ -280,9 +280,9 @@ export default function Today() {
 
       <section aria-label="Focus" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {active && data ? (
-          <Card title={active.mode === "study" ? "Studying" : "Focusing"} className="lg:col-span-12">
+          <div className="lg:col-span-12">
             <ActiveSession f={active} stopPhrase={data.stopPhrase} onChange={refresh} />
-          </Card>
+          </div>
         ) : (
           <Card className="lg:col-span-5">
             <div className="flex flex-col items-center gap-6 sm:flex-row">
@@ -292,6 +292,7 @@ export default function Today() {
           </Card>
         )}
         <DayCard
+          wide={Boolean(active)}
           d={day.data}
           focused={{ secs: f?.todaySecs ?? 0, note: (f?.streakDays ?? 0) > 1 ? `${f?.todaySessions ?? 0} rounds · ${f?.streakDays}-day streak` : `${f?.todaySessions ?? 0} rounds` }}
           studied={{ secs: st?.todaySecs ?? 0, note: `week ${fmtDuration(st?.weekSecs ?? 0)}` }}

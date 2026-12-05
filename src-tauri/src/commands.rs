@@ -1004,7 +1004,8 @@ pub fn get_focus(state: State<'_, AppState>, mode: Option<String>) -> CmdResult<
         week_secs,
         week_sessions,
         streak_days: crate::focus::streak(&conn, today).map_err(err)?,
-        history: crate::focus::history(&conn, m, 30).map_err(err)?,
+        // Enough for the Sessions page's 30-day range (#114).
+        history: crate::focus::history(&conn, m, 300).map_err(err)?,
         stop_phrase: crate::profiles::STOP_PHRASE.into(),
     })
 }
@@ -1575,6 +1576,16 @@ pub fn start_pairing(state: State<'_, AppState>) -> CmdResult<PairingStatus> {
 pub fn unpair_browser(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let conn = conn!(state);
     crate::pairing::remove(&conn, &id).map_err(err)
+}
+
+/// Shows the timer pop-up and minimizes the main window ("Shrink to mini timer", #114).
+#[tauri::command]
+pub fn show_mini_timer(app: AppHandle) {
+    crate::popup::open(&app);
+    #[cfg(desktop)]
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.minimize();
+    }
 }
 
 #[tauri::command]

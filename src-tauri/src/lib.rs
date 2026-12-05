@@ -416,6 +416,7 @@ pub fn run() {
             commands::get_study_time,
             commands::get_admin_mode,
             commands::show_main_window,
+            commands::show_mini_timer,
             commands::enable_admin_mode,
             commands::disable_admin_mode,
             commands::sync_status,

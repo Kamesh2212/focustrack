@@ -234,6 +234,100 @@ export function NotesPanel({ notebook, notebooks = [] }: { notebook?: string; no
 }
 
 /** One-line quick note for the dashboard. */
+/** The note a running session writes to, kept so leaving Today and coming back finds it. */
+function sessionNoteId(key: string): number | null {
+  try {
+    const v = Number(localStorage.getItem(key));
+    return v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+const SAVE_TEXT: Record<SaveState, string> = { saved: "Saves as you type", unsaved: "Saves as you type", saving: "Saving…", error: "Couldn't save. Keep typing to try again." };
+
+/**
+ * One note for the running session (#114): created by the first words typed,
+ * then updated. Saves run one after another, so fast typing can't make two notes.
+ */
+export function SessionNote({ notebook, title, sessionKey }: { notebook: string; title: string; sessionKey: string }) {
+  const key = `ft-session-note:${sessionKey}`;
+  const [text, setText] = useState("");
+  const [state, setState] = useState<SaveState>("saved");
+  const id = useRef<number | null>(sessionNoteId(key));
+  const latest = useRef(text);
+  latest.current = text;
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const timer = useRef<number | null>(null);
+
+  const write = () => {
+    timer.current = null;
+    queue.current = queue.current
+      .then(async () => {
+        const body = latest.current;
+        if (id.current !== null) {
+          await api.updateNote(id.current, notebook, title, body);
+        } else if (body.trim()) {
+          id.current = (await api.createNote(notebook, title, body)).id;
+          try {
+            localStorage.setItem(key, String(id.current));
+          } catch {
+            // Without storage, coming back to Today starts a new note.
+          }
+        }
+      })
+      .then(
+        () => setState("saved"),
+        () => setState("error"),
+      );
+  };
+
+  // The session's note so far, when coming back to it.
+  useEffect(() => {
+    const known = id.current;
+    if (known === null) return;
+    let live = true;
+    api.notes(notebook).then((notes) => {
+      const n = notes.find((x) => x.id === known);
+      if (live && n) setText(n.body);
+    }, logged("Notes: session note"));
+    return () => {
+      live = false;
+    };
+  }, [notebook]);
+
+  // Save what's pending when leaving.
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        window.clearTimeout(timer.current);
+        write();
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  return (
+    <label className="flex flex-col gap-2 text-xs text-muted">
+      <span role="status">{SAVE_TEXT[state]}</span>
+      <textarea
+        value={text}
+        rows={4}
+        maxLength={20000}
+        placeholder="What you're thinking as you work…"
+        onChange={(e) => {
+          setText(e.target.value);
+          setState("unsaved");
+          if (timer.current) window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(write, 700);
+        }}
+        className="resize-none rounded-xl border border-line-strong bg-sunken px-3 py-2.5 text-sm text-ink placeholder:text-muted"
+      />
+    </label>
+  );
+}
+
 export function QuickNote() {
   const phone = isPhone(usePlatform());
   const [text, setText] = useState("");
