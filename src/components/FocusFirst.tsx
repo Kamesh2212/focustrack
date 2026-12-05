@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Lock, Sunrise } from "lucide-react";
+import { CheckCircle2, Lock, ShieldCheck } from "lucide-react";
 import { api } from "../lib/api";
 import { openPage } from "../lib/nav";
 import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
 import type { FocusFirstConfig, FocusFirstStatus } from "../lib/types";
-import { Button, Card, ErrorNote, Toggle, cx } from "./ui";
+import { Banner, Button, Card, ErrorNote, Meter, Toggle, cx } from "./ui";
 
 const HOURS = [30, 60, 90, 120, 180, 240, 360];
 
@@ -202,25 +202,13 @@ export function FocusFirstBanner() {
   if (!s?.blocking) return null;
   const pct = s.targetSecs ? Math.min(100, (s.productiveSecs / s.targetSecs) * 100) : 0;
   return (
-    <button
-      type="button"
-      onClick={() => openPage("blocking")}
-      aria-label="Open Focus first"
-      className="mb-3 block w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-left text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/60"
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Sunrise size={16} />
-        <span className="font-medium">Focus first: do something productive</span>
-        <span className="opacity-80">
-          {fmtDuration(s.targetSecs - s.productiveSecs)} to go, then distracting apps and sites open
-        </span>
-        <span className="tabular ml-auto font-medium">
-          {fmtDuration(s.productiveSecs)} / {fmtDuration(s.targetSecs)}
-        </span>
-      </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-200/60 dark:bg-amber-900/60">
-        <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.max(2, pct)}%` }} />
-      </div>
-    </button>
+    <Banner icon={ShieldCheck} onClick={() => openPage("blocking")} label="Open Focus first">
+      <span className="min-w-0 flex-1">
+        <b className="font-semibold">Focus first is on</b> · distracting apps and sites open after {fmtDuration(s.targetSecs - s.productiveSecs)} more productive time
+      </span>
+      <span className="w-40 max-w-full">
+        <Meter pct={pct} label={`${fmtDuration(s.productiveSecs)} of ${fmtDuration(s.targetSecs)}`} />
+      </span>
+    </Banner>
   );
 }

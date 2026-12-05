@@ -5,7 +5,7 @@ import { openPage } from "../lib/nav";
 import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import type { Schedule, ScheduleStatus } from "../lib/types";
-import { Button, Card, ErrorNote, Toggle, cx } from "./ui";
+import { Banner, Button, Card, ErrorNote, Toggle, cx } from "./ui";
 
 const FIELD = "rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
 
@@ -312,16 +312,11 @@ export function ScheduleBanner() {
   }, []);
   if (!s?.active) return null;
   return (
-    <button
-      type="button"
-      onClick={() => openPage("blocking")}
-      aria-label="Open schedules"
-      className="mb-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-left text-sm text-indigo-950 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100 dark:hover:bg-indigo-950/60"
-    >
-      <Moon size={16} />
-      <span className="font-medium">{s.active.name} is on</span>
-      <span className="opacity-80">{s.active.profileName} blocks distracting apps and sites</span>
-      <span className="tabular ml-auto font-medium">until {s.active.until.slice(11, 16)}</span>
-    </button>
+    <Banner icon={Moon} onClick={() => openPage("blocking")} label="Open schedules">
+      <span className="min-w-0 flex-1">
+        <b className="font-semibold">{s.active.name} is on</b> · {s.active.profileName} blocks distracting apps and sites
+      </span>
+      <span className="tabular font-medium">until {s.active.until.slice(11, 16)}</span>
+    </Banner>
   );
 }

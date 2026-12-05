@@ -53,7 +53,7 @@ export default function Dashboard() {
       case "goals":
         return (
           <Card title="Today's goals">
-            <GoalManager compact />
+            <GoalManager />
           </Card>
         );
       case "focus":

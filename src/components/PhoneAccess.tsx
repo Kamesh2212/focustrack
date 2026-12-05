@@ -3,7 +3,7 @@ import { ShieldAlert, ShieldCheck, Smartphone } from "lucide-react";
 import { api } from "../lib/api";
 import { logged } from "../lib/logged";
 import { isPhone, usePlatform } from "../lib/platform";
-import { Button, Card } from "./ui";
+import { Banner, Button, Card } from "./ui";
 
 /**
  * Phones: whether FocusTrack may read screen time (Android "Usage access"),
@@ -48,10 +48,9 @@ export function PhoneAccessBanner() {
   const { phone, granted, open } = usePhoneAccess();
   if (!phone || granted !== false) return null;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100">
-      <Smartphone size={18} className="shrink-0" />
+    <Banner icon={Smartphone}>
       <div className="min-w-0 flex-1">
-        <div className="font-medium">Let FocusTrack see your screen time</div>
+        <div className="font-semibold">Let FocusTrack see your screen time</div>
         <div className="text-xs opacity-80">
           Turn on <b>Usage access</b> for FocusTrack in the next screen, then come back.
         </div>
@@ -59,7 +58,7 @@ export function PhoneAccessBanner() {
       <Button variant="primary" onClick={open}>
         Allow
       </Button>
-    </div>
+    </Banner>
   );
 }
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { X, type LucideIcon } from "lucide-react";
 import { RANGE_LABELS, type RangeKey } from "../lib/format";
 
 export function cx(...c: (string | false | null | undefined)[]): string {
@@ -242,3 +243,103 @@ export function ErrorNote({ error }: { error: string | null }) {
     </div>
   );
 }
+
+export type Tone = "focus" | "distraction" | "ok";
+
+const METER_FILL: Record<Tone, string> = { focus: "bg-focus", distraction: "bg-distraction", ok: "bg-ok" };
+
+/** A thin progress bar: focus by default, amber when it's about distraction, green when done. */
+export function Meter({ pct, tone = "focus", label }: { pct: number; tone?: Tone; label?: string }) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  return (
+    <div
+      className="h-[5px] w-full overflow-hidden rounded-full bg-line"
+      role={label ? "progressbar" : undefined}
+      aria-label={label}
+      aria-valuenow={label ? Math.round(clamped) : undefined}
+      aria-valuemin={label ? 0 : undefined}
+      aria-valuemax={label ? 100 : undefined}
+    >
+      <div className={cx("h-full rounded-full", METER_FILL[tone])} style={{ width: `${Math.max(2, clamped)}%` }} />
+    </div>
+  );
+}
+
+const BANNER_TONE: Record<Tone, string> = {
+  focus: "bg-focus-soft text-focus-ink",
+  distraction: "bg-distraction-soft text-distraction-ink",
+  ok: "bg-ok-soft text-ok-ink",
+};
+
+/** A slim notice across the page; a button when it leads somewhere. */
+export function Banner({
+  icon: Icon,
+  tone = "focus",
+  onClick,
+  label,
+  children,
+}: {
+  icon: LucideIcon;
+  tone?: Tone;
+  onClick?: () => void;
+  label?: string;
+  children: ReactNode;
+}) {
+  const cls = cx("mb-4 flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] px-4 py-3 text-left text-[13px]", BANNER_TONE[tone]);
+  const body = (
+    <>
+      <Icon size={16} className="shrink-0" aria-hidden />
+      {children}
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-label={label} className={cx(cls, "hover:brightness-110")}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** A modal dialog: Esc or the backdrop closes it, focus returns to where it was. */
+export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { title: string; onClose: () => void; children: ReactNode; width?: string }) {
+  const titleId = useId();
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    const first = box.current?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])");
+    first?.focus();
+    return () => back?.focus?.();
+  }, []);
+  return (
+    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/55 px-4 py-14" onMouseDown={onClose}>
+      <section
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+        className={cx("flex w-full flex-col gap-[22px] rounded-3xl border border-line-strong bg-surface p-8 shadow-2xl", width)}
+      >
+        <div className="flex items-center justify-between gap-4">
+          <h1 id={titleId} className="font-display text-2xl font-semibold">
+            {title}
+          </h1>
+          <button type="button" data-close onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted hover:text-ink">
+            <X size={20} />
+          </button>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+/** Text fields and dropdowns in the design's style. */
+export const FIELD = "h-10 rounded-[10px] border border-line-strong bg-sunken px-3 text-sm text-ink";

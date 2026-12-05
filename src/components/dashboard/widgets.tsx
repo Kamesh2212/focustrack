@@ -1,7 +1,7 @@
 import { fmtDuration, pctChange } from "../../lib/format";
 import { openPage } from "../../lib/nav";
 import type { Dashboard, FocusOverview, LimitStatus } from "../../lib/types";
-import { Button, Card, Stat, cx } from "../ui";
+import { Button, Card, Meter, Stat, cx } from "../ui";
 import { hasSeveral } from "../Devices";
 
 /** Screen, active and idle time, and sessions. */
@@ -98,32 +98,38 @@ export function ProductivityWidget({ d }: { d: Dashboard }) {
 }
 
 /** How much of each enabled limit is used. */
-export function LimitsWidget({ limits }: { limits: LimitStatus[] }) {
+export function LimitsWidget({ limits, title = "Usage limits" }: { limits: LimitStatus[]; title?: string }) {
   const ls = limits.filter((l) => l.enabled);
+  const action = { notify: "Notifies", block: "Blocks", warn_then_block: "Warns, then blocks" } as const;
   return (
-    <Card title="Usage limits" action={<Button onClick={() => openPage("limits")}>Manage</Button>}>
+    <Card
+      title={title}
+      action={
+        <button type="button" onClick={() => openPage("limits")} className="text-xs text-focus-ink hover:underline">
+          Manage
+        </button>
+      }
+    >
       {ls.length === 0 ? (
-        <p className="text-sm text-slate-500">No limits set.</p>
+        <p className="text-sm text-muted">No limits set.</p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="flex flex-col gap-3.5">
           {ls.map((l) => {
             const allowed = l.dailyLimitSecs + l.extraSecs;
-            const pct = Math.min(100, (l.usedSecs / allowed) * 100);
+            const pct = allowed ? Math.min(100, (l.usedSecs / allowed) * 100) : 100;
             const over = l.usedSecs >= allowed;
+            const warn = over || pct >= l.warnPct;
+            const sub = [action[l.action], l.reach === "all" ? "all devices" : null, l.period === "week" ? "weekly" : null].filter(Boolean).join(" · ");
             return (
-              <li key={l.id}>
-                <div className="flex justify-between text-sm">
+              <li key={l.id} className="flex flex-col gap-[7px]">
+                <div className="flex justify-between gap-2 text-[13px]">
                   <span className="truncate">{l.label || l.name}</span>
-                  <span className={cx("tabular text-xs", over ? "font-medium text-rose-600 dark:text-rose-400" : "text-slate-500")}>
-                    {over ? (l.action === "notify" ? "reached" : "blocked") : `${fmtDuration(allowed - l.usedSecs)} left`}
+                  <span className={cx("tabular shrink-0 text-xs", warn ? "text-distraction-ink" : "text-muted")}>
+                    {over ? (l.action === "notify" ? "Reached" : "Blocked") : `${fmtDuration(allowed - l.usedSecs)} left`}
                   </span>
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div
-                    className={cx("h-full rounded-full", over ? "bg-rose-500" : pct >= l.warnPct ? "bg-amber-500" : "bg-indigo-500")}
-                    style={{ width: `${Math.max(2, pct)}%` }}
-                  />
-                </div>
+                <Meter pct={pct} tone={warn ? "distraction" : "focus"} />
+                <span className="text-[11px] text-muted">{sub}</span>
               </li>
             );
           })}

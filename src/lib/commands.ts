@@ -32,3 +32,16 @@ export function matchCommands(all: Command[], query: string, max = 8): Command[]
     .slice(0, max)
     .map((x) => x.c);
 }
+
+const PALETTE_EVENT = "ft-palette";
+
+/** Opens the Ctrl K palette, for a button that does what the shortcut does. */
+export function openPalette() {
+  window.dispatchEvent(new Event(PALETTE_EVENT));
+}
+
+/** Calls `open` whenever something asks for the palette. */
+export function onPaletteRequest(open: () => void): () => void {
+  window.addEventListener(PALETTE_EVENT, open);
+  return () => window.removeEventListener(PALETTE_EVENT, open);
+}

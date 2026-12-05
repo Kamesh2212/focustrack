@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { addDays, today } from "../lib/format";
 import { logged } from "../lib/logged";
 import { PLACES, openPage } from "../lib/nav";
-import { matchCommands, type Command } from "../lib/commands";
+import { matchCommands, onPaletteRequest, type Command } from "../lib/commands";
 import { LENGTHS, quickPlan, usualProfile } from "../lib/session";
 import { startSessionMusic } from "./FocusMusic";
 import { cx } from "./ui";
@@ -63,7 +63,14 @@ export function CommandPalette() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const off = onPaletteRequest(() => {
+      back.current = document.activeElement as HTMLElement | null;
+      setOpen(true);
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      off();
+    };
   }, []);
 
   if (!open) return null;

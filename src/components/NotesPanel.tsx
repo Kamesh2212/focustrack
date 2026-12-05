@@ -260,14 +260,14 @@ export function QuickNote() {
         }}
         rows={3}
         placeholder={phone ? "Jot something down…" : "Jot something down… (Ctrl+Enter to save)"}
-        className="w-full resize-none rounded-lg border border-slate-200 bg-white p-2.5 text-sm outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-900"
-        aria-label="Quick note"
+        className="w-full resize-none rounded-xl border border-line-strong bg-sunken px-3 py-2.5 text-sm outline-none focus:border-focus"
+        aria-label="Quick note (goes to Quick notes)"
       />
       <div className="mt-2 flex items-center gap-3">
         <Button onClick={save} disabled={!text.trim()}>
           Save note
         </Button>
-        {status && <span className="text-xs text-slate-500">{status}</span>}
+        {status && <span role="status" className="text-xs text-muted">{status}</span>}
       </div>
     </div>
   );
