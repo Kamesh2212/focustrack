@@ -37,11 +37,41 @@ import type { Problem, UnlockConfig, UnlockStatus, Challenge, ChallengeData, Stu
 /** True inside the Tauri webview; false in a plain browser (`npm run dev`). */
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** What kind of failure a command reported (`cmd_error.rs`). */
+export type ErrorCode = "invalid" | "database" | "failed";
+
+/** A command's failure: `message` is for the user, `code` for the code. */
+export class CommandError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CommandError";
+  }
+
+  /** `String(e)` shows just the message, like the old plain-text errors. */
+  override toString() {
+    return this.message;
+  }
+}
+
+/** The backend answers `{ code, message }`; anything else is kept as its text. */
+export function toCommandError(e: unknown): CommandError {
+  if (e && typeof e === "object" && "message" in e && typeof e.message === "string") {
+    const code = "code" in e && (e.code === "invalid" || e.code === "database") ? e.code : "failed";
+    return new CommandError(code, e.message);
+  }
+  return new CommandError("failed", String(e));
+}
+
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   // Sample data for UI work in a plain browser: loaded only there, so the
   // app's own bundle doesn't carry it.
   if (!isTauri) return import("./mock").then((m) => m.mock<T>(cmd, args ?? {}));
-  return invoke<T>(cmd, args);
+  return invoke<T>(cmd, args).catch((e: unknown) => {
+    throw toCommandError(e);
+  });
 }
 
 export const api = {

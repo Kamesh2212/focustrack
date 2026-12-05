@@ -23,7 +23,9 @@ fn autostart_enabled(_app: &AppHandle) -> bool {
     false
 }
 
-type CmdResult<T> = Result<T, String>;
+use crate::cmd_error::CmdError;
+
+type CmdResult<T> = Result<T, CmdError>;
 
 /// Apps and sites listed on the dashboard, and in a report.
 const DASHBOARD_TOP: usize = 8;
@@ -34,8 +36,9 @@ const MAX_LAYOUT_BYTES: usize = 4000;
 const MAX_SESSION_DEVICES: usize = 50;
 const MAX_DEVICE_ID_BYTES: usize = 64;
 
-fn err<E: std::fmt::Display>(e: E) -> String {
-    e.to_string()
+/// Turns a module's error into what the command answers (see `cmd_error.rs`).
+fn err<E: Into<CmdError>>(e: E) -> CmdError {
+    e.into()
 }
 
 macro_rules! conn {
@@ -568,7 +571,7 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> CmdResult<()> {
 #[tauri::command]
 pub fn set_theme(state: State<'_, AppState>, theme: String) -> CmdResult<()> {
     if !["system", "light", "dark"].contains(&theme.as_str()) {
-        return Err(format!("unknown theme: {theme}"));
+        return Err(format!("unknown theme: {theme}").into());
     }
     let conn = conn!(state);
     db::set_setting(&conn, "theme", &theme).map_err(err)
@@ -891,7 +894,7 @@ pub fn set_limit(
         day_secs,
         period,
     };
-    limits::save(&conn, limit)
+    limits::save(&conn, limit).map_err(err)
 }
 
 /// Adds 15 minutes to a limit for today (limited number per day).
@@ -1010,7 +1013,9 @@ pub async fn preview_profile(
         .await
         .map_err(err)?;
     let conn = conn!(state);
-    crate::profiles::preview(&conn, profile_id).map(|(_, p)| p)
+    crate::profiles::preview(&conn, profile_id)
+        .map(|(_, p)| p)
+        .map_err(err)
 }
 
 #[tauri::command]
@@ -1024,7 +1029,7 @@ pub fn pause_focus(state: State<'_, AppState>) -> CmdResult<()> {
 #[tauri::command]
 pub fn unpause_focus(state: State<'_, AppState>) -> CmdResult<()> {
     let conn = conn!(state);
-    crate::focus::unpause(&conn, &state.shared, Local::now().naive_local())
+    crate::focus::unpause(&conn, &state.shared, Local::now().naive_local()).map_err(err)
 }
 
 // ---------------------------------------------------- study (#101, #102, #104)
@@ -1151,7 +1156,7 @@ pub fn swap_challenge(
     id: String,
 ) -> CmdResult<crate::challenges::Challenge> {
     let conn = conn!(state);
-    crate::challenges::swap(&conn, &id, Local::now().naive_local())
+    crate::challenges::swap(&conn, &id, Local::now().naive_local()).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -1222,7 +1227,7 @@ pub fn delete_study_item(state: State<'_, AppState>, kind: String, id: String) -
 
 #[tauri::command]
 pub fn request_stop_focus(state: State<'_, AppState>) -> CmdResult<i64> {
-    crate::focus::request_stop(&state.shared)
+    crate::focus::request_stop(&state.shared).map_err(err)
 }
 
 // -------------------------------------------------------------- profiles
@@ -1239,7 +1244,7 @@ pub fn save_profile(
     profile: crate::profiles::Profile,
 ) -> CmdResult<i64> {
     let conn = conn!(state);
-    crate::profiles::save(&conn, &profile)
+    crate::profiles::save(&conn, &profile).map_err(err)
 }
 
 #[tauri::command]
@@ -1464,7 +1469,7 @@ pub fn quit_status(app: AppHandle) -> Option<QuitGuard> {
 /// Strict sessions: starts the one-minute wait before quitting is allowed.
 #[tauri::command]
 pub fn request_quit(state: State<'_, AppState>) -> CmdResult<i64> {
-    crate::focus::request_stop(&state.shared)
+    crate::focus::request_stop(&state.shared).map_err(err)
 }
 
 /// Quits FocusTrack. During a session this ends it early (its rule applies:
@@ -1486,7 +1491,7 @@ pub fn confirm_quit(
             if g.kind == "session" {
                 crate::focus::stop(&conn, &state.shared, phrase.as_deref())?;
             } else if !phrase_ok {
-                return Err(format!("Type \"{}\" to quit during {}", g.phrase, g.label));
+                return Err(format!("Type \"{}\" to quit during {}", g.phrase, g.label).into());
             }
             crate::focus::record_event(&conn, "quit", &g.label, now).map_err(err)?;
         }
@@ -1609,7 +1614,7 @@ pub fn set_goal(
         enabled,
         title,
     };
-    crate::goals::save(&conn, goal)
+    crate::goals::save(&conn, goal).map_err(err)
 }
 
 /// Ticks or unticks a custom goal for today.
@@ -1678,6 +1683,7 @@ pub fn create_note(
         session,
         Local::now().naive_local(),
     )
+    .map_err(err)
 }
 
 #[tauri::command]
@@ -1697,6 +1703,7 @@ pub fn update_note(
         &body,
         Local::now().naive_local(),
     )
+    .map_err(err)
 }
 
 #[tauri::command]
@@ -1721,7 +1728,7 @@ pub fn add_resource(
     subject: Option<String>,
 ) -> CmdResult<()> {
     let conn = conn!(state);
-    crate::notes::add_resource(&conn, &title, &url, subject.as_deref())
+    crate::notes::add_resource(&conn, &title, &url, subject.as_deref()).map_err(err)
 }
 
 #[tauri::command]
@@ -1809,7 +1816,8 @@ fn not_in_test_profile() -> CmdResult<()> {
     match crate::profile::name() {
         Some(p) => Err(format!(
             "Not available in the test profile \"{p}\": it would change how the installed FocusTrack starts"
-        )),
+        )
+        .into()),
         None => Ok(()),
     }
 }
@@ -1858,13 +1866,13 @@ async fn with_sync<T: Send + 'static>(
     let handle = state.sync.clone();
     let path = state.data_dir.join("focustrack.db");
     tauri::async_runtime::spawn_blocking(move || {
-        let conn = db::open(&path).map_err(|e| e.to_string())?;
-        let out = f(&handle, &conn);
+        let conn = db::open(&path)?;
+        let out = f(&handle, &conn).map_err(err);
         crate::sync::refresh_status(&handle, &conn);
         out
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -1951,27 +1959,27 @@ pub fn get_platform() -> &'static str {
 #[tauri::command]
 pub fn phone_usage_access(app: AppHandle) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().has_access()
+    app.usage().has_access().map_err(err)
 }
 
 /// Status- and navigation-bar heights on phones (zero elsewhere).
 #[tauri::command]
 pub fn get_insets(app: AppHandle) -> CmdResult<tauri_plugin_focustrack_usage::Insets> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().insets()
+    app.usage().insets().map_err(err)
 }
 
 #[tauri::command]
 pub fn open_usage_access(app: AppHandle) -> CmdResult<()> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().open_access_settings()
+    app.usage().open_access_settings().map_err(err)
 }
 
 /// Phones: whether app blocking (an accessibility service) is on (#69).
 #[tauri::command]
 pub fn phone_blocking(app: AppHandle) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().blocking_enabled()
+    app.usage().blocking_enabled().map_err(err)
 }
 
 /// Phones: the app blocker switched on, running (Android stops it when it
@@ -1981,14 +1989,14 @@ pub fn phone_blocking_status(
     app: AppHandle,
 ) -> CmdResult<tauri_plugin_focustrack_usage::BlockingStatus> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().blocking_status()
+    app.usage().blocking_status().map_err(err)
 }
 
 /// Phones: restarts an app blocker Android stopped. Async: takes a moment.
 #[tauri::command]
 pub async fn repair_phone_blocking(app: AppHandle) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().repair_blocking()
+    app.usage().repair_blocking().map_err(err)
 }
 
 /// Phones: asks for Android's notification permission (13+) once, for the
@@ -2015,13 +2023,14 @@ pub async fn ensure_phone_notifications(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> CmdResult<Option<crate::update::UpdateInfo>> {
     #[cfg(desktop)]
-    return crate::update::check_desktop(&app).await;
+    return crate::update::check_desktop(&app).await.map_err(err);
     #[cfg(mobile)]
     {
         let current = app.package_info().version.to_string();
         tauri::async_runtime::spawn_blocking(move || crate::update::check_phone(&current))
             .await
             .map_err(err)?
+            .map_err(err)
     }
 }
 
@@ -2032,7 +2041,7 @@ pub async fn check_update(app: AppHandle) -> CmdResult<Option<crate::update::Upd
 pub async fn install_update(app: AppHandle) -> CmdResult<()> {
     not_in_test_profile()?;
     #[cfg(desktop)]
-    return crate::update::install_desktop(&app).await;
+    return crate::update::install_desktop(&app).await.map_err(err);
     #[cfg(mobile)]
     {
         let _ = app;
@@ -2045,7 +2054,7 @@ pub async fn install_update(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub async fn debug_verify_update(app: AppHandle) -> CmdResult<usize> {
     #[cfg(all(desktop, debug_assertions))]
-    return crate::update::verify_download(&app).await;
+    return crate::update::verify_download(&app).await.map_err(err);
     #[cfg(not(all(desktop, debug_assertions)))]
     {
         let _ = app;
@@ -2059,7 +2068,7 @@ pub fn phone_site_blocking(
     app: AppHandle,
 ) -> CmdResult<tauri_plugin_focustrack_usage::SiteBlocking> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().site_blocking()
+    app.usage().site_blocking().map_err(err)
 }
 
 /// Turns phone website blocking on (Android may ask to allow the VPN) or off.
@@ -2067,21 +2076,21 @@ pub fn phone_site_blocking(
 #[tauri::command]
 pub async fn set_phone_site_blocking(app: AppHandle, enabled: bool) -> CmdResult<bool> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().set_site_blocking(enabled)
+    app.usage().set_site_blocking(enabled).map_err(err)
 }
 
 /// Opens FocusTrack's App info page on Android (to allow restricted settings, #84).
 #[tauri::command]
 pub fn open_app_info(app: AppHandle) -> CmdResult<()> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().open_app_info()
+    app.usage().open_app_info().map_err(err)
 }
 
 /// Opens Android's accessibility settings, after FocusTrack's explanation.
 #[tauri::command]
 pub fn open_phone_blocking(app: AppHandle) -> CmdResult<()> {
     use tauri_plugin_focustrack_usage::UsageExt;
-    app.usage().open_blocking_settings()
+    app.usage().open_blocking_settings().map_err(err)
 }
 
 /// Imports new phone usage now (when the app comes to the front). Returns how

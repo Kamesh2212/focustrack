@@ -15,6 +15,7 @@ mod browser;
 mod categories;
 mod challenges;
 mod clock;
+mod cmd_error;
 mod commands;
 mod crash;
 mod db;
