@@ -80,9 +80,11 @@ failed_from!(
     std::io::Error,
     serde_json::Error,
     tauri::Error,
-    tauri_plugin_opener::Error,
-    tauri_plugin_autostart::Error
+    tauri_plugin_opener::Error
 );
+// Start with Windows exists on computers only; the plugin has no error type on phones.
+#[cfg(desktop)]
+failed_from!(tauri_plugin_autostart::Error);
 
 #[cfg(test)]
 mod tests {
