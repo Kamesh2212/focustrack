@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeftRight, Brain, CheckCircle2, CodeXml, Coffee, ExternalLink, Flag, Music, Pause, Play, Square, X } from "lucide-react";
 import { api, isTauri } from "../lib/api";
+import { logged } from "../lib/logged";
 import { useLoad, useNow } from "../lib/hooks";
 import { countdown, tsMs } from "../lib/format";
 import type { Challenge, FocusStatus } from "../lib/types";
@@ -30,7 +31,7 @@ export default function Mini() {
     api.settings().then((s) => {
       const dark = s.theme === "dark" || (s.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.classList.toggle("dark", dark);
-    }).catch(() => {});
+    }).catch(logged("Mini: theme"));
   }, []);
 
   // Show the timer that just started.

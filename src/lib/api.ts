@@ -161,6 +161,7 @@ export const api = {
   addResource: (title: string, url: string, subject: string | null) => call<void>("add_resource", { title, url, subject }),
   deleteResource: (id: number) => call<void>("delete_resource", { id }),
   openUrl: (url: string) => call<void>("open_url", { url }),
+  logUiError: (place: string, message: string) => call<void>("log_ui_error", { place, message }),
   /** #16: pairing the browser extension. */
   pairingStatus: () => call<PairingStatus>("pairing_status"),
   startPairing: () => call<PairingStatus>("start_pairing"),

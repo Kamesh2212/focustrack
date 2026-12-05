@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Music, Pause, Play } from "lucide-react";
 import { api, isTauri } from "../lib/api";
+import { logged } from "../lib/logged";
 import { loadPrefs, music, savePrefs, SOUNDS, type MusicPrefs, type Sound } from "../lib/music";
 import { Button, Card, Toggle, cx } from "./ui";
 
@@ -50,7 +51,7 @@ export function useMusicController() {
       };
       // Follow the session: pause during breaks, stop when it ends.
       timer = window.setInterval(async () => {
-        const f = (await api.focus().catch(() => null))?.active ?? null;
+        const f = (await api.focus().catch((e) => (logged("Focus music: session")(e), null)))?.active ?? null;
         const now = f ? f.phase : null;
         const prev = phase.current;
         phase.current = now;

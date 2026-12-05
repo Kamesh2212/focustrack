@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Lock, Sunrise } from "lucide-react";
 import { api } from "../lib/api";
+import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
 import type { FocusFirstConfig, FocusFirstStatus } from "../lib/types";
@@ -192,7 +193,7 @@ export function FocusFirstCard() {
 export function FocusFirstBanner() {
   const [s, setS] = useState<FocusFirstStatus | null>(null);
   useEffect(() => {
-    const load = () => api.focusFirst().then(setS).catch(() => {});
+    const load = () => api.focusFirst().then(setS).catch(logged("Focus first: load"));
     load();
     const t = setInterval(load, 30000);
     return () => clearInterval(t);

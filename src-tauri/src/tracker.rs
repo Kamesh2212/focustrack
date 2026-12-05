@@ -592,26 +592,16 @@ impl<P: Probe> Tracker<P> {
         if !self.ticks.is_multiple_of(FLUSH_EVERY_TICKS) {
             return;
         }
-        if let Some(a) = &self.active {
-            let _ = db::update_span(
-                &self.conn,
-                SpanKind::Usage,
-                a.span.id,
-                a.span.start,
-                a.span.last,
-            );
-        }
-        if let Some(s) = &self.idle {
-            let _ = db::update_span(&self.conn, SpanKind::Idle, s.id, s.start, s.last);
-        }
-        if let Some(w) = &self.site {
-            let _ = db::update_span(
-                &self.conn,
-                SpanKind::Website,
-                w.span.id,
-                w.span.start,
-                w.span.last,
-            );
+        let open = [
+            self.active.as_ref().map(|a| (SpanKind::Usage, &a.span)),
+            self.idle.as_ref().map(|s| (SpanKind::Idle, s)),
+            self.site.as_ref().map(|w| (SpanKind::Website, &w.span)),
+        ];
+        for (kind, span) in open.into_iter().flatten() {
+            // Not fatal: the next flush (or closing the span) writes it again.
+            if let Err(e) = db::update_span(&self.conn, kind, span.id, span.start, span.last) {
+                crate::applog!("[tracker] flushing {kind:?} span failed: {e}");
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Pause, Lock, Moon, Activity, Brain, Coffee, GripVertical, LayoutGrid } from "lucide-react";
 import { api } from "../lib/api";
+import { logged } from "../lib/logged";
 import { useLoad, useNow } from "../lib/hooks";
 import { fmtDuration, pctChange } from "../lib/format";
 import type { LiveStatus } from "../lib/types";
@@ -253,7 +254,7 @@ export default function Dashboard() {
 
   const updateLayout = (l: Layout) => {
     setLayout(l);
-    api.setDashboardLayout(JSON.stringify(l)).catch(() => {});
+    api.setDashboardLayout(JSON.stringify(l)).catch(logged("Dashboard: save layout"));
   };
 
   const render = (id: WidgetId) => {

@@ -1704,6 +1704,14 @@ pub fn delete_resource(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     crate::notes::delete_resource(&conn, id).map_err(err)
 }
 
+/// A failure the UI can't show where it happened (a background refresh, a
+/// save while leaving a page): kept in the app log, cut to a sane length.
+#[tauri::command]
+pub fn log_ui_error(place: String, message: String) {
+    let cut = |t: &str, n: usize| t.chars().take(n).collect::<String>();
+    crate::applog!("[ui] {}: {}", cut(&place, 80), cut(&message, 500));
+}
+
 /// Opens an http(s) link in the default browser.
 #[tauri::command]
 pub fn open_url(app: AppHandle, url: String) -> CmdResult<()> {

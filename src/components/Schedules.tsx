@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CalendarClock, Moon, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
+import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import type { Schedule, ScheduleStatus } from "../lib/types";
 import { Button, Card, ErrorNote, Toggle, cx } from "./ui";
@@ -244,7 +245,7 @@ export function SchedulesCard() {
 export function ScheduleBanner() {
   const [s, setS] = useState<ScheduleStatus | null>(null);
   useEffect(() => {
-    const load = () => api.schedules().then(setS).catch(() => {});
+    const load = () => api.schedules().then(setS).catch(logged("Schedules: load"));
     load();
     const t = setInterval(load, 30000);
     return () => clearInterval(t);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ShieldAlert, ShieldCheck, Smartphone } from "lucide-react";
 import { api } from "../lib/api";
+import { logged } from "../lib/logged";
 import { isPhone, usePlatform } from "../lib/platform";
 import { Button, Card } from "./ui";
 
@@ -20,7 +21,7 @@ export function usePhoneAccess(): { phone: boolean; granted: boolean | null; ope
         .phoneUsageAccess()
         .then((g) => {
           setGranted(g);
-          if (g) api.importPhoneUsage().catch(() => {});
+          if (g) api.importPhoneUsage().catch(logged("Phone: import usage"));
         })
         .catch(() => setGranted(false));
     };
@@ -34,7 +35,7 @@ export function usePhoneAccess(): { phone: boolean; granted: boolean | null; ope
     phone,
     granted,
     open: () => {
-      api.openUsageAccess().catch(() => {});
+      api.openUsageAccess().catch(logged("Phone: open usage access"));
     },
   };
 }
@@ -87,7 +88,7 @@ export function PhoneBlockingCard() {
         .then((v) => {
           setSt(v);
           // Blocking is on: the "focus is on" notification needs Android's permission.
-          if (v.enabled) api.ensurePhoneNotifications().catch(() => {});
+          if (v.enabled) api.ensurePhoneNotifications().catch(logged("Phone: notifications"));
         })
         .catch(() => setSt(null));
     check();
@@ -111,7 +112,7 @@ export function PhoneBlockingCard() {
             </div>
           </div>
           {!asking && (
-            <Button onClick={() => (on ? api.openPhoneBlocking().catch(() => {}) : setAsking(true))}>{on ? "Manage" : "Turn on"}</Button>
+            <Button onClick={() => (on ? api.openPhoneBlocking().catch(logged("Phone: open blocking")) : setAsking(true))}>{on ? "Manage" : "Turn on"}</Button>
           )}
         </div>
         {stopped && (
@@ -139,9 +140,9 @@ export function PhoneBlockingCard() {
                     setRepairing(true);
                     await api.repairPhoneBlocking().catch(() => false);
                     setRepairing(false);
-                    api.phoneBlockingStatus().then(setSt).catch(() => {});
+                    api.phoneBlockingStatus().then(setSt).catch(logged("Phone: blocking status"));
                   } else {
-                    api.openPhoneBlocking().catch(() => {});
+                    api.openPhoneBlocking().catch(logged("Phone: open blocking"));
                   }
                 }}
               >
@@ -162,7 +163,7 @@ export function PhoneBlockingCard() {
               </li>
             </ul>
             <div className="mt-2">
-              <Button onClick={() => api.openAppInfo().catch(() => {})}>Open App info</Button>
+              <Button onClick={() => api.openAppInfo().catch(logged("Phone: open app info"))}>Open App info</Button>
             </div>
           </div>
         )}
@@ -178,7 +179,7 @@ export function PhoneBlockingCard() {
               and turn on <b>Autostart</b> in App info, or the phone may switch the blocker off in the background.
             </p>
             <div className="mt-2">
-              <Button onClick={() => api.openAppInfo().catch(() => {})}>Open App info</Button>
+              <Button onClick={() => api.openAppInfo().catch(logged("Phone: open app info"))}>Open App info</Button>
             </div>
           </div>
         )}
@@ -211,7 +212,7 @@ export function PhoneBlockingCard() {
                 onClick={() => {
                   setAsking(false);
                   setTried(true);
-                  api.openPhoneBlocking().catch(() => {});
+                  api.openPhoneBlocking().catch(logged("Phone: open blocking"));
                 }}
               >
                 I agree, open settings
@@ -253,7 +254,7 @@ export function PhoneSitesCard() {
   const [s, setS] = useState<{ enabled: boolean; running: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const load = () => api.phoneSiteBlocking().then(setS).catch(() => {});
+  const load = () => api.phoneSiteBlocking().then(setS).catch(logged("Phone: site blocking"));
   useEffect(() => {
     if (!phone) return;
     load();

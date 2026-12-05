@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KeyRound, Link2Off, ShieldCheck } from "lucide-react";
 import { api } from "../lib/api";
+import { logged } from "../lib/logged";
 import type { PairingStatus } from "../lib/types";
 import { Button, cx } from "./ui";
 import { browserLabel } from "./ExtensionStatus";
@@ -125,7 +126,7 @@ export function UnpairedNotice() {
     api
       .pairingStatus()
       .then((s) => setShow(s.unpairedRecently && !s.code))
-      .catch(() => {});
+      .catch(logged("Pairing: status"));
   }, []);
   if (!show) return null;
   return (

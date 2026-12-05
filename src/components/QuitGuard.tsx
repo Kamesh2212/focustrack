@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LogOut, PowerOff, ShieldAlert } from "lucide-react";
 import { api, isTauri } from "../lib/api";
+import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import { clock, dayLabel } from "../lib/format";
 import type { QuitGuardInfo } from "../lib/types";
@@ -25,7 +26,7 @@ export function QuitDialog() {
     (async () => {
       const { listen } = await import("@tauri-apps/api/event");
       off = await listen("ft-quit-request", async () => {
-        const g = await api.quitStatus().catch(() => null);
+        const g = await api.quitStatus().catch((e) => (logged("Quit: status")(e), null));
         setPhrase("");
         setError(null);
         setWait(g?.waitSecs ?? null);

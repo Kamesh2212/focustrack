@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Wind } from "lucide-react";
 import { api } from "../lib/api";
+import { logged } from "../lib/logged";
 import type { PauseRequest } from "../lib/types";
 import { Button } from "../components/ui";
 
@@ -20,13 +21,13 @@ export default function Pause() {
         const dark = s.theme === "dark" || (s.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.toggle("dark", dark);
       })
-      .catch(() => {});
+      .catch(logged("Pause: theme"));
     api.pauseStatus()
       .then((r) => {
         setReq(r);
         if (r) setLeft(r.secs);
       })
-      .catch(() => {});
+      .catch(logged("Pause: status"));
   }, []);
 
   useEffect(() => {

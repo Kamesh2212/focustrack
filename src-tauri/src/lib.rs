@@ -410,6 +410,7 @@ pub fn run() {
             commands::add_resource,
             commands::delete_resource,
             commands::open_url,
+            commands::log_ui_error,
             commands::get_study_time,
             commands::get_admin_mode,
             commands::show_main_window,

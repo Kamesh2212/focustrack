@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BarChart3, Timer, User, type LucideIcon } from "lucide-react";
 import { api, isTauri } from "./lib/api";
+import { logged } from "./lib/logged";
 import type { Theme } from "./lib/types";
 import { SECTIONS, SETTINGS_PAGES, isPage, sectionOf, tabOf, type PageId, type SectionId } from "./lib/nav";
 import { Segmented, cx } from "./components/ui";
@@ -30,7 +31,7 @@ function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>("system");
 
   useEffect(() => {
-    api.settings().then((s) => setTheme(s.theme)).catch(() => {});
+    api.settings().then((s) => setTheme(s.theme)).catch(logged("App: theme"));
   }, []);
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export default function App() {
   // The footer says where data lives: only on this device, or synced.
   const [synced, setSynced] = useState(false);
   useEffect(() => {
-    const load = () => api.syncStatus().then((st) => setSynced(Boolean(st.signedIn && st.enabled))).catch(() => {});
+    const load = () => api.syncStatus().then((st) => setSynced(Boolean(st.signedIn && st.enabled))).catch(logged("App: sync status"));
     load();
     const t = setInterval(load, 60000);
     return () => clearInterval(t);
@@ -76,7 +77,7 @@ export default function App() {
           document.documentElement.style.setProperty("--ft-inset-top", `${top}px`);
           document.documentElement.style.setProperty("--ft-inset-bottom", `${bottom}px`);
         })
-        .catch(() => {});
+        .catch(logged("App: screen insets"));
     apply();
     // The first measurement can arrive just after start-up.
     const again = window.setTimeout(apply, 800);
