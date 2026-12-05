@@ -6,7 +6,8 @@ import { clock, dayLabel, fmtDuration } from "../lib/format";
 import type { FocusRecord } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, PageHeader, Stat, cx } from "../components/ui";
 import { GoalManager } from "../components/Goals";
-import { ActiveSession, FOCUS_PRESETS, SessionStarter } from "../components/Session";
+import { ActiveSession } from "../components/session/ActiveSession";
+import { FOCUS_PRESETS, SessionStarter } from "../components/session/SessionStarter";
 import { FocusMusicCard } from "../components/FocusMusic";
 import { InterruptionsCard } from "../components/QuitGuard";
 

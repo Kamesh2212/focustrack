@@ -3,7 +3,7 @@ import { FocusFirstCard } from "../components/FocusFirst";
 import { SchedulesCard } from "../components/Schedules";
 import { PauseCard } from "../components/Mindful";
 import { SolveToUnlockCard } from "../components/SolveToUnlock";
-import { ProfileManager } from "../components/Session";
+import { ProfileManager } from "../components/session/ProfileManager";
 
 /** Settings → Focus & blocking (#95): what blocks, and when. */
 export default function Blocking() {

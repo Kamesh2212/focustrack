@@ -6,7 +6,7 @@ import { fmtDuration } from "../lib/format";
 import { openPage } from "../lib/nav";
 import type { StudyData } from "../lib/types";
 import { Button, Card, ErrorNote, PageHeader, Segmented, cx } from "../components/ui";
-import { ActiveSession } from "../components/Session";
+import { ActiveSession } from "../components/session/ActiveSession";
 import { FocusFirstBanner } from "../components/FocusFirst";
 import { GoalManager } from "../components/Goals";
 import { PhoneAccessBanner } from "../components/PhoneAccess";
