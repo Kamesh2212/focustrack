@@ -82,6 +82,32 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked
 
+  # The sync server and the shared encryption library are crates of their own.
+  crates:
+    name: Rust (fmt, clippy, tests) — ${{ matrix.crate }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [server, crates/sync-proto]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.crate }}
+      - name: rustfmt
+        working-directory: ${{ matrix.crate }}
+        run: cargo fmt --check
+      - name: clippy
+        working-directory: ${{ matrix.crate }}
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - name: tests
+        working-directory: ${{ matrix.crate }}
+        run: cargo test --all-features --locked
+
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest
