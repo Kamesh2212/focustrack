@@ -1,6 +1,6 @@
 /**
- * Where everything lives (#95): three destinations, each with its pages. The
- * page IDs are the ones links, notifications and `#hash` addresses always used.
+ * Where everything lives (#111): four places, each with its pages. The page
+ * IDs are the ones links, notifications and `#hash` addresses always used.
  */
 export type PageId =
   | "dashboard"
@@ -11,78 +11,72 @@ export type PageId =
   | "reports"
   | "applications"
   | "websites"
-  | "profile"
   | "history"
-  | "progress"
-  | "settings"
   | "blocking"
-  | "limits";
+  | "limits"
+  | "progress"
+  | "settings";
 
-export type SectionId = "productivity" | "analytics" | "profile";
+export type PlaceId = "today" | "insights" | "guardrails" | "you";
 
-export interface Section {
-  id: SectionId;
+export interface Place {
+  id: PlaceId;
   label: string;
-  /** Opens first. */
-  home: PageId;
-  /** The tabs. */
+  /** The tabs; the first opens when the place is picked. */
   tabs: { id: PageId; label: string }[];
 }
 
-export const SECTIONS: Section[] = [
+export const PLACES: Place[] = [
   {
-    id: "productivity",
-    label: "Productivity",
-    home: "dashboard",
+    id: "today",
+    label: "Today",
     tabs: [
       { id: "dashboard", label: "Today" },
-      { id: "focus", label: "Focus" },
       { id: "study", label: "Study" },
       { id: "notes", label: "Notes" },
+      { id: "focus", label: "Sessions" },
     ],
   },
   {
-    id: "analytics",
-    label: "Analytics",
-    home: "overview",
+    id: "insights",
+    label: "Insights",
     tabs: [
       { id: "overview", label: "Overview" },
       { id: "reports", label: "Reports" },
-      { id: "applications", label: "Applications" },
+      { id: "applications", label: "Apps" },
       { id: "websites", label: "Websites" },
+      { id: "history", label: "Timeline" },
     ],
   },
   {
-    id: "profile",
-    label: "Profile",
-    home: "profile",
+    id: "guardrails",
+    label: "Guardrails",
     tabs: [
-      { id: "history", label: "History" },
-      { id: "progress", label: "Achievements" },
+      { id: "blocking", label: "Blocking" },
+      { id: "limits", label: "Limits" },
+    ],
+  },
+  {
+    id: "you",
+    label: "You",
+    tabs: [
+      { id: "progress", label: "Progress" },
       { id: "settings", label: "Settings" },
     ],
   },
 ];
 
-/** Settings has pages of its own. */
-export const SETTINGS_PAGES: { id: PageId; label: string }[] = [
-  { id: "settings", label: "General" },
-  { id: "blocking", label: "Focus & blocking" },
-  { id: "limits", label: "Usage limits" },
-];
+/** Old addresses that still open the page that took their place. */
+const ALIASES: Record<string, PageId> = { profile: "progress" };
 
-/** The tab a page belongs to (Settings' own pages belong to Settings). */
-export function tabOf(page: PageId): PageId {
-  return SETTINGS_PAGES.some((p) => p.id === page) ? "settings" : page;
+export function placeOf(page: PageId): Place {
+  return PLACES.find((p) => p.tabs.some((t) => t.id === page)) ?? PLACES[0];
 }
 
-export function sectionOf(page: PageId): Section {
-  const tab = tabOf(page);
-  return SECTIONS.find((s) => s.home === tab || s.tabs.some((t) => t.id === tab)) ?? SECTIONS[0];
-}
-
-export function isPage(id: string): id is PageId {
-  return SECTIONS.some((s) => s.home === id || s.tabs.some((t) => t.id === id)) || SETTINGS_PAGES.some((p) => p.id === id);
+/** The page an address opens, or null when it names none. */
+export function pageFrom(id: string): PageId | null {
+  if (PLACES.some((p) => p.tabs.some((t) => t.id === id))) return id as PageId;
+  return ALIASES[id] ?? null;
 }
 
 /** Opens a page from anywhere in the app. */

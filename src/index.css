@@ -2,11 +2,68 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Design tokens (#111). Two colours carry meaning: focus (periwinkle) and
+ * distraction (amber); ok (green) marks things done. Everything else is grey.
+ * The "-ink" shades are for text, so they stay readable on the light theme.
+ */
 :root {
   color-scheme: light;
+  --ft-canvas: #f6f7fb;
+  --ft-surface: #ffffff;
+  --ft-sunken: #eef0f6;
+  --ft-line: #e6e8ef;
+  --ft-line-strong: #d5d8e2;
+  --ft-ink: #0f1220;
+  --ft-muted: #5b6275;
+  --ft-focus: #8b8cff;
+  --ft-focus-ink: #4f51d6;
+  --ft-focus-soft: #e7e7ff;
+  --ft-on-focus: #0b0d12;
+  --ft-distraction: #f2b66d;
+  --ft-distraction-ink: #a35f0c;
+  --ft-distraction-soft: #fdf0de;
+  --ft-ok: #5ed3a3;
+  --ft-ok-ink: #1d7f57;
+  --ft-ok-soft: #def5ea;
 }
 .dark {
   color-scheme: dark;
+  --ft-canvas: #0b0d12;
+  --ft-surface: #11141b;
+  --ft-sunken: #0b0d12;
+  --ft-line: #1a1e28;
+  --ft-line-strong: #232838;
+  --ft-ink: #e8eaf0;
+  --ft-muted: #8b93a7;
+  --ft-focus-ink: #c9caff;
+  --ft-focus-soft: #23264a;
+  --ft-distraction-ink: #f2b66d;
+  --ft-distraction-soft: #221b14;
+  --ft-ok-ink: #5ed3a3;
+  --ft-ok-soft: #13251e;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", system-ui, sans-serif;
+  --color-canvas: var(--ft-canvas);
+  --color-surface: var(--ft-surface);
+  --color-sunken: var(--ft-sunken);
+  --color-line: var(--ft-line);
+  --color-line-strong: var(--ft-line-strong);
+  --color-ink: var(--ft-ink);
+  --color-muted: var(--ft-muted);
+  --color-focus: var(--ft-focus);
+  --color-focus-ink: var(--ft-focus-ink);
+  --color-focus-soft: var(--ft-focus-soft);
+  --color-on-focus: var(--ft-on-focus);
+  --color-distraction: var(--ft-distraction);
+  --color-distraction-ink: var(--ft-distraction-ink);
+  --color-distraction-soft: var(--ft-distraction-soft);
+  --color-ok: var(--ft-ok);
+  --color-ok-ink: var(--ft-ok-ink);
+  --color-ok-soft: var(--ft-ok-soft);
 }
 
 html,
@@ -17,9 +74,8 @@ body,
 
 body {
   margin: 0;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
-  @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100;
+  @apply bg-canvas font-sans text-ink;
 }
 
 .tabular {

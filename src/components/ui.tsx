@@ -20,13 +20,13 @@ export function Card({
   return (
     <section
       className={cx(
-        "min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900",
+        "min-w-0 rounded-3xl border border-line bg-surface p-[22px]",
         className,
       )}
     >
       {(title || action) && (
         <header className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h2>}
+          {title && <h2 className="font-display text-base font-semibold">{title}</h2>}
           {action}
         </header>
       )}
@@ -39,8 +39,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
+        <h1 className="font-display text-3xl font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -59,16 +59,16 @@ export function Stat({
   tone?: "default" | "good" | "bad";
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</div>
-      <div className="tabular mt-1.5 text-2xl font-semibold">{value}</div>
+    <div className="rounded-3xl border border-line bg-surface p-[22px]">
+      <div className="text-xs text-muted">{label}</div>
+      <div className="tabular mt-1 font-display text-[26px] font-semibold">{value}</div>
       {hint && (
         <div
           className={cx(
             "mt-1 text-xs",
-            tone === "good" && "text-emerald-600 dark:text-emerald-400",
-            tone === "bad" && "text-rose-600 dark:text-rose-400",
-            tone === "default" && "text-slate-500 dark:text-slate-400",
+            tone === "good" && "text-ok-ink",
+            tone === "bad" && "text-distraction-ink",
+            tone === "default" && "text-muted",
           )}
         >
           {hint}
@@ -88,17 +88,18 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+    <div role="group" className="inline-flex flex-wrap gap-1.5">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cx(
-            "rounded-md px-3 py-1.5 text-sm transition-colors",
+            "h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors",
             o.value === value
-              ? "bg-indigo-600 text-white shadow-sm"
-              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+              ? "border-transparent bg-focus-soft font-semibold text-focus-ink"
+              : "border-line-strong text-muted hover:text-ink",
           )}
         >
           {o.label}
@@ -127,7 +128,7 @@ export function DateInput({ value, onChange, max }: { value: string; onChange: (
       value={value}
       max={max}
       onChange={(e) => e.target.value && onChange(e.target.value)}
-      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+      className="h-8 rounded-[10px] border border-line-strong bg-sunken px-2.5 text-sm"
     />
   );
 }
@@ -141,14 +142,14 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={cx(
-        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-        checked ? "bg-indigo-600" : "bg-slate-300 dark:bg-slate-700",
+        "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors",
+        checked ? "bg-focus" : "bg-line-strong",
       )}
     >
       <span
         className={cx(
-          "inline-block h-5 w-5 rounded-full bg-white shadow transition-transform",
-          checked ? "translate-x-5" : "translate-x-0.5",
+          "inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform",
+          checked ? "translate-x-[19px]" : "translate-x-[3px]",
         )}
       />
     </button>
@@ -176,11 +177,10 @@ export function Button({
       title={title}
       aria-label={title}
       className={cx(
-        "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50",
-        variant === "primary" && "bg-indigo-600 text-white hover:bg-indigo-700",
-        variant === "secondary" &&
-          "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800",
-        variant === "danger" && "bg-rose-600 text-white hover:bg-rose-700",
+        "inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-50",
+        variant === "primary" && "border-focus bg-focus font-semibold text-on-focus hover:brightness-110",
+        variant === "secondary" && "border-line-strong text-ink hover:bg-sunken",
+        variant === "danger" && "border-distraction/40 text-distraction-ink hover:bg-distraction-soft",
       )}
     >
       {children}
@@ -224,20 +224,20 @@ export function AppBadge({ name, color, size = 32 }: { name: string; color: stri
 export function Bar({ value, max, color }: { value: number; max: number; color: string }) {
   const pct = max > 0 ? Math.max(1.5, (value / max) * 100) : 0;
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
       <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
     </div>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">{children}</div>;
+  return <div className="py-10 text-center text-sm text-muted">{children}</div>;
 }
 
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">
+    <div role="alert" className="mb-4 rounded-2xl bg-distraction-soft px-4 py-3 text-sm text-distraction-ink">
       {error}
     </div>
   );
