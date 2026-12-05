@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Lock, Sunrise } from "lucide-react";
 import { api } from "../lib/api";
+import { openPage } from "../lib/nav";
 import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
@@ -203,7 +204,7 @@ export function FocusFirstBanner() {
   return (
     <button
       type="button"
-      onClick={() => window.dispatchEvent(new CustomEvent("ft-navigate", { detail: "blocking" }))}
+      onClick={() => openPage("blocking")}
       aria-label="Open Focus first"
       className="mb-3 block w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-left text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/60"
     >

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KeyRound, Link2Off, ShieldCheck } from "lucide-react";
 import { api } from "../lib/api";
+import { openPage } from "../lib/nav";
 import { logged } from "../lib/logged";
 import type { PairingStatus } from "../lib/types";
 import { Button, cx } from "./ui";
@@ -135,7 +136,7 @@ export function UnpairedNotice() {
       <span className="min-w-0 flex-1">
         Your browser&apos;s FocusTrack extension needs pairing (once) before it can track and block websites.
       </span>
-      <Button onClick={() => window.dispatchEvent(new CustomEvent("ft-navigate", { detail: "settings" }))}>Pair it</Button>
+      <Button onClick={() => openPage("settings")}>Pair it</Button>
     </div>
   );
 }
