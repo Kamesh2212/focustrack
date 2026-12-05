@@ -86,17 +86,19 @@ Each loop runs on its own thread with its **own SQLite connection** (WAL mode + 
 browser reports, block lists and the active focus session. The UI's commands use one more connection behind
 a mutex.
 
-### Data model (schema v4)
+### Data model (schema v17, `db::SCHEMA_VERSION`)
 
-`categories`, `applications`, `usage_sessions`, `idle_periods`, `websites`, `website_sessions`,
-`usage_limits`, `limit_overrides`, `sent_notifications`, `focus_sessions`, `goals`, `goal_checks`,
-`block_profiles`, `notes`, `study_resources`, `user_settings`. Times are local `YYYY-MM-DD HH:MM:SS` text with
+Tracking: `categories`, `applications`, `usage_sessions`, `idle_periods`, `websites`, `website_sessions`, `urges`.
+Limits and focus: `usage_limits`, `limit_overrides`, `sent_notifications`, `block_profiles`, `focus_sessions`,
+`focus_runs`, `focus_events`. Goals and study: `goals`, `goal_checks`, `notes`, `study_resources`.
+Settings: `user_settings` (this device), `shared_settings` (synced; `shared_store.rs` keeps challenges and
+other small synced records there as JSON), `shared_notices`. Sync: `devices`, `device_controls`, `sync_tombstones`. Times are local `YYYY-MM-DD HH:MM:SS` text with
 a separate `day` column; sessions never span midnight. Migrations are additive and run on every connection
 open; add a new `if version < N` block for schema changes.
 
 ## Frontend
 
-React 18 + TypeScript (strict), Tailwind 4, Recharts, lucide icons. Pages poll the backend with `useLoad`
+React 19 + TypeScript (strict), Tailwind 4, Recharts, lucide icons. Pages poll the backend with `useLoad`
 (pauses while the window is hidden). `lib/api.ts` is the only place that calls `invoke`; outside Tauri it
 returns sample data from `lib/mock.ts`, so UI work doesn't need Rust.
 
