@@ -129,7 +129,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
             let conn = match db::open(&db_path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("[focus] cannot open database: {e}");
+                    crate::applog!("[focus] cannot open database: {e}");
                     return;
                 }
             };
@@ -140,7 +140,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                     }
                 }
                 Ok(None) => {}
-                Err(e) => eprintln!("[focus] could not resume the session: {e}"),
+                Err(e) => crate::applog!("[focus] could not resume the session: {e}"),
             }
             let mut ticks: u64 = 0;
             let mut popup = crate::popup::Follow::default();
@@ -171,7 +171,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                             schedule_notice(&app, &conn, &shared);
                             focus_first_notices(&app, &conn, &shared, &st)
                         }
-                        Err(e) => eprintln!("[focus] Focus first check failed: {e}"),
+                        Err(e) => crate::applog!("[focus] Focus first check failed: {e}"),
                     }
                 }
                 if ticks.is_multiple_of(3) {
@@ -182,7 +182,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                             }
                         }
                         Ok(None) => {}
-                        Err(e) => eprintln!("[focus] following shared sessions failed: {e}"),
+                        Err(e) => crate::applog!("[focus] following shared sessions failed: {e}"),
                     }
                 }
                 #[cfg(desktop)]
@@ -194,7 +194,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                         }
                     }
                     Ok(None) => {}
-                    Err(e) => eprintln!("[focus] tick failed: {e}"),
+                    Err(e) => crate::applog!("[focus] tick failed: {e}"),
                 }
                 if let Some(change) = popup.update(popup_timers(&conn, &shared)) {
                     crate::popup::apply(&app, change);

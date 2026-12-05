@@ -79,7 +79,7 @@ pub fn spawn(db_path: PathBuf, shared: Arc<Shared>) {
             let conn = match db::open(&db_path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("[tracker] cannot open database: {e}");
+                    crate::applog!("[tracker] cannot open database: {e}");
                     return;
                 }
             };
@@ -434,7 +434,7 @@ impl<P: Probe> Tracker<P> {
                     id
                 }
                 Err(e) => {
-                    eprintln!("[tracker] website lookup failed: {e}");
+                    crate::applog!("[tracker] website lookup failed: {e}");
                     return None;
                 }
             },
@@ -451,7 +451,7 @@ impl<P: Probe> Tracker<P> {
                 browser: browser.to_string(),
             }),
             Err(e) => {
-                eprintln!("[tracker] insert website session failed: {e}");
+                crate::applog!("[tracker] insert website session failed: {e}");
                 None
             }
         }
@@ -537,7 +537,7 @@ impl<P: Probe> Tracker<P> {
                         v
                     }
                     Err(e) => {
-                        eprintln!("[tracker] app lookup failed: {e}");
+                        crate::applog!("[tracker] app lookup failed: {e}");
                         return None;
                     }
                 }
@@ -556,7 +556,7 @@ impl<P: Probe> Tracker<P> {
                 name,
             }),
             Err(e) => {
-                eprintln!("[tracker] insert failed: {e}");
+                crate::applog!("[tracker] insert failed: {e}");
                 None
             }
         }
@@ -570,7 +570,7 @@ impl<P: Probe> Tracker<P> {
                 last: now,
             }),
             Err(e) => {
-                eprintln!("[tracker] insert idle failed: {e}");
+                crate::applog!("[tracker] insert idle failed: {e}");
                 None
             }
         }
@@ -583,7 +583,7 @@ impl<P: Probe> Tracker<P> {
             db::update_span(&self.conn, kind, span.id, span.start, end)
         };
         if let Err(e) = result {
-            eprintln!("[tracker] closing span failed: {e}");
+            crate::applog!("[tracker] closing span failed: {e}");
         }
     }
 

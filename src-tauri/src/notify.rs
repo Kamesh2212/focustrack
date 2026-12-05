@@ -4,6 +4,6 @@
 pub fn send(app: &tauri::AppHandle, title: &str, body: &str) {
     use tauri_plugin_notification::NotificationExt;
     if let Err(e) = app.notification().builder().title(title).body(body).show() {
-        eprintln!("[notify] notification failed: {e}");
+        crate::applog!("[notify] notification failed: {e}");
     }
 }

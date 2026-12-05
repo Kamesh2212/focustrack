@@ -58,6 +58,7 @@ docs/                   requirements, roadmap, audit
 
 | Module | Responsibility |
 |---|---|
+| `applog.rs`, `crash.rs` | Release builds have no console: `applog!` writes background-loop errors to `focustrack.log`, and a panic is written to `crash.log` before FocusTrack ends. Both in the data folder, each capped at 256 KiB with one `*.old.log` kept. |
 | `tracker.rs` | 1-second loop. Records the foreground app (`usage_sessions`), the active website when a browser is in front (`website_sessions`), and idle time (`idle_periods`). Handles lock, pause, sleep (wall-clock jumps) and midnight splits. Open rows are flushed every 5 s and updated in place, so a crash loses at most a few seconds and never duplicates. OS access goes through a `Probe` trait so tests can fake it. |
 | `platform.rs` | Win32 calls via `windows-sys`: foreground window → process → exe path (incl. UWP hosts), `GetLastInputInfo`, lock detection, file descriptions, process listing, `WM_CLOSE`, `TerminateProcess`. |
 | `browser.rs` | `tiny_http` server on `127.0.0.1:17865` for the extension: `POST /v1/heartbeat`, `GET /v1/summary`, `POST /v1/goals/toggle`, `POST /v1/notes`. Rejects non-extension origins, foreign `Host` headers and requests without `X-FocusTrack`. |

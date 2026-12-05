@@ -42,7 +42,7 @@ pub fn open(app: &AppHandle) {
                 let _ = w.set_position(PhysicalPosition::new(x, y));
             }
         }
-        Err(e) => eprintln!("[popup] could not open the focus timer: {e}"),
+        Err(e) => crate::applog!("[popup] could not open the focus timer: {e}"),
     }
 }
 

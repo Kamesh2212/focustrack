@@ -9,6 +9,7 @@
 
 mod admin;
 mod analytics;
+mod applog;
 mod blocker;
 mod browser;
 mod categories;
@@ -135,7 +136,7 @@ fn build_tray(app: &tauri::App, paused: bool) -> tauri::Result<()> {
             "pause" => {
                 let paused = app.state::<AppState>().shared.paused.load(Ordering::SeqCst);
                 if let Err(e) = commands::apply_paused(app, !paused) {
-                    eprintln!("[tray] pause toggle failed: {e}");
+                    crate::applog!("[tray] pause toggle failed: {e}");
                 }
             }
             // During a focus session or Focus first, quitting takes a deliberate
@@ -223,6 +224,8 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             // From here on, an unexpected error is written to crash.log before FocusTrack ends.
             crash::install(data_dir.clone());
+            // What the background loops report goes to focustrack.log too.
+            applog::init(&data_dir);
             let db_path = data_dir.join("focustrack.db");
 
             let conn = db::open(&db_path)?;

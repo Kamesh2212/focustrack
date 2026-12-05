@@ -302,7 +302,7 @@ pub fn sync_once(handle: &SyncHandle, conn: &mut Connection) -> Result<(), SyncE
         let mut acked: HashMap<String, i64> =
             res.acked.into_iter().map(|a| (a.id, a.version)).collect();
         if !res.rejected.is_empty() {
-            eprintln!(
+            crate::applog!(
                 "[sync] server refused {} record(s): {}",
                 res.rejected.len(),
                 res.rejected[0].reason
@@ -361,7 +361,7 @@ pub fn spawn(handle: Arc<SyncHandle>, db_path: PathBuf, shared: Arc<crate::state
             let mut conn = match db::open(&db_path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("[sync] cannot open database: {e}");
+                    crate::applog!("[sync] cannot open database: {e}");
                     return;
                 }
             };
@@ -386,7 +386,7 @@ pub fn spawn(handle: Arc<SyncHandle>, db_path: PathBuf, shared: Arc<crate::state
                     // A remote control may have paused or resumed tracking here.
                     let paused = setting(&conn, "paused").as_deref() == Some("1");
                     if shared.paused.swap(paused, Ordering::SeqCst) != paused {
-                        eprintln!(
+                        crate::applog!(
                             "[sync] tracking {} by another device",
                             if paused { "paused" } else { "resumed" }
                         );

@@ -22,7 +22,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
             let conn = match db::open(&db_path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("[limits] cannot open database: {e}");
+                    crate::applog!("[limits] cannot open database: {e}");
                     return;
                 }
             };
@@ -62,9 +62,9 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                 }
                 if let Some(secs) = watch.observe(chrono::Utc::now(), crate::platform::uptime_ms())
                 {
-                    eprintln!("[limits] system clock moved by {secs} s");
+                    crate::applog!("[limits] system clock moved by {secs} s");
                     if let Err(e) = crate::clock::record(&conn, now(), secs) {
-                        eprintln!("[limits] could not record the clock change: {e}");
+                        crate::applog!("[limits] could not record the clock change: {e}");
                     }
                 }
                 match crate::clock::limit_day(&conn, now()) {
@@ -75,7 +75,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                     _ => {}
                 }
                 if let Err(e) = limits::check(&conn, &app, &shared, &mut first_reached) {
-                    eprintln!("[limits] check failed: {e}");
+                    crate::applog!("[limits] check failed: {e}");
                 }
                 thread::sleep(CHECK_EVERY);
             }

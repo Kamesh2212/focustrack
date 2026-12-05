@@ -517,7 +517,7 @@ fn handle(mut req: Request, shared: &Shared, conn: Option<&rusqlite::Connection>
         h == format!("127.0.0.1:{port}") || h == format!("localhost:{port}")
     });
     #[cfg(debug_assertions)]
-    eprintln!(
+    crate::applog!(
         "[browser] {} {} origin={:?} ok={}",
         req.method(),
         req.url(),
@@ -765,13 +765,13 @@ pub fn spawn_server(shared: Arc<Shared>, db_path: std::path::PathBuf) {
             let server = match Server::http(("127.0.0.1", port)) {
                 Ok(s) => s,
                 Err(e) => {
-                    eprintln!("[browser] cannot listen on 127.0.0.1:{port}: {e}");
+                    crate::applog!("[browser] cannot listen on 127.0.0.1:{port}: {e}");
                     return;
                 }
             };
             shared.server_running.store(true, Ordering::SeqCst);
             let conn = crate::db::open(&db_path)
-                .map_err(|e| eprintln!("[browser] database: {e}"))
+                .map_err(|e| crate::applog!("[browser] database: {e}"))
                 .ok();
             serve(&server, &shared, conn.as_ref());
             shared.server_running.store(false, Ordering::SeqCst);

@@ -271,7 +271,7 @@ impl Card {
                 Err(e) => {
                     self.failed = Some(std::time::Instant::now());
                     set_state(format!("error: {e}"));
-                    eprintln!("[mediacard] Windows' media card isn't available: {e}");
+                    crate::applog!("[mediacard] Windows' media card isn't available: {e}");
                     return;
                 }
             }
@@ -300,7 +300,7 @@ impl Card {
                             crate::focus::unpause(conn, shared, now)
                         };
                         if let Err(e) = r {
-                            eprintln!("[mediacard] {e}");
+                            crate::applog!("[mediacard] {e}");
                         }
                     }
                 }
@@ -329,7 +329,7 @@ impl Card {
             )),
             Err(e) => {
                 set_state(format!("error: {e}"));
-                eprintln!("[mediacard] could not update: {e}");
+                crate::applog!("[mediacard] could not update: {e}");
             }
         }
     }
@@ -476,14 +476,14 @@ pub mod helper {
         let hwnd = match imp::hidden_window() {
             Ok(h) => h,
             Err(e) => {
-                eprintln!("[mediacard] helper window: {e}");
+                crate::applog!("[mediacard] helper window: {e}");
                 return 1;
             }
         };
         let card = match imp::Smtc::new(hwnd) {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("[mediacard] helper card: {e}");
+                crate::applog!("[mediacard] helper card: {e}");
                 return 1;
             }
         };
@@ -598,7 +598,7 @@ mod imp {
                 last: Mutex::new(None),
             };
             if let Err(e) = s.set_icon() {
-                eprintln!("[mediacard] no icon: {e}");
+                crate::applog!("[mediacard] no icon: {e}");
             }
             Ok(s)
         }

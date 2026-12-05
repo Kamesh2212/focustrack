@@ -36,7 +36,7 @@ fn drain_urges(conn: &rusqlite::Connection, shared: &Shared) {
         .unwrap_or_default();
     for u in queued {
         if let Err(e) = mindful::record(conn, &u, now()) {
-            eprintln!("[pause] could not record an urge: {e}");
+            crate::applog!("[pause] could not record an urge: {e}");
         }
     }
 }
@@ -82,7 +82,7 @@ fn open_window(app: &tauri::AppHandle) {
         .focused(true)
         .build();
     if let Err(e) = built {
-        eprintln!("[pause] could not open the pause window: {e}");
+        crate::applog!("[pause] could not open the pause window: {e}");
     }
 }
 
@@ -140,7 +140,7 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
             let conn = match db::open(&db_path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("[pause] cannot open database: {e}");
+                    crate::applog!("[pause] cannot open database: {e}");
                     return;
                 }
             };

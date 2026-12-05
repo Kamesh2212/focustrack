@@ -684,13 +684,13 @@ pub fn spawn<R: tauri::Runtime>(
             if let Some(dir) = db_path.parent().and_then(|d| d.to_str()) {
                 use tauri_plugin_focustrack_usage::UsageExt;
                 if let Err(e) = app.usage().enable_background(dir) {
-                    eprintln!("[phone] couldn't schedule background import: {e}");
+                    crate::applog!("[phone] couldn't schedule background import: {e}");
                 }
             }
             let conn = match db::open(&db_path) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("[phone] cannot open database: {e}");
+                    crate::applog!("[phone] cannot open database: {e}");
                     return;
                 }
             };
@@ -704,15 +704,15 @@ pub fn spawn<R: tauri::Runtime>(
                     match import(&app, &conn) {
                         Ok(Some(n)) if n > 0 => sync.wake(),
                         Ok(_) => {}
-                        Err(e) => eprintln!("[phone] usage import failed: {e}"),
+                        Err(e) => crate::applog!("[phone] usage import failed: {e}"),
                     }
                 }
                 if let Some(dir) = db_path.parent() {
                     if let Err(e) = import_urges(&conn, dir) {
-                        eprintln!("[phone] couldn't record urges: {e}");
+                        crate::applog!("[phone] couldn't record urges: {e}");
                     }
                     if let Err(e) = write_blocks(&conn, dir, &mut last_plan) {
-                        eprintln!("[phone] couldn't update the block plan: {e}");
+                        crate::applog!("[phone] couldn't update the block plan: {e}");
                     }
                 }
                 std::thread::sleep(std::time::Duration::from_secs(5));

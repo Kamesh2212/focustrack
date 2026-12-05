@@ -375,7 +375,7 @@ fn sync_hosts(shared: &Shared, current: &mut Option<Vec<String>>) {
             .collect();
         let ended = crate::hosts::end_connections(&ips, &browsers);
         if ended > 0 {
-            eprintln!("[blocker] ended {ended} open connection(s) to newly blocked sites");
+            crate::applog!("[blocker] ended {ended} open connection(s) to newly blocked sites");
         }
     }
     if let Ok(mut h) = shared.hosts.lock() {
