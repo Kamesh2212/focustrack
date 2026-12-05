@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, isTauri } from "./lib/api";
 import { logged } from "./lib/logged";
 import type { Theme } from "./lib/types";
-import { PLACES, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
+import { PLACES, isSubpage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
 import { isPhone, usePlatform } from "./lib/platform";
 import { UpdateBanner } from "./components/Updates";
 import { QuitDialog } from "./components/QuitGuard";
@@ -21,6 +21,7 @@ import Limits from "./pages/Limits";
 import Focus from "./pages/Focus";
 import Study from "./pages/Study";
 import Notes from "./pages/Notes";
+import NewSession from "./pages/NewSession";
 import { useMusicController } from "./components/FocusMusic";
 import Settings from "./pages/Settings";
 
@@ -150,7 +151,7 @@ export default function App() {
         <div className="mx-auto max-w-[1352px] px-4 py-5 md:px-10 md:py-6">
           <UpdateBanner />
           <QuitDialog />
-          <PlaceTabs place={place} page={page} onPick={go} />
+          {!isSubpage(page) && <PlaceTabs place={place} page={page} onPick={go} />}
           {page === "dashboard" && <Today />}
           {page === "overview" && <Dashboard />}
           {page === "applications" && <Applications />}
@@ -164,6 +165,7 @@ export default function App() {
           {page === "focus" && <Focus />}
           {page === "study" && <Study />}
           {page === "notes" && <Notes />}
+          {page === "session" && <NewSession />}
           {phone && <p className="mt-8 text-center text-xs text-muted">{note}</p>}
         </div>
       </main>

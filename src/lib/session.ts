@@ -1,6 +1,78 @@
-import type { FocusPlan } from "./types";
+import { openPage } from "./nav";
+import type { FocusPlan, Profile } from "./types";
 
 export type SessionMode = "focus" | "study";
+
+/** A session's length: rounds of focus with breaks between them. */
+export type Timing = Pick<FocusPlan, "focusMins" | "breakMins" | "longBreakMins" | "rounds">;
+
+export interface Preset extends Timing {
+  id: string;
+  title: string;
+  desc: string;
+}
+
+/** The plans on the New session page (#113). */
+export const PRESETS: Preset[] = [
+  { id: "pomodoro", title: "Pomodoro", desc: "4 × 25, short breaks", focusMins: 25, breakMins: 5, longBreakMins: 15, rounds: 4 },
+  { id: "deep", title: "Deep work", desc: "50 minutes", focusMins: 50, breakMins: 0, longBreakMins: 0, rounds: 1 },
+  { id: "long", title: "Long session", desc: "90 minutes", focusMins: 90, breakMins: 0, longBreakMins: 0, rounds: 1 },
+  { id: "custom", title: "Custom", desc: "Your length and breaks", focusMins: 30, breakMins: 5, longBreakMins: 0, rounds: 1 },
+];
+
+/** Focus blocks and breaks in order; the long break comes after every 4th round. */
+export function planBlocks(t: Timing): { kind: "focus" | "break"; mins: number }[] {
+  const out: { kind: "focus" | "break"; mins: number }[] = [];
+  for (let round = 1; round <= t.rounds; round++) {
+    out.push({ kind: "focus", mins: t.focusMins });
+    if (round === t.rounds) break;
+    const rest = round % 4 === 0 && t.longBreakMins > 0 ? t.longBreakMins : t.breakMins;
+    if (rest > 0) out.push({ kind: "break", mins: rest });
+  }
+  return out;
+}
+
+/** The whole session, breaks included. */
+export function planMinutes(t: Timing): number {
+  return planBlocks(t).reduce((n, b) => n + b.mins, 0);
+}
+
+/** One line on what a blocking profile holds back. */
+export function profileSummary(p: Pick<Profile, "mode" | "categories" | "apps" | "sites">): string {
+  if (p.mode === "allow_only") return "Allow-list only";
+  const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    p.categories.length > 0 && count(p.categories.length, "category", "categories"),
+    p.apps.length > 0 && count(p.apps.length, "app"),
+    p.sites.length > 0 && count(p.sites.length, "site"),
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "Nothing yet";
+}
+
+const MODE_KEY = "ft-quick-mode";
+
+/** Focus or study: the last one picked, on Today or on New session. */
+export function rememberedMode(): SessionMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === "study" ? "study" : "focus";
+  } catch {
+    return "focus";
+  }
+}
+
+export function rememberMode(mode: SessionMode) {
+  try {
+    localStorage.setItem(MODE_KEY, mode);
+  } catch {
+    // Private mode or storage full: the choice just isn't kept.
+  }
+}
+
+/** Opens the New session page set to this kind. */
+export function newSession(mode: SessionMode) {
+  rememberMode(mode);
+  openPage("session");
+}
 
 /** The quick lengths: on Today and in the Ctrl K palette. */
 export const LENGTHS = [

@@ -83,13 +83,16 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  label,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
+  /** What the group picks, for screen readers. */
+  label?: string;
 }) {
   return (
-    <div role="group" className="inline-flex flex-wrap gap-1.5">
+    <div role="group" aria-label={label} className="inline-flex flex-wrap gap-1.5">
       {options.map((o) => (
         <button
           key={o.value}

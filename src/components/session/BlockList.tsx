@@ -13,15 +13,15 @@ function Chips({ items: raw, tone }: { items: string[]; tone: "block" | "allow" 
         <span
           key={x}
           className={cx(
-            "rounded-full px-2 py-0.5 text-xs",
-            tone === "block" ? "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+            "rounded-full px-2.5 py-1 text-xs",
+            tone === "block" ? "bg-sunken text-muted" : "bg-ok-soft text-ok-ink",
           )}
         >
           {x}
         </span>
       ))}
       {items.length > 14 && (
-        <button type="button" onClick={() => setAll(!all)} className="text-xs text-indigo-600 hover:underline dark:text-indigo-400">
+        <button type="button" onClick={() => setAll(!all)} className="text-xs text-focus-ink hover:underline">
           {all ? "Show less" : `+${items.length - 14} more`}
         </button>
       )}
@@ -34,20 +34,20 @@ export function BlockList({ preview }: { preview: BlockPreview }) {
   if (preview.mode === "allow_only") {
     return (
       <div className="space-y-3 text-sm">
-        <p className="text-slate-600 dark:text-slate-300">
+        <p className="text-muted">
           <b>Allow only:</b> everything else is blocked. Browsers stay open but only these websites load.
         </p>
         <div>
-          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><AppWindow size={13} /> Allowed apps</div>
-          {preview.allowedApps.length ? <Chips tone="allow" items={preview.allowedApps.map((a) => a.name)} /> : <span className="text-xs text-slate-500">Only your browsers</span>}
+          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted"><AppWindow size={13} /> Allowed apps</div>
+          {preview.allowedApps.length ? <Chips tone="allow" items={preview.allowedApps.map((a) => a.name)} /> : <span className="text-xs text-muted">Only your browsers</span>}
         </div>
         <div>
-          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><Globe size={13} /> Allowed websites</div>
+          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted"><Globe size={13} /> Allowed websites</div>
           <Chips tone="allow" items={preview.allowedSites} />
         </div>
         {preview.blockedApps.length > 0 && (
           <div>
-            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><Ban size={13} /> Apps that will be closed if opened</div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted"><Ban size={13} /> Apps that will be closed if opened</div>
             <Chips tone="block" items={preview.blockedApps.map((a) => a.name)} />
           </div>
         )}
@@ -57,12 +57,12 @@ export function BlockList({ preview }: { preview: BlockPreview }) {
   return (
     <div className="space-y-3 text-sm">
       <div>
-        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><AppWindow size={13} /> Apps blocked ({preview.blockedApps.length})</div>
-        {preview.blockedApps.length ? <Chips tone="block" items={preview.blockedApps.map((a) => a.name)} /> : <span className="text-xs text-slate-500">None</span>}
+        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted"><AppWindow size={13} /> Apps blocked ({preview.blockedApps.length})</div>
+        {preview.blockedApps.length ? <Chips tone="block" items={preview.blockedApps.map((a) => a.name)} /> : <span className="text-xs text-muted">None</span>}
       </div>
       <div>
-        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><Globe size={13} /> Websites blocked ({preview.blockedSites.length})</div>
-        {preview.blockedSites.length ? <Chips tone="block" items={preview.blockedSites} /> : <span className="text-xs text-slate-500">None</span>}
+        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted"><Globe size={13} /> Websites blocked ({preview.blockedSites.length})</div>
+        {preview.blockedSites.length ? <Chips tone="block" items={preview.blockedSites} /> : <span className="text-xs text-muted">None</span>}
       </div>
     </div>
   );

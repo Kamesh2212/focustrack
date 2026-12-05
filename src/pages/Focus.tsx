@@ -1,5 +1,6 @@
-import { ShieldCheck, Flame, Timer } from "lucide-react";
+import { Play, ShieldCheck, Flame, Timer } from "lucide-react";
 import { openPage } from "../lib/nav";
+import { newSession } from "../lib/session";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { clock, dayLabel, fmtDuration } from "../lib/format";
@@ -7,7 +8,6 @@ import type { FocusRecord } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, PageHeader, Stat, cx } from "../components/ui";
 import { GoalManager } from "../components/Goals";
 import { ActiveSession } from "../components/session/ActiveSession";
-import { FOCUS_PRESETS, SessionStarter } from "../components/session/SessionStarter";
 import { FocusMusicCard } from "../components/FocusMusic";
 import { InterruptionsCard } from "../components/QuitGuard";
 
@@ -72,7 +72,12 @@ export default function Focus() {
         {data?.active ? (
           <ActiveSession f={data.active} stopPhrase={data.stopPhrase} onChange={reload} />
         ) : (
-          <SessionStarter mode="focus" presets={FOCUS_PRESETS} defaultProfile="Work Mode" onStarted={reload} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="primary" onClick={() => newSession("focus")}>
+              <Play size={14} /> New session
+            </Button>
+            <span className="text-sm text-muted">Pick a plan, what to block and which devices join.</span>
+          </div>
         )}
       </Card>
 

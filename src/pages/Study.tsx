@@ -1,25 +1,18 @@
 import { useState } from "react";
-import { BookOpen, CheckCircle2, Circle, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
+import { BookOpen, CheckCircle2, Circle, ExternalLink, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
+import { newSession } from "../lib/session";
 import { clock, dayLabel, fmtDuration, today, weekdayShort } from "../lib/format";
 import type { StudyData, StudyEntry, StudySubject, StudyTask } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, PageHeader, Segmented, cx } from "../components/ui";
 import { ActiveSession } from "../components/session/ActiveSession";
-import { SessionStarter, type Preset } from "../components/session/SessionStarter";
 import { Challenges } from "../components/Challenges";
 import { isPhone, usePlatform } from "../lib/platform";
 import { Numbers } from "../components/Numbers";
 import { NotesPanel } from "../components/NotesPanel";
 import { SessionHistory } from "./Focus";
 import { FocusMusicCard } from "../components/FocusMusic";
-
-const STUDY_PRESETS: Preset[] = [
-  { id: "pomodoro", title: "Pomodoro", desc: "4 × 25 min with short breaks", plan: { label: "Study", focusMins: 25, breakMins: 5, longBreakMins: 15, rounds: 4 } },
-  { id: "50", title: "50 minutes", desc: "One focused block", plan: { label: "Study", focusMins: 50, breakMins: 0, longBreakMins: 0, rounds: 1 } },
-  { id: "90", title: "90-minute session", desc: "Long, deep study", plan: { label: "Study", focusMins: 90, breakMins: 0, longBreakMins: 0, rounds: 1 } },
-  { id: "custom", title: "Custom", desc: "Your own length and breaks", plan: { label: "Study", focusMins: 45, breakMins: 10, longBreakMins: 0, rounds: 2 } },
-];
 
 const COLORS = ["#14b8a6", "#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#ec4899", "#8b5cf6"];
 const ICONS = ["📘", "💻", "📐", "🧪", "🌍", "📖", "🎓", "🧠", "🎵", "🏛️"];
@@ -480,7 +473,12 @@ export default function Study() {
             {data?.active ? (
               <ActiveSession f={data.active} stopPhrase={data.stopPhrase} onChange={refresh} />
             ) : (
-              <SessionStarter mode="study" presets={STUDY_PRESETS} defaultProfile="Study Mode" subjects={names} study={d} onStarted={refresh} />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="primary" onClick={() => newSession("study")}>
+                  <Play size={14} /> New study session
+                </Button>
+                <span className="text-sm text-muted">Pick a subject, a task, a plan and what to block.</span>
+              </div>
             )}
           </Card>
           <div className="mt-4">

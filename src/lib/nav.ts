@@ -15,7 +15,8 @@ export type PageId =
   | "blocking"
   | "limits"
   | "progress"
-  | "settings";
+  | "settings"
+  | "session";
 
 export type PlaceId = "today" | "insights" | "guardrails" | "you";
 
@@ -66,17 +67,26 @@ export const PLACES: Place[] = [
   },
 ];
 
+/** Pages that belong to a place without being one of its tabs. */
+const SUBPAGES = new Map<string, PlaceId>([["session", "today"]]);
+
 /** Old addresses that still open the page that took their place. */
-const ALIASES: Record<string, PageId> = { profile: "progress" };
+const ALIASES = new Map<string, PageId>([["profile", "progress"]]);
 
 export function placeOf(page: PageId): Place {
-  return PLACES.find((p) => p.tabs.some((t) => t.id === page)) ?? PLACES[0];
+  const owner = SUBPAGES.get(page);
+  return PLACES.find((p) => p.id === owner || p.tabs.some((t) => t.id === page)) ?? PLACES[0];
+}
+
+/** True for a page with no tab of its own, such as New session. */
+export function isSubpage(page: PageId): boolean {
+  return SUBPAGES.has(page);
 }
 
 /** The page an address opens, or null when it names none. */
 export function pageFrom(id: string): PageId | null {
-  if (PLACES.some((p) => p.tabs.some((t) => t.id === id))) return id as PageId;
-  return ALIASES[id] ?? null;
+  if (PLACES.some((p) => p.tabs.some((t) => t.id === id)) || SUBPAGES.has(id)) return id as PageId;
+  return ALIASES.get(id) ?? null;
 }
 
 /** Opens a page from anywhere in the app. */

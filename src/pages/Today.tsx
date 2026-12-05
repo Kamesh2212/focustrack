@@ -5,7 +5,7 @@ import { useLoad, useNow } from "../lib/hooks";
 import { fmtDuration, tsMs } from "../lib/format";
 import { openPage } from "../lib/nav";
 import { openPalette } from "../lib/commands";
-import { LENGTHS, quickPlan, usualProfile, type SessionMode } from "../lib/session";
+import { LENGTHS, newSession, quickPlan, rememberMode, rememberedMode, usualProfile, type SessionMode } from "../lib/session";
 import { greeting, ribbonHours } from "../lib/today";
 import { isPhone, usePlatform } from "../lib/platform";
 import type { Dashboard, FocusFirstStatus, StudyData } from "../lib/types";
@@ -63,7 +63,7 @@ function DayRing({ productive, distracting, target }: { productive: number; dist
 /** Two taps to a session; everything else is under Customize. */
 function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: () => void }) {
   const profiles = useLoad(() => api.profiles(), []);
-  const [mode, setMode] = useState<SessionMode>(() => (remembered("ft-quick-mode", "focus") === "study" ? "study" : "focus"));
+  const [mode, setMode] = useState<SessionMode>(rememberedMode);
   const [length, setLength] = useState(() => remembered("ft-quick-length", "25"));
   const [subject, setSubject] = useState("");
   const [profileId, setProfileId] = useState<number | null>(null);
@@ -81,7 +81,7 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
   const start = async () => {
     setError(null);
     setBusy(true);
-    remember("ft-quick-mode", mode);
+    rememberMode(mode);
     remember("ft-quick-length", plan.id);
     try {
       await api.startFocus(quickPlan(mode, plan, profileId, subject));
@@ -135,7 +135,7 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
           </Button>
         </div>
         <div className="[&>button]:h-10">
-          <Button onClick={() => openPage(mode === "study" ? "study" : "focus")} title="Customize session">
+          <Button onClick={() => newSession(mode)} title="Set up a session in full">
             <SlidersHorizontal size={14} /> Customize
           </Button>
         </div>
