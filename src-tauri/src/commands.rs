@@ -25,6 +25,15 @@ fn autostart_enabled(_app: &AppHandle) -> bool {
 
 type CmdResult<T> = Result<T, String>;
 
+/// Apps and sites listed on the dashboard, and in a report.
+const DASHBOARD_TOP: usize = 8;
+const REPORT_TOP: usize = 25;
+/// The dashboard's widget layout is a small JSON list; anything bigger is refused.
+const MAX_LAYOUT_BYTES: usize = 4000;
+/// A shared focus session names at most this many devices, each by a short ID.
+const MAX_SESSION_DEVICES: usize = 50;
+const MAX_DEVICE_ID_BYTES: usize = 64;
+
 fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
@@ -104,8 +113,16 @@ pub fn get_dashboard(state: State<'_, AppState>, device: Option<String>) -> CmdR
         session_count: an::count_sessions(&spans, an::SESSION_GAP_SECS),
         productive_secs: productive,
         distracting_secs: distracting,
-        top_apps: apps.into_iter().filter(|a| a.secs > 0).take(8).collect(),
-        top_sites: sites.into_iter().filter(|s| s.secs > 0).take(8).collect(),
+        top_apps: apps
+            .into_iter()
+            .filter(|a| a.secs > 0)
+            .take(DASHBOARD_TOP)
+            .collect(),
+        top_sites: sites
+            .into_iter()
+            .filter(|s| s.secs > 0)
+            .take(DASHBOARD_TOP)
+            .collect(),
         site_secs,
         categories,
         week,
@@ -287,8 +304,16 @@ pub fn get_report(
         distracting_secs: distracting,
         peak_hour,
         days,
-        apps: apps.into_iter().filter(|a| a.secs > 0).take(25).collect(),
-        sites: sites.into_iter().filter(|s| s.secs > 0).take(25).collect(),
+        apps: apps
+            .into_iter()
+            .filter(|a| a.secs > 0)
+            .take(REPORT_TOP)
+            .collect(),
+        sites: sites
+            .into_iter()
+            .filter(|s| s.secs > 0)
+            .take(REPORT_TOP)
+            .collect(),
         site_secs,
         categories,
         productivity,
@@ -472,7 +497,7 @@ pub fn set_goal_reminder(state: State<'_, AppState>, time: String) -> CmdResult<
 
 #[tauri::command]
 pub fn set_dashboard_layout(state: State<'_, AppState>, layout: String) -> CmdResult<()> {
-    if layout.len() > 4000
+    if layout.len() > MAX_LAYOUT_BYTES
         || serde_json::from_str::<serde_json::Value>(&layout)
             .map(|v| !v.is_array())
             .unwrap_or(true)
@@ -1233,7 +1258,8 @@ pub async fn start_focus(
     devices: Option<Vec<String>>,
 ) -> CmdResult<crate::focus::FocusStatus> {
     let devices = devices.unwrap_or_default();
-    if devices.len() > 50 || devices.iter().any(|d| d.len() > 64) {
+    if devices.len() > MAX_SESSION_DEVICES || devices.iter().any(|d| d.len() > MAX_DEVICE_ID_BYTES)
+    {
         return Err("Too many devices".into());
     }
     let status = {

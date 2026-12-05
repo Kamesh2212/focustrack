@@ -38,7 +38,7 @@ if (reason === "focusfirst") {
   if (!domain) return;
   try {
     const { pairToken } = await chrome.storage.local.get("pairToken");
-    await fetch("http://127.0.0.1:17865/v1/urge", {
+    await fetch(`${globalThis.FOCUSTRACK_API}/urge`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -58,7 +58,7 @@ if (reason === "focusfirst") {
 (async () => {
   try {
     const { pairToken } = await chrome.storage.local.get("pairToken");
-    const res = await fetch("http://127.0.0.1:17865/v1/quote", {
+    const res = await fetch(`${globalThis.FOCUSTRACK_API}/quote`, {
       headers: { "X-FocusTrack": "1", ...(pairToken ? { "X-FocusTrack-Token": pairToken } : {}) },
       signal: AbortSignal.timeout(2000),
     });

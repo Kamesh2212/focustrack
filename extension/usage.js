@@ -1,10 +1,10 @@
 // Shared by the popup and the side panel: talk to the FocusTrack app and
 // render widgets. No inline scripts (MV3 CSP).
 
-const BASE = "http://127.0.0.1:17865/v1";
+const BASE = globalThis.FOCUSTRACK_API; // from config.js, loaded by each page
 const HEADERS = { "X-FocusTrack": "1" };
 
-const HOST = { origins: ["http://127.0.0.1:17865/*"] };
+const HOST = { origins: [`${new URL(BASE).origin}/*`] };
 
 // Pairing (#16): FocusTrack only answers browsers that paired with a code from
 // its Settings. The token stays in this extension's own storage.
@@ -37,7 +37,7 @@ async function call(path, init = {}) {
   try {
     res = await fetch(`${BASE}${path}`, { ...init, signal: AbortSignal.timeout(5000) });
   } catch (e) {
-    throw new Error(e?.name === "TimeoutError" ? "timed out" : "can't reach 127.0.0.1:17865");
+    throw new Error(e?.name === "TimeoutError" ? "timed out" : `can't reach ${new URL(BASE).host}`);
   }
   if (res.status === 401) throw new NotPaired();
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

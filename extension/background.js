@@ -4,7 +4,10 @@
 // desktop app on this computer. Never full URLs, page titles or content.
 // Private/incognito tabs are never reported.
 
-const API = "http://127.0.0.1:17865/v1/heartbeat";
+// Chrome runs this as a service worker; Firefox loads config.js first itself.
+if (typeof importScripts === "function" && !globalThis.FOCUSTRACK_API) importScripts("config.js");
+const BASE = globalThis.FOCUSTRACK_API;
+const API = `${BASE}/heartbeat`;
 
 function browserFamily() {
   const ua = navigator.userAgent;
@@ -176,7 +179,7 @@ function badge(text) {
 /** A small request to the app; throws when it says no. */
 async function post(path, body) {
   const t = await token();
-  const res = await fetch(`http://127.0.0.1:17865/v1${path}`, {
+  const res = await fetch(`${BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-FocusTrack": "1", ...(t ? { "X-FocusTrack-Token": t } : {}) },
     body: JSON.stringify(body),
@@ -229,7 +232,7 @@ async function send(s) {
       signal: AbortSignal.timeout(5000),
     });
   } catch (e) {
-    throw new Error(e?.name === "TimeoutError" ? "timed out" : "can't reach 127.0.0.1:17865");
+    throw new Error(e?.name === "TimeoutError" ? "timed out" : `can't reach ${new URL(BASE).host}`);
   }
   if (res.status === 401) {
     badge("!");

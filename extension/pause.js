@@ -25,7 +25,7 @@ function safeTarget() {
 async function report(outcome) {
   try {
     const { pairToken } = await chrome.storage.local.get("pairToken");
-    await fetch("http://127.0.0.1:17865/v1/urge", {
+    await fetch(`${globalThis.FOCUSTRACK_API}/urge`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

@@ -43,9 +43,8 @@ jobs:
         working-directory: extension
         run: |
           node -e "const m=require('./manifest.json'); if(m.manifest_version!==3) throw new Error('MV3 expected'); console.log('manifest', m.version)"
-          node --check background.js
-          node --check blocked.js
-          for f in usage.js popup.js sidepanel.js; do node --input-type=module --check < "$f"; done
+          for f in config.js background.js blocked.js pause.js leetcode.js; do node --check "$f"; done
+          for f in usage.js popup.js sidepanel.js allow.js; do node --input-type=module --check < "$f"; done
       - name: Versions match
         run: |
           app=$(node -p "require('./package.json').version")
