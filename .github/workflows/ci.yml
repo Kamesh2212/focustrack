@@ -20,7 +20,7 @@ env:
 
 jobs:
   frontend:
-    name: Frontend (TypeScript + build)
+    name: Frontend (lint, tests, TypeScript + build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,6 +29,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
 
   extension:
@@ -43,7 +45,7 @@ jobs:
         working-directory: extension
         run: |
           node -e "const m=require('./manifest.json'); if(m.manifest_version!==3) throw new Error('MV3 expected'); console.log('manifest', m.version)"
-          for f in config.js background.js blocked.js pause.js leetcode.js; do node --check "$f"; done
+          for f in config.js rules.js background.js blocked.js pause.js leetcode.js; do node --check "$f"; done
           for f in usage.js popup.js sidepanel.js allow.js; do node --input-type=module --check < "$f"; done
       - name: Versions match
         run: |

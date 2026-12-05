@@ -33,6 +33,8 @@ Security problems: please don't open a public issue — see [SECURITY.md](SECURI
 
    ```bash
    npm ci
+   npm run lint                                    # oxlint: UI, extension, tests
+   npm test                                        # Vitest: tests/
    npm run build                                   # TypeScript + UI build
    cd src-tauri
    cargo fmt --check

@@ -4,8 +4,9 @@
 // desktop app on this computer. Never full URLs, page titles or content.
 // Private/incognito tabs are never reported.
 
-// Chrome runs this as a service worker; Firefox loads config.js first itself.
-if (typeof importScripts === "function" && !globalThis.FOCUSTRACK_API) importScripts("config.js");
+// Chrome runs this as a service worker; Firefox loads these first itself (manifest "scripts").
+if (typeof importScripts === "function" && !globalThis.FocusTrackRules) importScripts("config.js", "rules.js");
+const { domainOf, blockReason } = globalThis.FocusTrackRules;
 const BASE = globalThis.FOCUSTRACK_API;
 const API = `${BASE}/heartbeat`;
 
@@ -21,20 +22,6 @@ function browserFamily() {
 }
 
 const BROWSER = browserFamily();
-
-function domainOf(url) {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    return u.hostname.replace(/^www\./, "").toLowerCase() || null;
-  } catch {
-    return null;
-  }
-}
-
-function matches(domain, list) {
-  return !!domain && list.some((b) => domain === b || domain.endsWith("." + b));
-}
 
 async function blockState() {
   const s = await chrome.storage.session.get(["blocked", "focusBlocked", "focusAllowOnly", "focusEndsAt", "pause"]);
@@ -65,11 +52,7 @@ async function pauseFirst(tab, domain, pause) {
 async function enforce(tab, state) {
   if (!tab || tab.id == null || tab.incognito) return;
   const domain = domainOf(tab.url ?? "");
-  let reason = null;
-  if (matches(domain, state.blocked)) reason = "limit";
-  else if (matches(domain, state.focusBlocked)) reason = "focus";
-  // "Allow only" sessions: any site not on the list is blocked.
-  else if (domain && state.focusAllowOnly && !matches(domain, state.focusAllowOnly)) reason = "focus";
+  const reason = blockReason(domain, state);
   if (!reason) return pauseFirst(tab, domain, state.pause);
   const q = new URLSearchParams({ d: domain, r: reason });
   if (reason === "focus" && state.focusEndsAt) q.set("until", state.focusEndsAt);

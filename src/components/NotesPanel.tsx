@@ -158,8 +158,8 @@ export function NotesPanel({ notebook, notebooks = [] }: { notebook?: string; no
   const current = notes.find((n) => n.id === selected) ?? null;
 
   useEffect(() => {
-    if (selected === null && notes.length) setSelected(notes[0].id);
-  }, [notes, selected]);
+    if (selected === null && data?.length) setSelected(data[0].id);
+  }, [data, selected]);
 
   const create = async () => {
     setError(null);
