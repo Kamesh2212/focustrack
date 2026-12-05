@@ -67,6 +67,7 @@ docs/                   requirements, roadmap, audit
 | `blocker.rs` | 2-second loop while anything is blocked. Asks blocked apps to close (`WM_CLOSE`), terminates after 8 s, re-closes on reopen. Never touches protected Windows components, anything under `%WINDIR%`, Explorer, Task Manager, terminals or FocusTrack. |
 | `focus.rs` | Focus/study session engine: Pomodoro sequencing, rows in `focus_sessions`, applying a profile's block lists for the whole session, early-end rules (allow / confirm / strict). Its data model is in `focus_session.rs`. |
 | `focus_worker.rs` | The 1-second focus thread: moves sessions along, follows shared sessions, Focus first and schedules, and drives the timer pop-up and media card. |
+| `timers.rs` | Every timer running on this device (session, LeetCode challenge, solved unlock, Focus first) as one `Timer` list. The media card (`mediacard.rs`) shows them all; the pop-up (`popup.rs`) follows the sessions among them. |
 | `state.rs` | `Shared`, the in-memory state the threads and UI commands share (plain data). |
 | `device.rs`, `notify.rs`, `shared_store.rs`, `clock.rs` | This device's identity; notifications; JSON values in `shared_settings`; time, limit days and clock changes. |
 | `profiles.rs` | Blocking profiles and resolving them to concrete app/site lists (`block` or `allow_only`). |

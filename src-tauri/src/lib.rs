@@ -49,6 +49,7 @@ mod shared_store;
 mod state;
 mod study;
 mod sync;
+mod timers;
 mod tracker;
 mod update;
 

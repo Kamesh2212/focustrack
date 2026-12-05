@@ -108,20 +108,6 @@ fn focus_first_notices(
     }
 }
 
-/// Timers the pop-up follows (see [`crate::popup::Follow`]). A session is one
-/// timer for all its rounds and breaks, so hiding the pop-up lasts until the
-/// session ends.
-fn popup_timers(conn: &Connection, shared: &Shared) -> Vec<String> {
-    let mut keys = Vec::new();
-    if focus::status(shared).is_some() {
-        keys.push("focus".to_string());
-    }
-    if let Some(c) = crate::challenges::running_here(conn) {
-        keys.push(format!("challenge:{}", c.id));
-    }
-    keys
-}
-
 pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
     thread::Builder::new()
         .name("focustrack-focus".into())
@@ -196,7 +182,12 @@ pub fn spawn(app: tauri::AppHandle, db_path: PathBuf, shared: Arc<Shared>) {
                     Ok(None) => {}
                     Err(e) => crate::applog!("[focus] tick failed: {e}"),
                 }
-                if let Some(change) = popup.update(popup_timers(&conn, &shared)) {
+                if let Some(change) = popup.update(crate::popup::followed(&crate::timers::running(
+                    &conn,
+                    &shared,
+                    None,
+                    now(),
+                ))) {
                     crate::popup::apply(&app, change);
                 }
                 card.update(&app, &conn, &shared);

@@ -7,131 +7,8 @@
 //! between timers when there are several. Laptop only.
 
 use crate::state::Shared;
-use chrono::NaiveDateTime;
+use crate::timers::{running, Kind, Timer};
 use rusqlite::Connection;
-
-/// One timer, as the card shows it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Timer {
-    /// Stays the same while the timer runs, to keep it selected.
-    pub key: String,
-    pub title: String,
-    pub subtitle: String,
-    pub total_secs: i64,
-    pub done_secs: i64,
-    pub paused: bool,
-    /// The session can be paused (or resumed) from the card.
-    pub pausable: bool,
-}
-
-/// "18:32" or "1:05:09"
-pub fn clock(secs: i64) -> String {
-    let s = secs.max(0);
-    let (h, m, r) = (s / 3600, (s % 3600) / 60, s % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{r:02}")
-    } else {
-        format!("{m}:{r:02}")
-    }
-}
-
-fn secs_between(from: NaiveDateTime, to: NaiveDateTime) -> i64 {
-    (to - from).num_seconds().max(0)
-}
-
-/// Every timer running on this device right now, most important first.
-pub fn timers(
-    conn: &Connection,
-    shared: &Shared,
-    focus_first: Option<&crate::focusfirst::Status>,
-    now: NaiveDateTime,
-) -> Vec<Timer> {
-    let mut out = Vec::new();
-    if let Some(f) = crate::focus::status(shared) {
-        let what = match f.phase {
-            crate::focus::Phase::Break => "Break".to_string(),
-            _ => {
-                let word = if f.mode == "study" {
-                    "Studying"
-                } else {
-                    "Focusing"
-                };
-                match f.subject.as_deref().filter(|s| !s.is_empty()) {
-                    Some(s) => format!("{word}: {s}"),
-                    None => format!("{word}: {}", f.label),
-                }
-            }
-        };
-        let mut parts = vec![if f.paused {
-            format!("Paused · {} left", clock(f.remaining_secs))
-        } else {
-            format!("{} left", clock(f.remaining_secs))
-        }];
-        if f.rounds > 1 {
-            parts.push(format!("Round {} of {}", f.round, f.rounds));
-        }
-        out.push(Timer {
-            key: format!("focus:{}", f.started_at),
-            title: what,
-            subtitle: parts.join(" · "),
-            total_secs: f.total_secs,
-            done_secs: (f.total_secs - f.remaining_secs).clamp(0, f.total_secs),
-            paused: f.paused,
-            pausable: f.can_pause || f.paused,
-        });
-    }
-    if let Some(c) = crate::challenges::running_here(conn) {
-        if let Some(start) = crate::db::parse_time(&c.start) {
-            let total = c.limit_mins * 60;
-            let done = secs_between(start, now).min(total);
-            let mut sub = format!("{} left", clock(total - done));
-            if let Some(u) = &c.unlock {
-                sub.push_str(&format!(" · opens {}", u.name));
-            }
-            if let Some(last) = c.last.as_deref().filter(|l| !l.is_empty()) {
-                sub.push_str(&format!(" · last: {last}"));
-            }
-            out.push(Timer {
-                key: format!("challenge:{}", c.id),
-                title: format!("LeetCode: {}", c.title),
-                subtitle: sub,
-                total_secs: total,
-                done_secs: done,
-                paused: false,
-                pausable: false,
-            });
-        }
-    }
-    for (u, until) in crate::challenges::open_until(conn, now).unwrap_or_default() {
-        let total = crate::challenges::UNLOCK_OPEN_MINS * 60;
-        let left = secs_between(now, until).min(total);
-        out.push(Timer {
-            key: format!("unlock:{}", u.key),
-            title: format!("{} is open", u.name),
-            subtitle: format!("{} left · earned on LeetCode", clock(left)),
-            total_secs: total,
-            done_secs: total - left,
-            paused: false,
-            pausable: false,
-        });
-    }
-    if let Some(st) = focus_first.filter(|s| s.blocking) {
-        let left = (st.target_secs - st.productive_secs).max(0);
-        out.push(Timer {
-            key: "focus_first".into(),
-            title: "Focus first".into(),
-            subtitle: format!(
-                "{} of productive time to go",
-                crate::focusfirst::fmt_left(left)
-            ),
-            total_secs: st.target_secs,
-            done_secs: st.productive_secs.clamp(0, st.target_secs),
-            paused: false,
-            pausable: false,
-        });
-    }
-    out
-}
 
 /// A button pressed on the card.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -243,7 +120,7 @@ impl Card {
             .flatten()
             .is_none_or(|v| v != "0");
         let list = if on {
-            timers(conn, shared, self.focus_first.as_ref(), now)
+            running(conn, shared, self.focus_first.as_ref(), now)
         } else {
             Vec::new()
         };
@@ -292,7 +169,7 @@ impl Card {
                 Press::Pause | Press::Play => {
                     if shown
                         .as_ref()
-                        .is_some_and(|t| t.key.starts_with("focus:") && t.pausable)
+                        .is_some_and(|t| t.kind == Kind::Focus && t.pausable)
                     {
                         let r = if p == Press::Pause {
                             crate::focus::pause(conn, shared, now)
@@ -308,7 +185,7 @@ impl Card {
         }
         // Again after a pause or a switch.
         let list = if on {
-            timers(conn, shared, self.focus_first.as_ref(), now)
+            running(conn, shared, self.focus_first.as_ref(), now)
         } else {
             Vec::new()
         };
@@ -807,6 +684,7 @@ mod tests {
     fn t(key: &str) -> Timer {
         Timer {
             key: key.into(),
+            kind: Kind::Focus,
             title: key.into(),
             subtitle: String::new(),
             total_secs: 60,
@@ -814,13 +692,6 @@ mod tests {
             paused: false,
             pausable: false,
         }
-    }
-
-    #[test]
-    fn clock_text() {
-        assert_eq!(clock(65), "1:05");
-        assert_eq!(clock(3909), "1:05:09");
-        assert_eq!(clock(-3), "0:00");
     }
 
     #[test]

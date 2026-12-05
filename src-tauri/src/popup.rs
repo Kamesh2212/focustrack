@@ -87,6 +87,17 @@ impl Follow {
     }
 }
 
+/// The keys [`Follow`] follows: the sessions among the running timers. A
+/// session is one timer for all its rounds and breaks, so hiding the pop-up
+/// lasts until the session ends.
+pub fn followed(timers: &[crate::timers::Timer]) -> Vec<String> {
+    timers
+        .iter()
+        .filter(|t| t.kind.opens_popup())
+        .map(|t| t.key.clone())
+        .collect()
+}
+
 pub fn apply(app: &AppHandle, change: Change) {
     match change {
         Change::Show => open(app),
