@@ -1065,21 +1065,24 @@ fn the_same_app_on_two_platforms_adds_up_and_devices_compare() {
 fn focus_first_syncs_and_counts_every_devices_productive_time() {
     use crate::focusfirst::{self, Config};
     let (mut a, mut b) = pair();
+    // A fixed time of day: the test must not depend on when it runs (just
+    // after midnight there is no hour of work yet today).
+    let noon = at((12, 0));
     let on = Config {
         enabled: true,
         mins: 60,
         ..Config::default()
     };
-    focusfirst::set(&a.conn, on, None, now()).unwrap();
+    focusfirst::set(&a.conn, on, None, noon).unwrap();
     a.sync();
     b.sync();
-    let st = focusfirst::status(&b.conn, now()).unwrap();
+    let st = focusfirst::status(&b.conn, noon).unwrap();
     assert!(
         st.config.enabled && st.blocking,
         "B got the setting and blocks"
     );
     // The phone's block plan explains what's left.
-    let plan = crate::phone::block_plan(&b.conn, now()).unwrap();
+    let plan = crate::phone::block_plan(&b.conn, noon).unwrap();
     let f = plan.focus.expect("Focus first in the block plan");
     assert!(
         f.note.as_deref().unwrap_or("").contains("1h more"),
@@ -1088,24 +1091,24 @@ fn focus_first_syncs_and_counts_every_devices_productive_time() {
     );
 
     // An hour of productive work on B unlocks A too.
-    b.use_app("Code.exe", earlier(70), earlier(5));
+    b.use_app("Code.exe", (10, 0), (11, 5));
     b.sync();
     a.sync();
     assert!(
-        !focusfirst::status(&a.conn, now()).unwrap().blocking,
+        !focusfirst::status(&a.conn, noon).unwrap().blocking,
         "earned on another device"
     );
 
     // Skipping on one device skips everywhere.
     let mut c = focusfirst::load(&a.conn).unwrap();
     c.mins = 600;
-    focusfirst::set(&a.conn, c, None, now()).unwrap();
-    assert!(focusfirst::status(&a.conn, now()).unwrap().blocking);
+    focusfirst::set(&a.conn, c, None, noon).unwrap();
+    assert!(focusfirst::status(&a.conn, noon).unwrap().blocking);
     thread::sleep(Duration::from_millis(5));
-    focusfirst::skip_today(&a.conn, Some(focusfirst::GIVE_UP_PHRASE), now()).unwrap();
+    focusfirst::skip_today(&a.conn, Some(focusfirst::GIVE_UP_PHRASE), noon).unwrap();
     a.sync();
     b.sync();
-    assert!(focusfirst::status(&b.conn, now()).unwrap().skipped_today);
+    assert!(focusfirst::status(&b.conn, noon).unwrap().skipped_today);
 }
 
 #[test]
