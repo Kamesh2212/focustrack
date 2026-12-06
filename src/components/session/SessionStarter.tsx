@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { useLoad, useNow } from "../../lib/hooks";
 import { fmtDuration } from "../../lib/format";
 import { openPage } from "../../lib/nav";
-import { PRESETS, planBlocks, planMinutes, profileSummary, usualProfile, type SessionMode, type Timing } from "../../lib/session";
+import { PRESETS, clearStudyPick, planBlocks, planMinutes, profileSummary, studyPick, usualProfile, type SessionMode, type Timing } from "../../lib/session";
 import type { BlockPreview, FocusPlan, Profile, SyncDevice } from "../../lib/types";
 import { Card, ErrorNote, FIELD, cx } from "../ui";
 import { FocusMusicCard, startSessionMusic } from "../FocusMusic";
@@ -27,8 +27,10 @@ export function SessionStarter({ mode, onStarted }: { mode: SessionMode; onStart
   const [presetId, setPresetId] = useState(PRESETS[0].id);
   const [timing, setTiming] = useState<Timing>(PRESETS[0]);
   const [name, setName] = useState("");
-  const [subject, setSubject] = useState("");
-  const [taskId, setTaskId] = useState("");
+  // A task picked on Study ("Study this") comes in already chosen.
+  const [subject, setSubject] = useState(() => (mode === "study" ? (studyPick()?.subject ?? "") : ""));
+  const [taskId, setTaskId] = useState(() => (mode === "study" ? (studyPick()?.taskId ?? "") : ""));
+  useEffect(() => clearStudyPick(), []);
   const [goalText, setGoalText] = useState("");
   // undefined until picked: then the mode's usual profile; null is "no blocking".
   const [picked, setPicked] = useState<number | null | undefined>(undefined);

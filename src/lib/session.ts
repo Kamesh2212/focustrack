@@ -86,10 +86,29 @@ export function rememberMode(mode: SessionMode) {
   }
 }
 
+/** A subject and task for the next New session page to start with. */
+export type StudyPick = { subject: string; taskId: string };
+let pick: StudyPick | null = null;
+
+/** What `studyTask` left for New session; it stays until `clearStudyPick`. */
+export function studyPick(): StudyPick | null {
+  return pick;
+}
+
+export function clearStudyPick() {
+  pick = null;
+}
+
 /** Opens the New session page set to this kind. */
 export function newSession(mode: SessionMode) {
   rememberMode(mode);
   openPage("session");
+}
+
+/** Opens New session as a study session with this task (and its subject) picked. */
+export function studyTask(subject: string, taskId: string) {
+  pick = { subject, taskId };
+  newSession("study");
 }
 
 /** The quick lengths: on Today and in the Ctrl K palette. */
