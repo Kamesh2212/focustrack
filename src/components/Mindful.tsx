@@ -61,7 +61,7 @@ export function PauseCard() {
   );
 }
 
-/** Reports: how often you reached for something blocked or paused, and what happened. */
+/** Insights: how often you reached for something blocked or paused, and what happened. */
 export function UrgesCard({ from, to }: { from: string; to: string }) {
   const { data } = useLoad(() => api.urges(from, to), [from, to]);
   const u: UrgeSummary | null | undefined = data;
