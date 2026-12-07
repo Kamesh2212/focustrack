@@ -22,3 +22,13 @@ describe("Insights navigation", () => {
     expect(pageFrom("applications")).toBe("applications");
   });
 });
+
+describe("Guardrails navigation", () => {
+  it("opens Guardrails from an old #limits address", () => {
+    expect(pageFrom("limits")).toBe("blocking");
+    expect(pageFrom("blocking")).toBe("blocking");
+  });
+  it("has one tab, Guardrails", () => {
+    expect(placeOf("blocking").tabs).toEqual([{ id: "blocking", label: "Guardrails" }]);
+  });
+});

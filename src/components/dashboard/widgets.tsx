@@ -105,7 +105,7 @@ export function LimitsWidget({ limits, title = "Usage limits" }: { limits: Limit
     <Card
       title={title}
       action={
-        <button type="button" onClick={() => openPage("limits")} className="text-xs text-focus-ink hover:underline">
+        <button type="button" onClick={() => openPage("blocking")} className="text-xs text-focus-ink hover:underline">
           Manage
         </button>
       }

@@ -13,7 +13,6 @@ export type PageId =
   | "history"
   | "devices"
   | "blocking"
-  | "limits"
   | "progress"
   | "settings"
   | "session";
@@ -52,8 +51,7 @@ export const PLACES: Place[] = [
     id: "guardrails",
     label: "Guardrails",
     tabs: [
-      { id: "blocking", label: "Blocking" },
-      { id: "limits", label: "Limits" },
+      { id: "blocking", label: "Guardrails" },
     ],
   },
   {
@@ -71,6 +69,7 @@ const SUBPAGES = new Map<string, PlaceId>([["session", "today"]]);
 
 /** Old addresses that still open the page that took their place. */
 const ALIASES = new Map<string, PageId>([
+  ["limits", "blocking"],
   ["profile", "progress"],
   ["reports", "overview"],
   ["websites", "applications"],

@@ -244,6 +244,7 @@ function mockProgress(): ProgressData {
 const STUDY_UUID = "0193f3a0-0000-7000-8000-000000000001";
 let mockSchedules: Schedule[] = [
   { id: "s1", name: "Bedtime", start: "22:30", end: "07:00", days: [true, true, true, true, true, true, true], profile: STUDY_UUID, enabled: true },
+  { id: "s2", name: "School hours", start: "09:00", end: "15:00", days: [true, true, true, true, true, false, false], profile: "0193f3a0-0000-7000-8000-000000000002", enabled: false },
 ];
 /** A schedule is "on" in the preview when its hours include now. */
 function scheduleStatus(): ScheduleStatus {
@@ -264,7 +265,7 @@ let mockPaired = [{ id: "a1b2c3d4e5f6", browser: "chrome", paired: "2026-11-30 0
 // Preview a stopped blocker with ?blocker=stopped
 const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
 let mockSites = false;
-let mockFirst: FocusFirstConfig = { enabled: false, mins: 120, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
+let mockFirst: FocusFirstConfig = { enabled: true, mins: 180, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
 let mockFirstProfile = 1;
 function focusFirstStatus(): FocusFirstStatus {
   const productiveSecs = 47 * 60;
