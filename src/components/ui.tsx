@@ -84,12 +84,14 @@ export function Segmented<T extends string>({
   options,
   onChange,
   label,
+  disabled,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   /** What the group picks, for screen readers. */
   label?: string;
+  disabled?: boolean;
 }) {
   return (
     <div role="group" aria-label={label} className="inline-flex flex-wrap gap-1.5">
@@ -98,9 +100,10 @@ export function Segmented<T extends string>({
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
+          disabled={disabled}
           onClick={() => onChange(o.value)}
           className={cx(
-            "h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors",
+            "h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-60",
             o.value === value
               ? "border-transparent bg-focus-soft font-semibold text-focus-ink"
               : "border-line-strong text-muted hover:text-ink",
@@ -359,6 +362,46 @@ export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { 
         </div>
         {children}
       </section>
+    </div>
+  );
+}
+
+/** One choice of a radio group, as a card: a title and an optional muted line under it. */
+export function OptionCard({
+  name,
+  checked,
+  onChange,
+  title,
+  children,
+}: {
+  name: string;
+  checked: boolean;
+  onChange: () => void;
+  title: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <label
+      className={cx(
+        "flex min-w-0 cursor-pointer items-start gap-3 rounded-[14px] border px-3.5 py-3 text-sm transition-colors",
+        checked ? "border-focus bg-focus-soft/40" : "border-line-strong hover:bg-sunken",
+      )}
+    >
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-[3px] shrink-0 accent-focus" />
+      <span className="min-w-0">
+        {title}
+        {children && <span className="block text-xs text-muted">{children}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** A part of a form: a small muted label over its controls. */
+export function FormSection({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="mb-2 text-xs text-muted">{label}</p>
+      {children}
     </div>
   );
 }
