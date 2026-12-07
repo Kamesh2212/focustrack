@@ -108,7 +108,7 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
       <Segmented value={plan.id} onChange={setLength} options={LENGTHS.map((l) => ({ value: l.id, label: l.label }))} />
       <div className="flex flex-wrap gap-2">
         {mode === "study" && (
-          <select value={subject} onChange={(e) => setSubject(e.target.value)} className={cx(FIELD, "h-9")} aria-label="Subject">
+          <select value={subject} onChange={(e) => setSubject(e.target.value)} className={cx(FIELD, "h-9 min-w-0 max-w-full flex-1 basis-40 truncate")} aria-label="Subject">
             <option value="">No subject</option>
             {study?.subjects
               .filter((s) => !s.archived)
@@ -119,7 +119,7 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
               ))}
           </select>
         )}
-        <select value={profileId ?? 0} onChange={(e) => setProfileId(Number(e.target.value) || null)} className={cx(FIELD, "h-9")} aria-label="Blocks">
+        <select value={profileId ?? 0} onChange={(e) => setProfileId(Number(e.target.value) || null)} className={cx(FIELD, "h-9 min-w-0 max-w-full flex-1 basis-40 truncate")} aria-label="Blocks">
           <option value={0}>No blocking</option>
           {profiles.data?.map((p) => (
             <option key={p.id!} value={p.id!}>
@@ -128,13 +128,13 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
           ))}
         </select>
       </div>
-      <div className="flex gap-2">
-        <div className="flex-1 [&>button]:h-10 [&>button]:w-full">
+      <div className="flex flex-wrap gap-2">
+        <div className="min-w-[10rem] flex-1 [&>button]:h-10 [&>button]:w-full">
           <Button variant="primary" onClick={start} disabled={busy || !profiles.data}>
             <Play size={14} /> Start {mode === "study" ? "studying" : "focusing"}
           </Button>
         </div>
-        <div className="[&>button]:h-10">
+        <div className="flex-1 sm:flex-none [&>button]:h-10 [&>button]:w-full">
           <Button onClick={() => newSession(mode)} title="Set up a session in full">
             <SlidersHorizontal size={14} /> Customize
           </Button>
