@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { PRESETS, planBlocks, planMinutes, profileSummary } from "../src/lib/session";
+import { describe, expect, it, vi } from "vitest";
+import { PRESETS, clearStudyPick, planBlocks, planMinutes, profileSummary, rememberedMode, studyPick, studySubject } from "../src/lib/session";
 import { isSubpage, pageFrom, placeOf } from "../src/lib/nav";
 
 const pomodoro = PRESETS[0];
@@ -44,5 +44,20 @@ describe("New session address", () => {
 
   it("ignores names that are only on Object's prototype", () => {
     expect(pageFrom("constructor")).toBeNull();
+  });
+});
+
+describe("studySubject", () => {
+  it("opens New session as a study session for the subject, with no task", () => {
+    const store = new Map<string, string>();
+    const events: unknown[] = [];
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    vi.stubGlobal("window", { dispatchEvent: (e: CustomEvent) => events.push(e.detail) });
+    studySubject("Maths");
+    expect(studyPick()).toEqual({ subject: "Maths", taskId: "" });
+    expect(rememberedMode()).toBe("study");
+    expect(events).toEqual(["session"]);
+    clearStudyPick();
+    vi.unstubAllGlobals();
   });
 });

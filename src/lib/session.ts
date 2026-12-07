@@ -111,6 +111,11 @@ export function studyTask(subject: string, taskId: string) {
   newSession("study");
 }
 
+/** Opens New session as a study session for this subject, with no task picked. */
+export function studySubject(subject: string) {
+  studyTask(subject, "");
+}
+
 /** The quick lengths: on Today and in the Ctrl K palette. */
 export const LENGTHS = [
   { id: "25", label: "25 min", focusMins: 25, breakMins: 0, longBreakMins: 0, rounds: 1 },
