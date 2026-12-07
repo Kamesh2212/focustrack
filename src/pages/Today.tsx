@@ -95,7 +95,7 @@ function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: 
   };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3">
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-3">
       <ErrorNote error={error} />
       <Segmented<SessionMode>
         value={mode}
@@ -284,8 +284,8 @@ export default function Today() {
             <ActiveSession f={active} stopPhrase={data.stopPhrase} onChange={refresh} />
           </div>
         ) : (
-          <Card className="lg:col-span-5">
-            <div className="flex flex-col items-center gap-6 sm:flex-row">
+          <Card className="@container lg:col-span-5">
+            <div className="flex flex-col items-center gap-6 @lg:flex-row">
               <DayRing productive={day.data?.productiveSecs ?? 0} distracting={day.data?.distractingSecs ?? 0} target={ffOn?.targetSecs ?? null} />
               <QuickStart study={st} onStarted={refresh} />
             </div>
