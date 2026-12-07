@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Laptop, Smartphone } from "lucide-react";
-import type { DeviceStats, DeviceTotal } from "../lib/types";
+import type { DeviceTotal } from "../lib/types";
 import { fmtDuration } from "../lib/format";
 import { Card, cx } from "./ui";
 
@@ -167,97 +167,6 @@ export function DeviceBreakdown({
           </li>
         ))}
       </ul>
-    </Card>
-  );
-}
-
-/** Devices side by side (#65): which one takes your time, and for what. */
-export function DeviceComparison({ devices, onPick }: { devices: DeviceStats[]; onPick?: (id: string) => void }) {
-  const most = devices[0];
-  const sum = (mobile: boolean) => devices.filter((d) => MOBILE.includes(d.platform) === mobile).reduce((s, d) => s + d.activeSecs, 0);
-  const phones = sum(true);
-  const computers = sum(false);
-  const leisure = [...devices].sort((a, b) => b.distractingSecs - a.distractingSecs)[0];
-  const work = [...devices].sort((a, b) => b.productiveSecs - a.productiveSecs)[0];
-  return (
-    <Card title="Compare devices">
-      <ul className="mb-3 space-y-1 text-sm text-muted">
-        <li>
-          Most used: <b>{most.name}</b> ({fmtDuration(most.activeSecs)})
-        </li>
-        {phones > 0 && computers > 0 && (
-          <li>
-            Computers {fmtDuration(computers)} · phones {fmtDuration(phones)}
-          </li>
-        )}
-        {work && work.productiveSecs > 0 && (
-          <li>
-            Most productive time on <b>{work.name}</b>
-            {leisure && leisure.distractingSecs > 0 && leisure.id !== work.id && (
-              <>
-                , most entertainment and social on <b>{leisure.name}</b>
-              </>
-            )}
-          </li>
-        )}
-      </ul>
-      <div>
-        {/* Phones: device, total and daily average; the rest under the name. No sideways scrolling. */}
-        <table className="w-full table-fixed text-sm sm:table-auto">
-          <thead>
-            <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
-              <th className="py-2 pr-3 font-medium">Device</th>
-              <th className="w-[4.5rem] py-2 pr-3 text-right font-medium sm:w-auto">Total</th>
-              <th className="w-[4.5rem] py-2 pr-0 text-right font-medium sm:w-auto sm:pr-3">Daily avg</th>
-              <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">Weekday / weekend</th>
-              <th className="hidden w-[22%] py-2 pr-3 font-medium sm:table-cell">Productive vs distracting</th>
-              <th className="hidden py-2 font-medium sm:table-cell">Mostly</th>
-            </tr>
-          </thead>
-          <tbody>
-            {devices.map((d) => {
-              const both = Math.max(1, d.productiveSecs + d.distractingSecs);
-              return (
-                <tr
-                  key={d.id}
-                  onClick={() => onPick?.(d.id)}
-                  className={cx("border-b border-line last:border-0", onPick && "cursor-pointer hover:bg-sunken")}
-                  title={onPick ? `Show the report for ${d.name}` : undefined}
-                >
-                  <td className="py-2.5 pr-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="shrink-0 text-muted">
-                        <PlatformIcon platform={d.platform} />
-                      </span>
-                      <span className="truncate font-medium sm:whitespace-nowrap">{d.name}</span>
-                    </div>
-                    <div className="mt-1.5 sm:hidden">
-                      <div className="flex h-1.5 overflow-hidden rounded-full bg-line">
-                        <div className="bg-ok" style={{ width: `${(d.productiveSecs / both) * 100}%` }} />
-                        <div className="bg-distraction" style={{ width: `${(d.distractingSecs / both) * 100}%` }} />
-                      </div>
-                      <div className="mt-1 truncate text-xs text-muted">{[d.topCategory, d.topApp].filter(Boolean).join(" · ") || "—"}</div>
-                    </div>
-                  </td>
-                  <td className="tabular whitespace-nowrap py-2.5 pr-3 text-right font-medium">{fmtDuration(d.activeSecs)}</td>
-                  <td className="tabular whitespace-nowrap py-2.5 pr-0 text-right sm:pr-3">{fmtDuration(d.dailyAvgSecs)}</td>
-                  <td className="tabular hidden whitespace-nowrap py-2.5 pr-3 text-right text-muted sm:table-cell">
-                    {fmtDuration(d.weekdayAvgSecs)} / {fmtDuration(d.weekendAvgSecs)}
-                  </td>
-                  <td className="hidden py-2.5 pr-3 sm:table-cell">
-                    <div className="flex h-2 overflow-hidden rounded-full bg-line" title={`Productive ${fmtDuration(d.productiveSecs)} · distracting ${fmtDuration(d.distractingSecs)}`}>
-                      <div className="bg-ok" style={{ width: `${(d.productiveSecs / both) * 100}%` }} />
-                      <div className="bg-distraction" style={{ width: `${(d.distractingSecs / both) * 100}%` }} />
-                    </div>
-                  </td>
-                  <td className="hidden py-2.5 text-xs text-muted sm:table-cell">{[d.topCategory, d.topApp].filter(Boolean).join(" · ") || "—"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-2 text-xs text-muted">Select a device for its full report.</p>
     </Card>
   );
 }

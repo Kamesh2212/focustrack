@@ -6,7 +6,7 @@ import { rangeSubtitle, rangeTitle } from "../lib/insights";
 import type { DeviceTotal } from "../lib/types";
 import { ErrorNote, cx } from "../components/ui";
 import { UrgesCard } from "../components/Mindful";
-import { DeviceBreakdown, DeviceComparison, hasSeveral, useDeviceFilter } from "../components/Devices";
+import { useDeviceFilter } from "../components/Devices";
 import { InsightsRange } from "../components/insights/InsightsRange";
 import { Totals } from "../components/insights/Totals";
 import { KindsChart } from "../components/insights/KindsChart";
@@ -70,10 +70,6 @@ export default function Insights() {
             <WeekdaysCard days={r.days} weekdayAvg={r.weekdayAvgSecs} weekendAvg={r.weekendAvgSecs} />
             <MonthsCard months={monthly.data} />
           </div>
-          {hasSeveral(r.devices) && (
-            <DeviceBreakdown devices={r.devices} uniqueSecs={r.devicesUniqueSecs} onPick={setDevice} title="Devices in this period" />
-          )}
-          {r.comparison.length > 1 && <DeviceComparison devices={r.comparison} onPick={setDevice} />}
           <UrgesCard from={from} to={to} />
         </>
       )}
