@@ -43,7 +43,6 @@ export const PLACES: Place[] = [
     label: "Insights",
     tabs: [
       { id: "overview", label: "Overview" },
-      { id: "reports", label: "Reports" },
       { id: "applications", label: "Apps" },
       { id: "websites", label: "Websites" },
       { id: "history", label: "Timeline" },
@@ -71,7 +70,10 @@ export const PLACES: Place[] = [
 const SUBPAGES = new Map<string, PlaceId>([["session", "today"]]);
 
 /** Old addresses that still open the page that took their place. */
-const ALIASES = new Map<string, PageId>([["profile", "progress"]]);
+const ALIASES = new Map<string, PageId>([
+  ["profile", "progress"],
+  ["reports", "overview"],
+]);
 
 export function placeOf(page: PageId): Place {
   const owner = SUBPAGES.get(page);

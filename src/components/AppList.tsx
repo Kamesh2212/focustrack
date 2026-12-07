@@ -17,8 +17,8 @@ export function AppList({ apps, limit, empty = "No app usage recorded yet." }: {
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
               <span className="truncate text-sm font-medium">{a.name}</span>
-              <span className="truncate text-xs text-slate-400">{a.category}</span>
-              <span className="tabular ml-auto shrink-0 text-sm text-slate-600 dark:text-slate-300">{fmtDuration(a.secs)}</span>
+              <span className="truncate text-xs text-muted">{a.category}</span>
+              <span className="tabular ml-auto shrink-0 text-sm text-muted">{fmtDuration(a.secs)}</span>
             </div>
             <div className="mt-1.5">
               <DeviceSplitBar secs={a.secs} max={max} color={a.color} devices={a.devices ?? []} colorOf={colorOf} />

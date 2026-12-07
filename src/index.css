@@ -26,6 +26,7 @@
   --ft-ok: #5ed3a3;
   --ft-ok-ink: #1d7f57;
   --ft-ok-soft: #def5ea;
+  --ft-neutral: #c9cdd8;
 }
 .dark {
   color-scheme: dark;
@@ -42,6 +43,7 @@
   --ft-distraction-soft: #221b14;
   --ft-ok-ink: #5ed3a3;
   --ft-ok-soft: #13251e;
+  --ft-neutral: #3a4058;
 }
 
 @theme inline {
@@ -64,6 +66,7 @@
   --color-ok: var(--ft-ok);
   --color-ok-ink: var(--ft-ok-ink);
   --color-ok-soft: var(--ft-ok-soft);
+  --color-neutral: var(--ft-neutral);
 }
 
 html,

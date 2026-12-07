@@ -9,10 +9,9 @@ import { QuitDialog } from "./components/QuitGuard";
 import { CommandPalette } from "./components/CommandPalette";
 import { BottomNav, Logo, PlaceTabs, Rail } from "./components/Rail";
 import { useTouchTooltipReset } from "./components/charts";
-import Dashboard from "./pages/Dashboard";
+import Insights from "./pages/Insights";
 import Today from "./pages/Today";
 import Applications from "./pages/Applications";
-import Reports from "./pages/Reports";
 import Progress from "./pages/Progress";
 import Blocking from "./pages/Blocking";
 import History from "./pages/History";
@@ -153,9 +152,8 @@ export default function App() {
           <QuitDialog />
           {!isSubpage(page) && <PlaceTabs place={place} page={page} onPick={go} />}
           {page === "dashboard" && <Today />}
-          {page === "overview" && <Dashboard />}
+          {page === "overview" && <Insights />}
           {page === "applications" && <Applications />}
-          {page === "reports" && <Reports />}
           {page === "progress" && <Progress />}
           {page === "blocking" && <Blocking />}
           {page === "history" && <History />}
