@@ -3,7 +3,8 @@ import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import type { UnlockConfig } from "../lib/types";
 import { isPhone, usePlatform } from "../lib/platform";
-import { Button, Card, ErrorNote, Toggle, cx } from "./ui";
+import { Button, ErrorNote, FIELD, cx } from "./ui";
+import { RuleHead } from "./guardrails/RuleHead";
 
 const PHRASE = "I want to give up";
 const LEVELS = [
@@ -13,14 +14,14 @@ const LEVELS = [
 ] as const;
 
 /** Solve a LeetCode problem to open something Focus first blocks. Computers only. */
-export function SolveToUnlockCard() {
+export function SolveToUnlockRule() {
   const platform = usePlatform();
   const { data: s, reload } = useLoad(() => api.unlock(), [], 15000);
   const tracks = useLoad(() => api.challenges(), []);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<UnlockConfig | null>(null);
   const [phrase, setPhrase] = useState("");
-  const field = "rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
+  const field = cx(FIELD, "max-w-full");
   if (!s || platform === null || isPhone(platform)) return null;
   const c = s.config;
   const save = async (config: UnlockConfig, said?: string) => {
@@ -38,20 +39,16 @@ export function SolveToUnlockCard() {
     }
   };
   return (
-    <Card title="Solve to unlock">
-      <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
-        <p className="max-w-xl text-slate-600 dark:text-slate-300">
-          Opening something Focus first blocks gives you a LeetCode problem instead. Solve it within 20 minutes and that one app or site opens
-          for 10 minutes. On this computer only; usage limits, schedules and focus sessions stay as they are.
-        </p>
-        <Toggle label="Solve to unlock" checked={c.enabled} onChange={(enabled) => save({ ...c, enabled })} />
-      </div>
+    <div className="flex flex-col gap-2">
+      <RuleHead title="Solve to unlock" checked={c.enabled} onChange={(enabled) => save({ ...c, enabled })}>
+        Something Focus first blocks? Solve a LeetCode problem in 20 min and it opens for 10.
+      </RuleHead>
       <ErrorNote error={error} />
       {c.enabled && (
         <>
-          <fieldset className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+          <fieldset className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
             <legend className="sr-only">Difficulty</legend>
-            <span className="text-slate-500">Problems:</span>
+            <span className="text-muted">Problems:</span>
             {LEVELS.map(([level, label]) => {
               const on = c.difficulties.includes(level);
               const last = on && c.difficulties.length === 1;
@@ -83,7 +80,7 @@ export function SolveToUnlockCard() {
               ))}
             </select>
           </div>
-          <p className={cx("mt-3 text-sm", s.checker ? "text-slate-500" : "text-amber-700 dark:text-amber-400")}>
+          <p className={cx("text-xs", s.checker ? "text-muted" : "text-distraction-ink")}>
             {s.checker
               ? s.reason ?? `${s.left} unlock${s.left === 1 ? "" : "s"} left today.`
               : !s.extension
@@ -93,7 +90,7 @@ export function SolveToUnlockCard() {
         </>
       )}
       {pending && (
-        <div className="mt-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
+        <div className="rounded-2xl border border-line-strong bg-sunken p-3 text-sm">
           <p className="mb-2">
             Focus first is blocking now. Type <b>{PHRASE}</b> to change this.
           </p>
@@ -106,6 +103,6 @@ export function SolveToUnlockCard() {
           </div>
         </div>
       )}
-    </Card>
+    </div>
   );
 }

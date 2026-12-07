@@ -6,7 +6,8 @@ import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
 import type { FocusFirstConfig, FocusFirstStatus } from "../lib/types";
-import { Banner, Button, Card, ErrorNote, Meter, Toggle, cx } from "./ui";
+import { Banner, Button, ErrorNote, FIELD, Meter, cx } from "./ui";
+import { RuleHead } from "./guardrails/RuleHead";
 
 const HOURS = [30, 60, 90, 120, 180, 240, 360];
 
@@ -19,7 +20,7 @@ function stateText(s: FocusFirstStatus): string {
 }
 
 /** Focus first: block distracting apps and sites each day until the productive time is done. */
-export function FocusFirstCard() {
+export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
   const { data: s, reload } = useLoad(() => api.focusFirst(), [], 15000);
   const profiles = useLoad(() => api.profiles(), []);
   // Which devices it applies on: only worth asking with more than one.
@@ -35,6 +36,7 @@ export function FocusFirstCard() {
     try {
       await action();
       reload();
+      onChange?.();
     } catch (e) {
       const msg = String(e);
       if (msg.includes("I want to give up")) {
@@ -50,24 +52,31 @@ export function FocusFirstCard() {
 
   if (!s) return null;
   const pct = s.targetSecs ? Math.min(100, (s.productiveSecs / s.targetSecs) * 100) : 0;
-  const field = "rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
+  const field = cx(FIELD, "max-w-full");
 
   return (
-    <Card title="Focus first">
-      <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
-        <p className="max-w-xl text-slate-600 dark:text-slate-300">
-          Every day, distracting apps and websites stay blocked until you&apos;ve done your productive time (apps and sites
-          in productive categories, on any of your devices). Then the rest of the day is yours.
-        </p>
-        <Toggle label="Focus first" checked={s.config.enabled} onChange={(on) => save({ enabled: on })} />
-      </div>
+    <div className="flex flex-col gap-2">
+      <RuleHead title="Focus first" checked={s.config.enabled} onChange={(on) => save({ enabled: on })}>
+        Distractions stay blocked each day until you&apos;ve done {fmtDuration(s.targetSecs)} of productive time, on any device.
+      </RuleHead>
       <ErrorNote error={error} />
 
       {s.config.enabled && (
         <>
-          <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm">
-            <label className="flex items-center gap-2">
-              <span className="text-slate-500">Productive time first</span>
+          <Meter pct={pct} tone={s.blocking ? "focus" : "ok"} label={`${fmtDuration(s.productiveSecs)} of ${fmtDuration(s.targetSecs)} today`} />
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted">
+            <span className="tabular">
+              {fmtDuration(s.productiveSecs)} of {fmtDuration(s.targetSecs)} today
+            </span>
+            <span className={cx("flex items-center gap-1", s.blocking ? "text-focus-ink" : "text-ok-ink")}>
+              {s.blocking ? <Lock size={12} /> : <CheckCircle2 size={12} />}
+              {stateText(s)}
+            </span>
+          </div>
+
+          <div className="mt-1 flex flex-col gap-2 text-sm">
+            <label className="flex flex-wrap items-center gap-2">
+              <span className="text-muted">Productive time first</span>
               <select value={s.config.mins} onChange={(e) => save({ mins: Number(e.target.value) })} className={field}>
                 {HOURS.map((m) => (
                   <option key={m} value={m}>
@@ -76,8 +85,8 @@ export function FocusFirstCard() {
                 ))}
               </select>
             </label>
-            <label className="flex items-center gap-2">
-              <span className="text-slate-500">Blocks</span>
+            <label className="flex flex-wrap items-center gap-2">
+              <span className="text-muted">Blocks</span>
               <select value={s.profileId ?? ""} onChange={(e) => save({}, Number(e.target.value))} className={field}>
                 {profiles.data?.map((p) => (
                   <option key={p.id!} value={p.id!}>
@@ -93,9 +102,9 @@ export function FocusFirstCard() {
           </div>
 
           {(devices.data?.length ?? 0) > 1 && (
-            <div className="mt-3 text-sm">
+            <div className="text-sm">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-slate-500">Applies on</span>
+                <span className="text-muted">Applies on</span>
                 <label className="flex items-center gap-1.5">
                   <input type="radio" name="ff-devices" checked={s.config.devices.length === 0} onChange={() => save({ devices: [] })} />
                   All my devices
@@ -126,33 +135,20 @@ export function FocusFirstCard() {
                           }}
                         />
                         {d.name}
-                        {d.current && <span className="text-xs text-slate-500">(this device)</span>}
+                        {d.current && <span className="text-xs text-muted">(this device)</span>}
                       </label>
                     );
                   })}
                 </div>
               )}
               {!s.appliesToday && s.config.devices.length > 0 && !devices.data!.some((d) => d.current && s.config.devices.includes(d.id)) && (
-                <p className="mt-1.5 text-xs text-slate-500">Not on this device: nothing is blocked here.</p>
+                <p className="mt-1.5 text-xs text-muted">Not on this device: nothing is blocked here.</p>
               )}
             </div>
           )}
 
-          <div className="mt-4">
-            <div className="mb-1 flex items-center gap-2 text-sm">
-              {s.blocking ? <Lock size={14} className="text-rose-500" /> : <CheckCircle2 size={14} className="text-emerald-500" />}
-              <span className="font-medium">{stateText(s)}</span>
-              <span className="tabular ml-auto text-slate-500">
-                {fmtDuration(s.productiveSecs)} of {fmtDuration(s.targetSecs)}
-              </span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-              <div className={cx("h-full rounded-full", s.blocking ? "bg-indigo-500" : "bg-emerald-500")} style={{ width: `${Math.max(2, pct)}%` }} />
-            </div>
-          </div>
-
           {s.blocking && !pending && (
-            <div className="mt-3">
+            <div>
               <Button onClick={() => run((p) => api.skipFocusFirst(p ?? ""))}>Skip today</Button>
             </div>
           )}
@@ -160,8 +156,8 @@ export function FocusFirstCard() {
       )}
 
       {pending && (
-        <div className="mt-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
-          <p className="mb-2 text-slate-600 dark:text-slate-300">
+        <div className="rounded-2xl border border-line-strong bg-sunken p-3 text-sm">
+          <p className="mb-2 text-muted">
             Type <b>I want to give up</b> to continue. Focus first is there for the moments you&apos;d rather not.
           </p>
           <input value={phrase} onChange={(e) => setPhrase(e.target.value)} className={cx(field, "mb-2 w-full")} aria-label="Confirmation phrase" autoFocus />
@@ -175,6 +171,7 @@ export function FocusFirstCard() {
                 try {
                   await action(phrase);
                   reload();
+                  onChange?.();
                 } catch (e) {
                   setError(String(e));
                 }
@@ -186,7 +183,7 @@ export function FocusFirstCard() {
           </div>
         </div>
       )}
-    </Card>
+    </div>
   );
 }
 

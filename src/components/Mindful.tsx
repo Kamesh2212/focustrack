@@ -3,13 +3,14 @@ import { AppWindow, Globe, Wind } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import type { PauseConfig, UrgeSummary } from "../lib/types";
-import { Card, ErrorNote, Toggle, cx } from "./ui";
+import { Card, ErrorNote, FIELD, cx } from "./ui";
+import { RuleHead } from "./guardrails/RuleHead";
 
 /**
  * #32: a breathing pause before apps and websites in distracting categories.
  * The setting syncs to your other devices.
  */
-export function PauseCard() {
+export function PauseRule() {
   const { data: c, reload } = useLoad(() => api.pauseConfig(), []);
   const [error, setError] = useState<string | null>(null);
   if (!c) return null;
@@ -22,20 +23,16 @@ export function PauseCard() {
       setError(String(e));
     }
   };
-  const field = "rounded-md border border-line-strong bg-sunken px-2 py-1.5 text-sm";
+  const field = cx(FIELD, "max-w-full");
   return (
-    <Card title="Pause before distractions">
-      <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
-        <p className="max-w-xl text-muted">
-          Opening an app or website in a distracting category (Entertainment, Social Media, Gaming, or any category you mark
-          distracting) first shows a short breathing pause: do you really want to? Often the urge passes.
-        </p>
-        <Toggle label="Pause before distractions" checked={c.enabled} onChange={(enabled) => save({ enabled })} />
-      </div>
+    <div className="flex flex-col gap-2">
+      <RuleHead title="Pause before distractions" checked={c.enabled} onChange={(enabled) => save({ enabled })}>
+        A short breathing pause before games, social and entertainment.
+      </RuleHead>
       <ErrorNote error={error} />
       {c.enabled && (
-        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <label className="flex items-center gap-2">
+        <div className="mt-1 flex flex-col gap-2 text-sm">
+          <label className="flex flex-wrap items-center gap-2">
             <span className="text-muted">Pause for</span>
             <select value={c.secs} onChange={(e) => save({ secs: Number(e.target.value) })} className={field}>
               {[5, 10, 15, 20, 30].map((s) => (
@@ -45,7 +42,7 @@ export function PauseCard() {
               ))}
             </select>
           </label>
-          <label className="flex items-center gap-2">
+          <label className="flex flex-wrap items-center gap-2">
             <span className="text-muted">After opening anyway, no pause for</span>
             <select value={c.allowMins} onChange={(e) => save({ allowMins: Number(e.target.value) })} className={field}>
               {[5, 10, 15, 30, 60].map((m) => (
@@ -57,7 +54,7 @@ export function PauseCard() {
           </label>
         </div>
       )}
-    </Card>
+    </div>
   );
 }
 
