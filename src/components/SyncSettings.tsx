@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Cloud, CloudOff, Copy, Download, KeyRound, Laptop, Loader2, LockKeyhole, RefreshCw, Smartphone, Trash2 } from "lucide-react";
+import { Cloud, CloudOff, Copy, Download, KeyRound, Loader2, LockKeyhole, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
-import type { SyncDevice, SyncStatus } from "../lib/types";
+import { since } from "../lib/devices";
+import type { SyncStatus } from "../lib/types";
 import { Button, Card, ConfirmButton, ErrorNote, Toggle, cx } from "./ui";
+import { LinkedDevices } from "./devices/LinkedDevices";
 
 /** FocusTrack's hosted sync server (preview, on the project's own cloud server). */
 const DEFAULT_SERVER = "https://sync.140-238-91-202.sslip.io";
@@ -13,16 +15,6 @@ const field =
 
 /** Same look as `field`, sized by its own width class. */
 const inline = field.replace("w-full ", "");
-
-function since(t: string | null): string {
-  if (!t) return "never";
-  const ms = Date.now() - new Date(t.replace(" ", "T")).getTime();
-  if (Number.isNaN(ms)) return t;
-  if (ms < 60_000) return "just now";
-  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min ago`;
-  if (ms < 86_400_000) return `${Math.round(ms / 3_600_000)} h ago`;
-  return `${Math.round(ms / 86_400_000)} days ago`;
-}
 
 function StatusLine({ s }: { s: SyncStatus }) {
   if (s.state === "syncing")
@@ -170,97 +162,6 @@ function SignInForm({ status, onSignedIn }: { status: SyncStatus; onSignedIn: (r
           {busy ? (mode === "up" ? "Creating your encryption keys…" : "Signing in…") : mode === "up" ? "Create account and sync" : "Sign in and sync"}
         </button>
       </form>
-    </div>
-  );
-}
-
-function Devices({ onError }: { onError: (e: string) => void }) {
-  const { data, reload, loading } = useLoad(() => api.syncDevices(), []);
-  return (
-    <div>
-      <div className="mb-2 flex items-center justify-between">
-        <div className="text-sm font-medium">Devices on this account</div>
-        <button onClick={reload} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Refresh devices">
-          <RefreshCw size={14} className={cx(loading && "animate-spin")} />
-        </button>
-      </div>
-      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
-        {(data ?? []).map((d: SyncDevice) => (
-          <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-            <span className="relative text-slate-400">
-              {d.platform === "android" || d.platform === "ios" ? <Smartphone size={16} /> : <Laptop size={16} />}
-              <span
-                className={cx("absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-white dark:ring-slate-900", d.online ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600")}
-                title={d.online ? "Online" : "Offline"}
-              />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">
-                {d.name} {d.current && <span className="ml-1 rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">This device</span>}
-                {d.paused && <span className="ml-1 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-700 dark:bg-amber-950 dark:text-amber-300">Tracking paused</span>}
-                {d.syncDisabled && <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">Sync off</span>}
-              </div>
-              <div className="text-xs text-slate-500">
-                {d.platform} · FocusTrack {d.appVersion} · {d.online ? "online" : `last synced ${since(d.lastSeen)}`}
-                {d.lastActivity && ` · last activity ${since(d.lastActivity)}`}
-              </div>
-              {d.syncError && <div className="text-xs text-amber-600">Sync problem: {d.syncError}</div>}
-            </div>
-            {!d.current && (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  onClick={() =>
-                    api
-                      .syncDeviceControl(d.id, !d.paused, null)
-                      .then(reload)
-                      .catch((e) => onError(String(e)))
-                  }
-                  title="Applies the next time that device syncs"
-                >
-                  {d.paused ? "Resume tracking" : "Pause tracking"}
-                </Button>
-                {!d.syncDisabled && (
-                  <ConfirmButton
-                    label="Turn sync off"
-                    confirmLabel="Turn off (undo on that device)"
-                    onConfirm={() =>
-                      api
-                        .syncDeviceControl(d.id, null, false)
-                        .then(reload)
-                        .catch((e) => onError(String(e)))
-                    }
-                  />
-                )}
-                <ConfirmButton
-                  label="Delete data"
-                  confirmLabel="Delete its history"
-                  onConfirm={() =>
-                    api
-                      .syncDeleteHistory(null, d.id)
-                      .then(reload)
-                      .catch((e) => onError(String(e)))
-                  }
-                />
-                <ConfirmButton
-                  label="Remove"
-                  confirmLabel="Remove (its history stays)"
-                  onConfirm={() =>
-                    api
-                      .syncRemoveDevice(d.id)
-                      .then(reload)
-                      .catch((e) => onError(String(e)))
-                  }
-                />
-              </div>
-            )}
-          </li>
-        ))}
-        {data && data.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No devices yet.</li>}
-      </ul>
-      <p className="mt-1.5 text-xs text-slate-500">
-        Changes to another device apply the next time it syncs. Removing a device signs it out; its history stays
-        until you delete it with Delete data.
-      </p>
     </div>
   );
 }
@@ -516,7 +417,7 @@ export function SyncSettings() {
               </form>
             )}
           </div>
-          <Devices onError={setError} />
+          <LinkedDevices signedIn settingsLink={false} />
           <CloudData onDone={reload} />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
             <span className="max-w-xl text-xs text-slate-500">

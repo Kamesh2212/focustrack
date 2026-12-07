@@ -166,18 +166,21 @@ export function Button({
   variant = "secondary",
   disabled,
   title,
+  autoFocus,
 }: {
   children: ReactNode;
   onClick?: () => void;
   variant?: "primary" | "secondary" | "danger";
   disabled?: boolean;
   title?: string;
+  autoFocus?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      autoFocus={autoFocus}
       title={title}
       aria-label={title}
       className={cx(
@@ -192,13 +195,27 @@ export function Button({
   );
 }
 
-/** Two-step button: first click arms it, second click confirms. */
-export function ConfirmButton({ label, confirmLabel, onConfirm }: { label: string; confirmLabel: string; onConfirm: () => void }) {
+/**
+ * Two-step button: first click arms it, second click confirms. The confirm button takes focus, so screen
+ * readers announce it. `tone="danger"` gives the first button the distraction tone too.
+ */
+export function ConfirmButton({
+  label,
+  confirmLabel,
+  onConfirm,
+  tone = "secondary",
+}: {
+  label: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  tone?: "secondary" | "danger";
+}) {
   const [armed, setArmed] = useState(false);
   return armed ? (
-    <div className="flex items-center gap-2">
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
       <Button
         variant="danger"
+        autoFocus
         onClick={() => {
           setArmed(false);
           onConfirm();
@@ -209,7 +226,9 @@ export function ConfirmButton({ label, confirmLabel, onConfirm }: { label: strin
       <Button onClick={() => setArmed(false)}>Cancel</Button>
     </div>
   ) : (
-    <Button onClick={() => setArmed(true)}>{label}</Button>
+    <Button variant={tone} onClick={() => setArmed(true)}>
+      {label}
+    </Button>
   );
 }
 
