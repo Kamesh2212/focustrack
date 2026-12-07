@@ -7,6 +7,7 @@ import { SchedulesCard } from "../components/Schedules";
 import { PauseCard } from "../components/Mindful";
 import { SolveToUnlockCard } from "../components/SolveToUnlock";
 import { ProfileTiles } from "../components/guardrails/ProfileTiles";
+import { LimitsCard } from "../components/guardrails/LimitsCard";
 import { WeekStrip } from "../components/guardrails/WeekStrip";
 
 /** Guardrails (#121): what gets blocked, and when. Replaces the Blocking and Limits tabs. */
@@ -37,6 +38,7 @@ export default function Blocking() {
       <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-5 min-[1100px]:col-span-8">
           <ProfileTiles />
+          <LimitsCard />
         </div>
         <div className="flex min-w-0 flex-col gap-5 min-[1100px]:col-span-4">
           <SchedulesCard />
