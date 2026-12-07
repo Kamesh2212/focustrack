@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
 import { useLoad } from "../lib/hooks";
 import type { LimitStatus } from "../lib/types";
-import { Button, Card, Empty, ErrorNote, PageHeader } from "../components/ui";
+import { Button, Card, Dialog, Empty, ErrorNote, PageHeader } from "../components/ui";
 import { LimitEditor } from "../components/limits/LimitEditor";
 import { LimitRow } from "../components/limits/LimitRow";
 import { draftFrom, emptyDraft, type Draft } from "../components/limits/limit";
@@ -35,16 +35,18 @@ export default function Limits() {
       />
       <ErrorNote error={error ?? actionError} />
       {editor && (
-        <LimitEditor
-          key={editor.key}
-          initial={editor.draft}
-          existing={limits}
-          onCancel={() => setEditor(null)}
-          onDone={() => {
-            setEditor(null);
-            reload();
-          }}
-        />
+        <Dialog title={editor.draft.targetId === null ? "New limit" : "Edit limit"} onClose={() => setEditor(null)}>
+          <LimitEditor
+            key={editor.key}
+            initial={editor.draft}
+            existing={limits}
+            onCancel={() => setEditor(null)}
+            onDone={() => {
+              setEditor(null);
+              reload();
+            }}
+          />
+        </Dialog>
       )}
       <Card>
         {limits.length === 0 ? (

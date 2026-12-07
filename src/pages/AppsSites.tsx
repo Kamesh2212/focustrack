@@ -5,7 +5,7 @@ import { daySecs, filterItems, limitFor, mergeItems, type Show } from "../lib/ap
 import { addDays, rangeFor, today, type RangeKey } from "../lib/format";
 import { useLoad } from "../lib/hooks";
 import { isPhone, usePlatform } from "../lib/platform";
-import { ErrorNote, cx } from "../components/ui";
+import { Card, ErrorNote, cx } from "../components/ui";
 import { UnpairedNotice } from "../components/Pairing";
 import { hasSeveral, useDeviceFilter } from "../components/Devices";
 import { useBrowserStatus } from "../components/ExtensionStatus";
@@ -167,16 +167,24 @@ export default function AppsSites() {
         )}
         {editor && (
           <div ref={editorRef} className="min-w-0 min-[1100px]:col-span-12">
-            <LimitEditor
-              key={editor.key}
-              initial={editor.draft}
-              existing={limits.data ?? []}
-              onCancel={() => setEditor(null)}
-              onDone={() => {
-                setEditor(null);
-                limits.reload();
-              }}
-            />
+            <Card
+              title={
+                (limits.data ?? []).some((l) => l.targetType === editor.draft.targetType && l.targetId === editor.draft.targetId)
+                  ? "Edit limit"
+                  : "New limit"
+              }
+            >
+              <LimitEditor
+                key={editor.key}
+                initial={editor.draft}
+                existing={limits.data ?? []}
+                onCancel={() => setEditor(null)}
+                onDone={() => {
+                  setEditor(null);
+                  limits.reload();
+                }}
+              />
+            </Card>
           </div>
         )}
       </div>
