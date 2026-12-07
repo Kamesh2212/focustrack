@@ -11,11 +11,10 @@ import { BottomNav, Logo, PlaceTabs, Rail } from "./components/Rail";
 import { useTouchTooltipReset } from "./components/charts";
 import Insights from "./pages/Insights";
 import Today from "./pages/Today";
-import Applications from "./pages/Applications";
+import AppsSites from "./pages/AppsSites";
 import Progress from "./pages/Progress";
 import Blocking from "./pages/Blocking";
 import History from "./pages/History";
-import Websites from "./pages/Websites";
 import Limits from "./pages/Limits";
 import Focus from "./pages/Focus";
 import Study from "./pages/Study";
@@ -153,12 +152,11 @@ export default function App() {
           {!isSubpage(page) && <PlaceTabs place={place} page={page} onPick={go} />}
           {page === "dashboard" && <Today />}
           {page === "overview" && <Insights />}
-          {page === "applications" && <Applications />}
+          {page === "applications" && <AppsSites />}
           {page === "progress" && <Progress />}
           {page === "blocking" && <Blocking />}
           {page === "history" && <History />}
           {page === "settings" && <Settings onThemeChange={setTheme} />}
-          {page === "websites" && <Websites />}
           {page === "limits" && <Limits />}
           {page === "focus" && <Focus />}
           {page === "study" && <Study />}

@@ -95,7 +95,7 @@ export default function Insights() {
               action={
                 <span className="flex items-center gap-3">
                   {r.siteSecs > 0 && <span className="tabular text-xs text-muted">{fmtDuration(r.siteSecs)} total</span>}
-                  <SeeAll label="See all websites" onClick={() => openPage("websites")} />
+                  <SeeAll label="See all websites" onClick={() => openPage("applications")} />
                 </span>
               }
             >

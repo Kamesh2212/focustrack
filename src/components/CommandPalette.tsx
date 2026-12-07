@@ -43,7 +43,7 @@ async function loadCommands(): Promise<Command[]> {
     ...starts,
     ...limits.map((l) => ({ id: `limit:${l.id}`, label: `Edit ${l.label ?? l.name} limit`, hint: "Guardrails", run: () => openPage("limits") })),
     ...apps.map((a) => ({ id: `app:${a.id}`, label: a.name, hint: "App · Insights", searchOnly: true, run: () => openPage("applications") })),
-    ...sites.map((w) => ({ id: `site:${w.id}`, label: w.domain, hint: "Website · Insights", searchOnly: true, run: () => openPage("websites") })),
+    ...sites.map((w) => ({ id: `site:${w.id}`, label: w.domain, hint: "Website · Insights", searchOnly: true, run: () => openPage("applications") })),
   ];
 }
 

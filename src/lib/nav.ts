@@ -10,7 +10,6 @@ export type PageId =
   | "overview"
   | "reports"
   | "applications"
-  | "websites"
   | "history"
   | "blocking"
   | "limits"
@@ -43,8 +42,7 @@ export const PLACES: Place[] = [
     label: "Insights",
     tabs: [
       { id: "overview", label: "Overview" },
-      { id: "applications", label: "Apps" },
-      { id: "websites", label: "Websites" },
+      { id: "applications", label: "Apps & sites" },
       { id: "history", label: "Timeline" },
     ],
   },
@@ -73,6 +71,7 @@ const SUBPAGES = new Map<string, PlaceId>([["session", "today"]]);
 const ALIASES = new Map<string, PageId>([
   ["profile", "progress"],
   ["reports", "overview"],
+  ["websites", "applications"],
 ]);
 
 export function placeOf(page: PageId): Place {
