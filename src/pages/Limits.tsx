@@ -52,14 +52,14 @@ export default function Limits() {
         {limits.length === 0 ? (
           <Empty>No limits yet. Add one for an app or website you'd like to spend less time on.</Empty>
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800/60">
+          <ul className="divide-y divide-line">
             {limits.map((l) => (
               <LimitRow key={l.id} l={l} onEdit={() => openEdit(l)} onChange={() => { setActionError(null); reload(); }} onError={setActionError} />
             ))}
           </ul>
         )}
       </Card>
-      <p className="mt-3 text-xs text-slate-500">
+      <p className="mt-3 text-xs text-muted">
         {phone
           ? "A blocked app shows FocusTrack's block screen and goes to the home screen; websites are blocked by Website blocking on this phone. The phone app, emergency calls and Settings are never blocked. "
           : "Blocked apps are asked to close first (so you can save), then closed if they're still open; they're closed again if reopened. Websites are blocked by the FocusTrack browser extension. Windows tools, File Explorer and Task Manager are never blocked. "}

@@ -34,31 +34,33 @@ export function AmountPicker({ d, onChange }: { d: Draft; onChange: (d: Draft) =
             { value: "week", label: "Per week" },
           ]}
         />
-        <label className="flex items-center gap-1.5 text-[13px] text-muted">
-          <input
-            type="number"
-            min={0}
-            max={maxHours}
-            value={d.hours}
-            onChange={(e) => onChange({ ...d, hours: Math.max(0, Math.min(maxHours, Number(e.target.value) || 0)) })}
-            className={cx(FIELD, "w-16")}
-            aria-label="Hours"
-          />
-          h
-        </label>
-        <label className="flex items-center gap-1.5 text-[13px] text-muted">
-          <input
-            type="number"
-            min={0}
-            max={59}
-            step={5}
-            value={d.minutes}
-            onChange={(e) => onChange({ ...d, minutes: Math.max(0, Math.min(59, Number(e.target.value) || 0)) })}
-            className={cx(FIELD, "w-16")}
-            aria-label="Minutes"
-          />
-          m
-        </label>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-1.5 text-[13px] text-muted">
+            <input
+              type="number"
+              min={0}
+              max={maxHours}
+              value={d.hours}
+              onChange={(e) => onChange({ ...d, hours: Math.max(0, Math.min(maxHours, Number(e.target.value) || 0)) })}
+              className={cx(FIELD, "w-16")}
+              aria-label="Hours"
+            />
+            h
+          </label>
+          <label className="flex items-center gap-1.5 text-[13px] text-muted">
+            <input
+              type="number"
+              min={0}
+              max={59}
+              step={5}
+              value={d.minutes}
+              onChange={(e) => onChange({ ...d, minutes: Math.max(0, Math.min(59, Number(e.target.value) || 0)) })}
+              className={cx(FIELD, "w-16")}
+              aria-label="Minutes"
+            />
+            m
+          </label>
+        </div>
       </div>
       {d.period === "week" && <p className="mt-2 text-xs text-muted">A week runs Monday to Sunday.</p>}
       <div role="group" aria-label="Presets" className="mt-3 flex flex-wrap gap-1.5">
