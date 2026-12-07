@@ -120,7 +120,7 @@ export function PairBrowsers() {
   );
 }
 
-/** Websites page: an extension tried to connect without pairing. */
+/** Apps & sites page: an extension tried to connect without pairing. */
 export function UnpairedNotice() {
   const [show, setShow] = useState(false);
   useEffect(() => {
