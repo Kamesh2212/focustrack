@@ -9,6 +9,29 @@ const CHIP: Record<RangeKey, string> = { today: "Today", yesterday: "Yesterday",
 
 const FIELD = cx("h-8 rounded-full border border-line-strong bg-surface px-3 text-xs text-ink", FOCUS_RING);
 
+/** The range chips on their own, for pages that offer only some ranges. */
+export function RangeChips({ range, onRange, keys = KEYS }: { range: RangeKey; onRange: (k: RangeKey) => void; keys?: RangeKey[] }) {
+  return (
+    <div role="group" aria-label="Range" className="flex flex-wrap gap-1.5">
+      {keys.map((k) => (
+        <button
+          key={k}
+          type="button"
+          aria-pressed={k === range}
+          onClick={() => onRange(k)}
+          className={cx(
+            "h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors",
+            FOCUS_RING,
+            k === range ? "border-transparent bg-focus-soft font-semibold text-focus-ink" : "border-line-strong text-muted hover:text-ink",
+          )}
+        >
+          {CHIP[k]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Range chips, the two dates of a custom range, and the device filter. */
 export function InsightsRange({
   range,
@@ -29,23 +52,7 @@ export function InsightsRange({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div role="group" aria-label="Range" className="flex flex-wrap gap-1.5">
-        {KEYS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={k === range}
-            onClick={() => onRange(k)}
-            className={cx(
-              "h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors",
-              FOCUS_RING,
-              k === range ? "border-transparent bg-focus-soft font-semibold text-focus-ink" : "border-line-strong text-muted hover:text-ink",
-            )}
-          >
-            {CHIP[k]}
-          </button>
-        ))}
-      </div>
+      <RangeChips range={range} onRange={onRange} />
       {range === "custom" && (
         <div className="flex items-center gap-1.5 text-xs text-muted">
           <input

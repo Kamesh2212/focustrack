@@ -11,6 +11,7 @@ export type PageId =
   | "reports"
   | "applications"
   | "history"
+  | "devices"
   | "blocking"
   | "limits"
   | "progress"
@@ -44,6 +45,7 @@ export const PLACES: Place[] = [
       { id: "overview", label: "Overview" },
       { id: "applications", label: "Apps & sites" },
       { id: "history", label: "Timeline" },
+      { id: "devices", label: "Devices" },
     ],
   },
   {

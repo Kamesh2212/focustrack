@@ -7,10 +7,15 @@ describe("Insights navigation", () => {
   });
   it("has no Reports tab", () => {
     const ids = placeOf("overview").tabs.map((t) => t.id);
-    expect(ids).toEqual(["overview", "applications", "history"]);
+    expect(ids).toEqual(["overview", "applications", "history", "devices"]);
   });
-  it("labels the tabs Overview, Apps & sites, Timeline", () => {
-    expect(placeOf("overview").tabs.map((t) => t.label)).toEqual(["Overview", "Apps & sites", "Timeline"]);
+  it("labels the tabs Overview, Apps & sites, Timeline, Devices", () => {
+    expect(placeOf("overview").tabs.map((t) => t.label)).toEqual(["Overview", "Apps & sites", "Timeline", "Devices"]);
+  });
+  it("opens Devices from #devices, as the last Insights tab", () => {
+    expect(pageFrom("devices")).toBe("devices");
+    expect(placeOf("devices").id).toBe("insights");
+    expect(placeOf("devices").tabs.at(-1)?.id).toBe("devices");
   });
   it("opens Apps & sites from an old #websites address", () => {
     expect(pageFrom("websites")).toBe("applications");

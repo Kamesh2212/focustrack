@@ -15,6 +15,7 @@ import AppsSites from "./pages/AppsSites";
 import Progress from "./pages/Progress";
 import Blocking from "./pages/Blocking";
 import History from "./pages/History";
+import Devices from "./pages/Devices";
 import Limits from "./pages/Limits";
 import Focus from "./pages/Focus";
 import Study from "./pages/Study";
@@ -156,6 +157,7 @@ export default function App() {
           {page === "progress" && <Progress />}
           {page === "blocking" && <Blocking />}
           {page === "history" && <History />}
+          {page === "devices" && <Devices />}
           {page === "settings" && <Settings onThemeChange={setTheme} />}
           {page === "limits" && <Limits />}
           {page === "focus" && <Focus />}
