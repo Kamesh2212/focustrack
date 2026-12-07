@@ -130,11 +130,12 @@ function previewFor(id: number): BlockPreview {
 }
 
 let notes: Note[] = [
-  { id: 1, notebook: "Maths", title: "Limits", body: "lim x→0 sin(x)/x = 1\n\nSqueeze theorem proof: …", focusSessionId: 3, sessionLabel: "Study session", createdAt: `${today()} 09:20:00`, updatedAt: `${today()} 09:40:00` },
+  { id: 1, notebook: "Maths", title: "Limits", body: "A limit is the value a function approaches as the input approaches some point.\n\nSqueeze theorem: if g ≤ f ≤ h near a, and g and h share the limit L at a, then so does f.\n\n- [x] Redo exercise 2.3\n- [ ] Ask about epsilon-delta in class", focusSessionId: 3, sessionLabel: "Study session", createdAt: `${today()} 09:20:00`, updatedAt: `${today()} 09:40:00` },
+  { id: 4, notebook: "Maths", title: "Derivatives cheat sheet", body: "Chain rule, product rule, quotient rule.\n\n- [x] Memorise the chain rule\n- [ ] Practise quotient rule questions\n- [ ] Make flashcards", focusSessionId: null, sessionLabel: null, createdAt: `${addDays(today(), -2)} 10:00:00`, updatedAt: `${addDays(today(), -2)} 10:30:00` },
   { id: 2, notebook: "Physics", title: "Newton's laws", body: "1. Inertia\n2. F = ma\n3. Action–reaction", focusSessionId: null, sessionLabel: null, createdAt: `${today()} 08:00:00`, updatedAt: `${today()} 08:05:00` },
   { id: 3, notebook: "Quick notes", title: "Email Prof. about deadline", body: "Email Prof. about deadline", focusSessionId: null, sessionLabel: null, createdAt: `${today()} 11:00:00`, updatedAt: `${today()} 11:00:00` },
 ];
-let nextNoteId = 4;
+let nextNoteId = 5;
 
 let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
 let mockPairCode: string | null = null;
