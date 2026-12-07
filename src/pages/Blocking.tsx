@@ -41,7 +41,7 @@ export default function Blocking() {
           <LimitsCard />
         </div>
         <div className="flex min-w-0 flex-col gap-5 min-[1100px]:col-span-4">
-          <SchedulesCard />
+          <SchedulesCard onChange={sched.reload} />
           <FocusFirstCard />
           <SolveToUnlockCard />
           <PauseCard />
