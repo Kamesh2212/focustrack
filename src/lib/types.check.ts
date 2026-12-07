@@ -10,6 +10,7 @@ import type { AdminMode as GAdminMode } from "./bindings/AdminMode";
 import type { AppRef as GAppRef } from "./bindings/AppRef";
 import type { AppUsage as GAppUsage } from "./bindings/AppUsage";
 import type { BlockPreview as GBlockPreview } from "./bindings/BlockPreview";
+import type { AppSite as GAppSite } from "./bindings/AppSite";
 import type { BrowserStatus as GBrowserStatus } from "./bindings/BrowserStatus";
 import type { Category as GCategory } from "./bindings/Category";
 import type { CategoryUsage as GCategoryUsage } from "./bindings/CategoryUsage";
@@ -93,6 +94,7 @@ export type TypesMatchRust = [
   Check<Matches<UI.AppRef, GAppRef>>,
   Check<Matches<UI.AppUsage, GAppUsage>>,
   Check<Matches<UI.BlockPreview, GBlockPreview>>,
+  Check<Matches<UI.AppSite, GAppSite>>,
   Check<Matches<UI.BrowserStatus, GBrowserStatus>>,
   Check<Matches<UI.Category, GCategory>>,
   Check<Matches<UI.CategoryUsage, GCategoryUsage>>,

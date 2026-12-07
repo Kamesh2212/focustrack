@@ -706,6 +706,30 @@ pub fn send_test_notification(app: AppHandle) {
 
 // -------------------------------------------------------------- websites
 
+/// A phone app and the website it is the same service as (#118).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct AppSite {
+    /// Android package, e.g. `com.google.android.youtube`.
+    pub package: String,
+    /// The website's domain, e.g. `youtube.com`.
+    pub domain: String,
+}
+
+/// Which phone apps are the same service as which websites, so the
+/// Apps & sites page can show them as one row.
+#[tauri::command]
+pub fn get_app_sites() -> Vec<AppSite> {
+    crate::categories::APP_SITES
+        .iter()
+        .map(|(package, domain)| AppSite {
+            package: (*package).to_string(),
+            domain: (*domain).to_string(),
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub fn get_websites(
     state: State<'_, AppState>,
@@ -2203,4 +2227,18 @@ pub async fn sync_device_control(
         crate::sync::set_device_control(h, c, &id, pause_tracking, sync_enabled)
     })
     .await
+}
+
+#[cfg(test)]
+mod app_site_tests {
+    use super::*;
+
+    #[test]
+    fn app_sites_include_the_youtube_pair() {
+        let pairs = get_app_sites();
+        assert!(pairs
+            .iter()
+            .any(|p| p.package == "com.google.android.youtube" && p.domain == "youtube.com"));
+        assert_eq!(pairs.len(), crate::categories::APP_SITES.len());
+    }
 }

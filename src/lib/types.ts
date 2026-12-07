@@ -64,6 +64,12 @@ export interface SiteUsage {
   devices: DeviceSecs[];
 }
 
+/** A phone app and the website it is the same service as (#118). */
+export interface AppSite {
+  package: string;
+  domain: string;
+}
+
 export type LimitAction = "notify" | "block" | "warn_then_block";
 
 export interface LimitStatus {

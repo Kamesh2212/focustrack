@@ -362,6 +362,7 @@ pub fn run() {
             commands::set_website_tracking,
             commands::send_test_notification,
             commands::get_websites,
+            commands::get_app_sites,
             commands::set_website_category,
             commands::get_browser_status,
             commands::get_limits,

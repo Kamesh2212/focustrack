@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
+  AppSite,
   AppUsage,
   BrowserStatus,
   Category,
@@ -99,6 +100,7 @@ export const api = {
   exportCsv: (from: string, to: string, search: string, kind: HistoryKind) =>
     call<string>("export_csv", { from, to, search, kind }),
   websites: (from: string, to: string, device?: string) => call<SiteUsage[]>("get_websites", { from, to, device: device ?? null }),
+  appSites: () => call<AppSite[]>("get_app_sites"),
   setWebsiteCategory: (websiteId: number, categoryId: number | null) =>
     call<void>("set_website_category", { websiteId, categoryId }),
   browserStatus: () => call<BrowserStatus>("get_browser_status"),

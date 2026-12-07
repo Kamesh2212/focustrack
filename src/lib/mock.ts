@@ -49,6 +49,18 @@ const APPS: [number, string, string, number, number][] = [
   [6, "Steam", "steam.exe", 7, 70],
   [7, "Windows Explorer", "explorer.exe", 1, 12],
   [8, "Windows Terminal", "WindowsTerminal.exe", 3, 25],
+  // Phone apps that are also websites (#118): they sit on the phone only.
+  [9, "YouTube", "com.google.android.youtube", 5, 25],
+  [10, "Instagram", "com.instagram.android", 6, 18],
+];
+
+/** Android packages and the website each is the same service as (the backend's APP_SITES). */
+const APP_SITES: { package: string; domain: string }[] = [
+  { package: "com.google.android.youtube", domain: "youtube.com" },
+  { package: "com.instagram.android", domain: "instagram.com" },
+  { package: "com.zhiliaoapp.musically", domain: "tiktok.com" },
+  { package: "com.twitter.android", domain: "x.com" },
+  { package: "com.reddit.frontpage", domain: "reddit.com" },
 ];
 
 const SITES: [number, string, number, number][] = [
@@ -373,7 +385,9 @@ function appsFor(from: string, to: string): AppUsage[] {
       secs += appSecs(idx, d);
       sessions += 1 + Math.floor(hash(d + name) * 6);
     }
-    return { id, name, exeName, categoryId, category: cat.name, color: cat.color, kind: cat.kind, secs, sessions, members: [id], devices: splitByDevice(secs) };
+    const phoneOnly = exeName.startsWith("com.");
+    const devices = splitByDevice(secs).filter((d) => (d.platform === "android") === phoneOnly);
+    return { id, name, exeName, categoryId, category: cat.name, color: cat.color, kind: cat.kind, secs, sessions, members: [id], devices };
   });
   return out.sort((a, b) => b.secs - a.secs);
 }
@@ -717,6 +731,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return a.kind === "websites" ? siteHistory(a.from, a.to, a.search ?? "") : history(a.from, a.to, a.search ?? "");
       case "get_websites":
         return sitesFor(a.from, a.to);
+      case "get_app_sites":
+        return APP_SITES.map((p) => ({ ...p }));
       case "get_browser_status":
         return {
           serverRunning: true,
