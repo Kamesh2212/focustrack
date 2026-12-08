@@ -5,28 +5,26 @@ import { useLoad } from "../lib/hooks";
 import { since } from "../lib/devices";
 import { openPage } from "../lib/nav";
 import type { SyncStatus } from "../lib/types";
-import { Button, ConfirmButton, ErrorNote, Toggle, cx } from "./ui";
+import { Button, ConfirmButton, ErrorNote, FIELD, Toggle, cx } from "./ui";
 import { SELECT, SettingBlock, SettingRow } from "./settings/shared";
 
 /** FocusTrack's hosted sync server (preview, on the project's own cloud server). */
 const DEFAULT_SERVER = "https://sync.140-238-91-202.sslip.io";
 
-const field =
-  "w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
+const field = cx(FIELD, "w-full mt-1");
 
 
 function StatusLine({ s }: { s: SyncStatus }) {
   if (s.state === "syncing")
     return (
-      <span className="inline-flex items-center gap-1.5 text-indigo-600">
+      <span className="inline-flex items-center gap-1.5 text-focus-ink">
         <Loader2 size={14} className="animate-spin" /> Syncing…
       </span>
     );
-  if (s.state === "error")
-    return <span className="text-amber-600">Couldn't sync — will retry. {s.lastError}</span>;
-  if (!s.enabled) return <span className="text-slate-500">Sync is paused on this device.</span>;
+  if (s.state === "error") return <span className="text-distraction-ink">Couldn't sync — will retry. {s.lastError}</span>;
+  if (!s.enabled) return <span className="text-muted">Sync is paused on this device.</span>;
   return (
-    <span className="text-slate-600 dark:text-slate-300">
+    <span className="text-muted">
       Synced {since(s.lastSync)}
       {s.pending > 0 && ` · ${s.pending} change${s.pending === 1 ? "" : "s"} waiting`}
     </span>
@@ -37,17 +35,17 @@ function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
   return (
-    <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">
-      <div className="mb-1 flex items-center gap-2 font-medium text-amber-900 dark:text-amber-200">
+    <div className="rounded-[14px] border border-distraction/40 bg-distraction-soft p-4">
+      <div className="mb-1 flex items-center gap-2 font-medium text-distraction-ink">
         <KeyRound size={16} /> Save your recovery key
       </div>
-      <p className="mb-3 text-sm text-amber-900/80 dark:text-amber-200/80">
+      <p className="mb-3 text-sm text-ink">
         Your data is encrypted with a key only your devices know. If you forget your password, this key is the{" "}
         <b>only</b> way to read your synced history. FocusTrack can't recover it for you. Write it down or keep it in a
         password manager.
       </p>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <code className="select-all break-all rounded bg-white px-2 py-1.5 font-mono text-sm dark:bg-slate-900">{value}</code>
+        <code className="select-all break-all rounded-lg bg-canvas px-2 py-1.5 font-mono text-sm text-ink">{value}</code>
         <Button
           onClick={() => {
             navigator.clipboard?.writeText(value).then(() => setCopied(true));
@@ -98,14 +96,14 @@ function SignInForm({ status, onSignedIn }: { status: SyncStatus; onSignedIn: (r
   };
 
   return (
-    <div className="max-w-md">
-      <div className="mb-3 inline-flex rounded-lg bg-slate-100 p-0.5 text-sm dark:bg-slate-800">
+    <div className="min-w-0 max-w-md">
+      <div className="mb-3 inline-flex rounded-[10px] bg-sunken p-0.5 text-sm">
         {(["in", "up"] as const).map((m) => (
           <button
             key={m}
             type="button"
             onClick={() => setMode(m)}
-            className={cx("rounded-md px-3 py-1", mode === m && "bg-white shadow-sm dark:bg-slate-900")}
+            className={cx("rounded-lg px-3 py-1", mode === m ? "bg-surface text-ink shadow-sm" : "text-muted")}
           >
             {m === "in" ? "Sign in" : "Create account"}
           </button>
@@ -119,11 +117,11 @@ function SignInForm({ status, onSignedIn }: { status: SyncStatus; onSignedIn: (r
         }}
       >
         <label className="block text-sm">
-          <span className="text-slate-500">Email</span>
+          <span className="text-muted">Email</span>
           <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={field} required />
         </label>
         <label className="block text-sm">
-          <span className="text-slate-500">Password{mode === "up" && " (at least 10 characters)"}</span>
+          <span className="text-muted">Password{mode === "up" && " (at least 10 characters)"}</span>
           <input
             type="password"
             autoComplete={mode === "up" ? "new-password" : "current-password"}
@@ -135,18 +133,18 @@ function SignInForm({ status, onSignedIn }: { status: SyncStatus; onSignedIn: (r
         </label>
         {mode === "up" && (
           <label className="block text-sm">
-            <span className="text-slate-500">Confirm password</span>
+            <span className="text-muted">Confirm password</span>
             <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={field} required />
           </label>
         )}
         <label className="block text-sm">
-          <span className="text-slate-500">Name for this device</span>
+          <span className="text-muted">Name for this device</span>
           <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={field} required />
         </label>
         <details className="text-sm">
-          <summary className="cursor-pointer text-slate-500">Server</summary>
+          <summary className="cursor-pointer text-muted">Server</summary>
           <input value={server} onChange={(e) => setServer(e.target.value)} className={cx(field, "mt-1.5 font-mono")} />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-muted">
             FocusTrack&apos;s sync server is filled in. To use one you run yourself, enter its address: an <code>https://</code>{" "}
             address, or on your home network e.g. <code>http://192.168.1.20:8787</code>.
           </p>
@@ -155,7 +153,7 @@ function SignInForm({ status, onSignedIn }: { status: SyncStatus; onSignedIn: (r
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+          className="inline-flex h-9 items-center gap-2 rounded-xl border border-focus bg-focus px-3.5 text-[13px] font-semibold text-on-focus hover:brightness-110 disabled:opacity-50"
         >
           {busy && <Loader2 size={14} className="animate-spin" />}
           {busy ? (mode === "up" ? "Creating your encryption keys…" : "Signing in…") : mode === "up" ? "Create account and sync" : "Sign in and sync"}
@@ -279,8 +277,8 @@ export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRet
       <SettingBlock title="Sign in" keywords="account sign in create sync encrypted">
         <div className="py-4">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
-            <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+          <div className="min-w-0 space-y-3 text-sm text-muted">
+            <div className="flex items-center gap-2 font-medium text-ink">
               <CloudOff size={16} /> Sync is off
             </div>
             {s.state === "signed_out" && <ErrorNote error={s.lastError} />}
@@ -288,10 +286,10 @@ export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRet
               Sign in to see your screen time from all your devices in one place. Each device keeps tracking on its own
               and syncs about once a minute when it's online.
             </p>
-            <div className="flex gap-2.5 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50">
-              <LockKeyhole size={16} className="mt-0.5 shrink-0 text-emerald-600" />
+            <div className="flex gap-2.5 rounded-[14px] bg-sunken p-3">
+              <LockKeyhole size={16} className="mt-0.5 shrink-0 text-ok" />
               <div>
-                <b>End-to-end encrypted.</b> Your devices encrypt everything before it leaves this computer; the server
+                <b className="text-ink">End-to-end encrypted.</b> Your devices encrypt everything before it leaves this computer; the server
                 can't read it. Synced: app names, website domains (never full addresses), times and durations, focus
                 sessions, limits, goals, blocking profiles and the categories you pick. Never: keystrokes, window contents, notes or private browsing.
               </div>

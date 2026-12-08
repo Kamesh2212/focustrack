@@ -136,6 +136,11 @@ describe("account and sync, signed out", () => {
     expect(html).toContain("data-setting-block");
   });
 
+  it("uses only design tokens, no legacy colour classes", () => {
+    for (const html of [render(), render({ s: signedOut }), render({ initial: { recoveryKey: "K", note: "n", error: "e", renaming: "x" } })])
+      expect(html).not.toMatch(/(^|[^a-z])(slate|indigo|emerald|rose|amber)-/);
+  });
+
   it("treats a server sign-out as signed out", () => {
     expect(render({ s: { ...signedIn, state: "signed_out", lastError: "session ended" } })).toContain("session ended");
   });
