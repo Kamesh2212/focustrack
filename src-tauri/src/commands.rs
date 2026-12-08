@@ -931,29 +931,7 @@ pub fn set_limit(
 #[tauri::command]
 pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
-    let day = crate::clock::limit_day(&conn, Local::now().naive_local()).map_err(err)?;
-    let per_day = db::load_settings(&conn).map_err(err)?.overrides_per_day;
-    crate::limits::override_limit(&conn, id, &day, per_day)?;
-    // Unblock right away rather than waiting for the next limits check.
-    let key = limits::target_key(&conn, id).map_err(err)?;
-    if let Some(k) = key {
-        // The limit's own app or site and its group's (#6).
-        let group = limits::current_status(&conn, Local::now().naive_local())
-            .ok()
-            .and_then(|all| all.into_iter().find(|l| l.id == id));
-        let mut apps: Vec<String> = vec![k.to_ascii_lowercase()];
-        let mut sites: Vec<String> = vec![k.to_ascii_lowercase()];
-        if let Some(l) = group {
-            apps.extend(l.app_targets().into_iter().map(|t| t.exe));
-            sites.extend(l.site_keys());
-        }
-        if let Ok(mut b) = state.shared.app_blocks.lock() {
-            b.limit.retain(|(t, _)| !apps.contains(&t.exe));
-        }
-        if let Ok(mut b) = state.shared.blocklist.lock() {
-            b.retain(|d| !sites.contains(d));
-        }
-    }
+    limits::extend(&conn, &state.shared, id, crate::clock::now())?;
     Ok(())
 }
 

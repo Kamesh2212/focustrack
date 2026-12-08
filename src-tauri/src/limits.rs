@@ -423,13 +423,7 @@ fn own_target_secs(
 
 /// Extends a limit by 15 minutes for today, if overrides remain.
 pub fn override_limit(conn: &Connection, id: i64, day: &str, per_day: i64) -> Result<(), String> {
-    let used: i64 = conn
-        .query_row(
-            "SELECT COALESCE(SUM(count), 0) FROM limit_overrides WHERE day = ?1",
-            params![day],
-            |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
+    let used = overrides_used(conn, day)?;
     if used >= per_day {
         return Err(if per_day == 0 {
             "Extending limits is turned off in Settings".into()
@@ -453,6 +447,76 @@ pub fn override_limit(conn: &Connection, id: i64, day: &str, per_day: i64) -> Re
     )
     .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// How many 15-minute extensions were used on `day`, over all limits.
+pub fn overrides_used(conn: &Connection, day: &str) -> Result<i64, String> {
+    conn.query_row(
+        "SELECT COALESCE(SUM(count), 0) FROM limit_overrides WHERE day = ?1",
+        params![day],
+        |r| r.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Extensions left today and the number allowed per day (Settings).
+pub fn extensions_left(conn: &Connection, now: NaiveDateTime) -> Result<(i64, i64), String> {
+    let day = crate::clock::limit_day(conn, now).map_err(|e| e.to_string())?;
+    let per_day = db::load_settings(conn)
+        .map_err(|e| e.to_string())?
+        .overrides_per_day;
+    Ok(((per_day - overrides_used(conn, &day)?).max(0), per_day))
+}
+
+/// Adds 15 minutes to limit `id` for today (the app's button and the blocked
+/// page's, #125) and unblocks it right away rather than waiting for the next
+/// limits check. Returns the extensions left today.
+pub fn extend(
+    conn: &Connection,
+    shared: &Shared,
+    id: i64,
+    now: NaiveDateTime,
+) -> Result<i64, String> {
+    let day = crate::clock::limit_day(conn, now).map_err(|e| e.to_string())?;
+    let per_day = db::load_settings(conn)
+        .map_err(|e| e.to_string())?
+        .overrides_per_day;
+    override_limit(conn, id, &day, per_day)?;
+    if let Some(k) = target_key(conn, id).map_err(|e| e.to_string())? {
+        // The limit's own app or site and its group's (#6).
+        let group = current_status(conn, now)
+            .ok()
+            .and_then(|all| all.into_iter().find(|l| l.id == id));
+        let mut apps: Vec<String> = vec![k.to_ascii_lowercase()];
+        let mut sites: Vec<String> = vec![k.to_ascii_lowercase()];
+        if let Some(l) = group {
+            apps.extend(l.app_targets().into_iter().map(|t| t.exe));
+            sites.extend(l.site_keys());
+        }
+        if let Ok(mut b) = shared.app_blocks.lock() {
+            b.limit.retain(|(t, _)| !apps.contains(&t.exe));
+        }
+        if let Ok(mut b) = shared.blocklist.lock() {
+            b.retain(|d| !sites.contains(d));
+        }
+    }
+    Ok((per_day - overrides_used(conn, &day)?).max(0))
+}
+
+/// The blocking limit that covers a website: its own site or a group member,
+/// or a parent domain of either. A used-up one wins (#125).
+pub fn limit_for_site<'a>(all: &'a [LimitStatus], domain: &str) -> Option<&'a LimitStatus> {
+    let domain = domain.to_ascii_lowercase();
+    let covers = |l: &&LimitStatus| {
+        l.enabled
+            && l.blocks()
+            && l.site_keys()
+                .iter()
+                .any(|k| domain == *k || domain.ends_with(&format!(".{k}")))
+    };
+    let mut hits = all.iter().filter(covers);
+    let first = hits.clone().next();
+    hits.find(|l| l.exceeded()).or(first)
 }
 
 /// When each blocking limit starts being enforced: immediately for `block`,
@@ -1380,5 +1444,80 @@ mod tests {
             0
         );
         assert_eq!(warned(&conn), 0);
+    }
+
+    #[test]
+    fn limit_for_site_finds_the_blocking_limit_for_a_domain() {
+        let yt = limit("website", 100, 3600, "block");
+        assert_eq!(
+            limit_for_site(std::slice::from_ref(&yt), "youtube.com").map(|l| l.id),
+            Some(7)
+        );
+        assert!(
+            limit_for_site(std::slice::from_ref(&yt), "m.YouTube.com").is_some(),
+            "a subdomain"
+        );
+        assert!(
+            limit_for_site(std::slice::from_ref(&yt), "notyoutube.com").is_none(),
+            "a look-alike"
+        );
+        assert!(limit_for_site(std::slice::from_ref(&yt), "youtube.co").is_none());
+        let notify = limit("website", 4000, 3600, "notify");
+        assert!(limit_for_site(&[notify], "youtube.com").is_none());
+        let mut off = yt.clone();
+        off.enabled = false;
+        assert!(limit_for_site(&[off], "youtube.com").is_none());
+        // An app limit only covers sites through its group (#6).
+        let mut group = limit("app", 100, 3600, "warn_then_block");
+        group.id = 8;
+        group.key = "steam.exe".into();
+        group.members = vec![LimitMember {
+            kind: "website".into(),
+            key: "reddit.com".into(),
+        }];
+        assert_eq!(
+            limit_for_site(std::slice::from_ref(&group), "old.reddit.com").map(|l| l.id),
+            Some(8)
+        );
+        assert!(limit_for_site(std::slice::from_ref(&group), "steam.exe").is_none());
+        // A used-up limit wins over one that still has time.
+        let mut done = limit("website", 4000, 3600, "block");
+        done.id = 9;
+        assert_eq!(
+            limit_for_site(&[yt.clone(), done], "youtube.com").map(|l| l.id),
+            Some(9)
+        );
+        assert_eq!(limit_for_site(&[yt], "youtube.com").map(|l| l.id), Some(7));
+    }
+
+    #[test]
+    fn extend_adds_time_unblocks_and_stops_at_the_daily_cap() {
+        let conn = db::open_in_memory().unwrap();
+        let t = crate::clock::now();
+        let yt = db::get_or_create_website(&conn, "youtube.com", t).unwrap();
+        conn.execute(
+            "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, action) VALUES ('website', ?1, 60, 'block')",
+            params![yt],
+        )
+        .unwrap();
+        let id = conn.last_insert_rowid();
+        db::set_setting(&conn, "overrides_per_day", "1").unwrap();
+        let shared = Shared::new(false, 300);
+        shared
+            .blocklist
+            .lock()
+            .unwrap()
+            .extend(["youtube.com".to_string(), "x.com".to_string()]);
+        assert_eq!(extensions_left(&conn, t).unwrap(), (1, 1));
+
+        assert_eq!(extend(&conn, &shared, id, t).unwrap(), 0);
+        assert_eq!(*shared.blocklist.lock().unwrap(), vec!["x.com".to_string()]);
+        assert_eq!(
+            current_status(&conn, t).unwrap()[0].extra_secs,
+            OVERRIDE_SECS
+        );
+        assert_eq!(extensions_left(&conn, t).unwrap(), (0, 1));
+        let again = extend(&conn, &shared, id, t).unwrap_err();
+        assert!(again.contains("all 1 extension"), "{again}");
     }
 }
