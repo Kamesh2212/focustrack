@@ -146,7 +146,7 @@ export default function App() {
         </button>
       </header>
       <Rail current={place.id} onPick={pick} paused={paused} note={note} />
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1352px] px-4 py-5 md:px-10 md:py-6">
           <UpdateBanner />
           <InterruptionNotice />
