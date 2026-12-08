@@ -64,6 +64,12 @@ export interface SiteUsage {
   devices: DeviceSecs[];
 }
 
+/** A phone app and the website it is the same service as (#118). */
+export interface AppSite {
+  package: string;
+  domain: string;
+}
+
 export type LimitAction = "notify" | "block" | "warn_then_block";
 
 export interface LimitStatus {
@@ -509,6 +515,8 @@ export interface Streak {
   days: number;
   best: number;
   available: boolean;
+  /** The last 21 days, oldest first (the last is today): did each qualify? */
+  recent: boolean[];
 }
 
 export interface Achievement {

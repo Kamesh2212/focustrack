@@ -1,4 +1,4 @@
-import type { EndEarly } from "../../lib/types";
+import type { EndEarly, Profile } from "../../lib/types";
 
 /** Categories a blocking profile can block. */
 export const ALL_CATEGORIES = ["Gaming", "Entertainment", "Social Media", "Communication", "Productivity", "Study", "Education", "Development", "Other"];
@@ -10,5 +10,41 @@ export const END_EARLY_TEXT: Record<EndEarly, string> = {
   strict: "Ending early needs a request, a 1-minute wait and a typed confirmation",
 };
 
-/** Text inputs and selects in session forms. */
-export const FIELD = "rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
+/** A new profile's starting point. */
+export function newProfile(): Profile {
+  return {
+    id: null,
+    name: "",
+    mode: "block",
+    categories: ["Gaming", "Entertainment", "Social Media"],
+    apps: [],
+    sites: [],
+    unblockOnBreaks: false,
+    endEarly: "confirm",
+    builtin: false,
+  };
+}
+
+/** Why the profile can't be saved yet, or null. */
+export function profileError(p: Profile): string | null {
+  return p.name.trim() ? null : "Give the profile a name.";
+}
+
+/** Turns a category on or off. */
+export function toggleCategory(p: Profile, c: string): Profile {
+  return { ...p, categories: p.categories.includes(c) ? p.categories.filter((x) => x !== c) : [...p.categories, c] };
+}
+
+/**
+ * Adds what someone typed: an app when it ends in `.exe` or is an installed app's exe name (lower case),
+ * otherwise a website, reduced to its domain ("https://www.reddit.com/r/x" is "reddit.com").
+ */
+export function addProfileItem(p: Profile, text: string, installedExes: string[]): Profile {
+  const raw = text.trim().toLowerCase();
+  if (!raw) return p;
+  if (raw.endsWith(".exe") || installedExes.includes(raw)) {
+    return p.apps.includes(raw) ? p : { ...p, apps: [...p.apps, raw] };
+  }
+  const site = raw.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+  return !site || p.sites.includes(site) ? p : { ...p, sites: [...p.sites, site] };
+}

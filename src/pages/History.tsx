@@ -1,110 +1,118 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Download, Search } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
-import { addDays, clock, dayLabel, fmtDuration, today } from "../lib/format";
-import type { HistoryKind, SessionRow } from "../lib/types";
-import { Button, Card, DateInput, Empty, ErrorNote, PageHeader, Segmented } from "../components/ui";
+import { rangeFor, type RangeKey } from "../lib/format";
+import { categoriesOf, groupByDay, hourBounds } from "../lib/timeline";
+import type { HistoryKind } from "../lib/types";
+import { Button, Card, Empty, ErrorNote, cx } from "../components/ui";
+import { InsightsRange } from "../components/insights/InsightsRange";
+import { FOCUS_RING } from "../components/insights/shared";
+import { WeekLanes } from "../components/timeline/WeekLanes";
+import { DayList } from "../components/timeline/DayList";
 
-function groupByDay(rows: SessionRow[]): [string, SessionRow[]][] {
-  const map = new Map<string, SessionRow[]>();
-  for (const r of rows) map.set(r.day, [...(map.get(r.day) ?? []), r]);
-  return [...map.entries()];
-}
+const KINDS: { value: HistoryKind; label: string }[] = [
+  { value: "apps", label: "Apps" },
+  { value: "websites", label: "Websites" },
+];
+const CONTROL = "h-9 rounded-xl border border-line-strong bg-surface text-sm text-ink";
+const LIMIT = 500;
 
+/** Insights › Timeline: the week as day lanes, and the selected day's sessions. */
 export default function History() {
-  const [from, setFrom] = useState(addDays(today(), -6));
-  const [to, setTo] = useState(today());
-  const [query, setQuery] = useState("");
+  const [range, setRange] = useState<RangeKey>("7d");
+  const [custom, setCustom] = useState(rangeFor("7d"));
+  const { from, to } = rangeFor(range, custom);
   const [kind, setKind] = useState<HistoryKind>("apps");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { data, error, loading } = useLoad(() => api.history(from, to, query, kind), [from, to, query, kind]);
 
+  const categories = useMemo(() => categoriesOf(data ?? []), [data]);
+  const cat = categories.includes(category) ? category : "";
+  const shown = useMemo(() => (data ?? []).filter((r) => !cat || r.category === cat), [data, cat]);
+  const days = useMemo(() => groupByDay(shown), [shown]);
+  const bounds = useMemo(() => hourBounds(shown), [shown]);
+  const selected = days.find(([d]) => d === picked) ?? days[0];
+
   const exportCsv = async () => {
     try {
-      const path = await api.exportCsv(from, to, query, kind);
-      setNotice(`Exported to ${path}`);
+      setNotice(`Exported to ${await api.exportCsv(from, to, query, kind)}`);
     } catch (e) {
       setNotice(`Export failed: ${e}`);
     }
   };
 
   return (
-    <>
-      <PageHeader
-        title="History"
-        subtitle="Every recorded application and website session. Filter by date, name or category."
-        actions={
-          <Button variant="primary" onClick={exportCsv}>
-            <Download size={15} /> Export CSV
-          </Button>
-        }
-      />
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div role="group" aria-label="Show" className="flex gap-1 rounded-full bg-surface p-1">
+          {KINDS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              aria-pressed={o.value === kind}
+              onClick={() => setKind(o.value)}
+              className={cx(
+                "h-8 whitespace-nowrap rounded-full px-3 text-xs transition-colors",
+                FOCUS_RING,
+                o.value === kind ? "bg-focus-soft font-semibold text-focus-ink" : "text-muted hover:text-ink",
+              )}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <label className={cx(CONTROL, "flex min-w-[180px] flex-1 items-center gap-2 px-3.5")}>
+          <Search size={15} className="shrink-0 text-muted" aria-hidden />
+          <input
+            aria-label="Filter by name"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Filter by name"
+            className={cx("min-w-0 flex-1 rounded bg-transparent outline-none placeholder:text-muted", FOCUS_RING)}
+          />
+        </label>
+        <select
+          aria-label="Category"
+          value={cat}
+          onChange={(e) => setCategory(e.target.value)}
+          className={cx(CONTROL, "min-w-0 max-w-full px-3", FOCUS_RING)}
+        >
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <InsightsRange range={range} onRange={setRange} custom={custom} onCustom={setCustom} devices={undefined} device="" onDevice={() => {}} />
+        <Button onClick={exportCsv}>
+          <Download size={15} aria-hidden /> Export CSV
+        </Button>
+      </header>
       <ErrorNote error={error} />
       {notice && (
-        <div className="mb-4 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+        <div role="status" className="rounded-2xl bg-focus-soft px-4 py-3 text-sm text-focus-ink">
           {notice}
         </div>
       )}
-      <Card>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Segmented<HistoryKind>
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: "apps", label: "Applications" },
-              { value: "websites", label: "Websites" },
-            ]}
-          />
-          <div className="flex items-center gap-1.5 text-sm">
-            <DateInput value={from} max={to} onChange={setFrom} />
-            <span className="text-slate-400">to</span>
-            <DateInput value={to} max={today()} onChange={setTo} />
-          </div>
-          <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 dark:border-slate-700">
-            <Search size={15} className="text-slate-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={kind === "apps" ? "Filter by application or category" : "Filter by website or category"}
-              className="w-full bg-transparent text-sm outline-none"
-            />
-          </label>
-        </div>
 
-        {!data?.length ? (
+      {!selected ? (
+        <Card>
           <Empty>{loading ? "Loading…" : "No sessions match these filters."}</Empty>
-        ) : (
-          <div className="space-y-6">
-            {groupByDay(data).map(([day, rows]) => (
-              <div key={day}>
-                <div className="mb-2 flex items-baseline justify-between border-b border-slate-200 pb-1.5 dark:border-slate-800">
-                  <h3 className="text-sm font-semibold">
-                    {new Date(day + "T00:00").toLocaleDateString(undefined, { weekday: "long" })}, {dayLabel(day)}
-                  </h3>
-                  <span className="tabular text-xs text-slate-500">
-                    {fmtDuration(rows.reduce((s, r) => s + r.secs, 0))} · {rows.length} sessions
-                  </span>
-                </div>
-                <ul className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {rows.map((r) => (
-                    <li key={r.id} className="flex items-center gap-3 py-1.5 text-sm">
-                      <span className="tabular w-24 shrink-0 text-slate-500">
-                        {clock(r.start)}–{clock(r.end)}
-                      </span>
-                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: r.color }} />
-                      <span className="truncate font-medium">{r.appName}</span>
-                      <span className="hidden truncate text-xs text-slate-400 sm:inline">{r.category}</span>
-                      <span className="tabular ml-auto shrink-0">{fmtDuration(r.secs)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {data.length >= 500 && <p className="text-center text-xs text-slate-500">Showing the latest 500 sessions. Narrow the dates to see more.</p>}
-          </div>
-        )}
-      </Card>
-    </>
+        </Card>
+      ) : (
+        <>
+          <WeekLanes days={days} bounds={bounds} selected={selected[0]} onSelect={setPicked} />
+          <DayList day={selected[0]} rows={selected[1]} />
+          {data && data.length >= LIMIT && (
+            <p className="text-center text-xs text-muted">Showing the latest {LIMIT} sessions. Narrow the dates to see more.</p>
+          )}
+        </>
+      )}
+    </div>
   );
 }

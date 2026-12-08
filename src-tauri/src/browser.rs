@@ -445,6 +445,20 @@ const ROUTES: &[Route] = &[
         max_body: 4 * KIB,
         run: urge,
     },
+    Route {
+        method: Method::Post,
+        path: "/v1/blocked",
+        access: Access::Paired,
+        max_body: 4 * KIB,
+        run: blocked,
+    },
+    Route {
+        method: Method::Post,
+        path: "/v1/extend",
+        access: Access::Paired,
+        max_body: 4 * KIB,
+        run: extend,
+    },
 ];
 
 /// A paired browser's request (#16)? Otherwise the answer to give: 403
@@ -751,6 +765,56 @@ fn urge(c: &Call) -> Reply {
     Reply::json(&serde_json::json!({ "ok": true }))
 }
 
+/// #125: the blocked page asks which limit closed a site (only its domain is
+/// sent) and how many +15 min are left today.
+fn blocked(c: &Call) -> Reply {
+    site_reply(c, |conn, domain| {
+        let t = now();
+        let all = crate::limits::current_status(conn, t).map_err(|e| e.to_string())?;
+        let (left, per_day) = crate::limits::extensions_left(conn, t)?;
+        let limit = crate::limits::limit_for_site(&all, &domain).map(|l| {
+            serde_json::json!({
+                "name": l.display_name(),
+                "limitSecs": l.allowed_secs(),
+                "period": l.period,
+                "reach": l.reach,
+            })
+        });
+        Ok(serde_json::json!({ "limit": limit, "extensionsLeft": left, "perDay": per_day }))
+    })
+}
+
+/// #125: +15 min from the blocked page, the same as the app's button.
+fn extend(c: &Call) -> Reply {
+    site_reply(c, |conn, domain| {
+        let t = now();
+        let all = crate::limits::current_status(conn, t).map_err(|e| e.to_string())?;
+        let Some(limit) = crate::limits::limit_for_site(&all, &domain) else {
+            return Err("No limit is blocking this site.".into());
+        };
+        let left = crate::limits::extend(conn, c.shared, limit.id, t)?;
+        Ok(serde_json::json!({ "extensionsLeft": left }))
+    })
+}
+
+/// A route about one site, `{"domain"}`; errors answer 409 like `/v1/unlock`.
+fn site_reply(
+    c: &Call,
+    run: impl FnOnce(&rusqlite::Connection, String) -> Result<serde_json::Value, String>,
+) -> Reply {
+    let Some(conn) = c.conn else {
+        return Reply::error(409, "database unavailable");
+    };
+    let domain = c.json()["domain"].as_str().and_then(normalize_domain);
+    let Some(domain) = domain else {
+        return Reply::error(409, "bad domain");
+    };
+    match run(conn, domain) {
+        Ok(v) => Reply::json(&v),
+        Err(e) => Reply::error(409, e),
+    }
+}
+
 fn serve(server: &Server, shared: &Shared, conn: Option<&rusqlite::Connection>) {
     for req in server.incoming_requests() {
         handle(req, shared, conn);
@@ -990,6 +1054,8 @@ mod tests {
             ("POST", "/v1/challenge", "403", "401"),
             ("POST", "/v1/problem", "403", "401"),
             ("POST", "/v1/urge", "403", "401"),
+            ("POST", "/v1/blocked", "403", "401"),
+            ("POST", "/v1/extend", "403", "401"),
             ("GET", "/v1/nothing-here", "404", "404"),
             ("POST", "/v1/status", "404", "404"),
         ];
@@ -1102,6 +1168,24 @@ mod tests {
                 r#"400 {"error":"bad json"}"#,
             ),
             ("POST", "/v1/show", "", r#"200 {"ok":true}"#),
+            (
+                "POST",
+                "/v1/blocked",
+                r#"{"domain":"www.Example.com"}"#,
+                r#"200 {"extensionsLeft":1,"limit":null,"perDay":1}"#,
+            ),
+            (
+                "POST",
+                "/v1/blocked",
+                r#"{"domain":"bad domain!"}"#,
+                r#"409 {"error":"bad domain"}"#,
+            ),
+            (
+                "POST",
+                "/v1/extend",
+                r#"{"domain":"example.com"}"#,
+                r#"409 {"error":"No limit is blocking this site."}"#,
+            ),
         ];
         for (method, path, body, want) in cases {
             let got = request(method, path, &tok, body);
@@ -1163,5 +1247,52 @@ mod tests {
         assert_eq!(normalize_domain("evil.com/path"), None);
         assert_eq!(normalize_domain("a..b"), None);
         assert_eq!(normalize_domain("<script>"), None);
+    }
+
+    /// #125: the blocked page reads a used-up limit and adds 15 minutes to it.
+    #[test]
+    fn blocked_page_reads_and_extends_a_used_up_limit() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let shared = Shared::new(false, 300);
+        let t = now();
+        let yt = crate::db::get_or_create_website(&conn, "youtube.com", t).unwrap();
+        conn.execute(
+            "INSERT INTO usage_limits (target_type, target_id, daily_limit_secs, action, reach, period)
+             VALUES ('website', ?1, 0, 'block', 'all', 'week')",
+            [yt],
+        )
+        .unwrap();
+        crate::db::set_setting(&conn, "overrides_per_day", "2").unwrap();
+        shared.blocklist.lock().unwrap().push("youtube.com".into());
+        let call = |run: fn(&Call) -> Reply, body: &str| {
+            let r = run(&Call {
+                shared: &shared,
+                conn: Some(&conn),
+                body,
+            });
+            format!("{} {}", r.status, r.body)
+        };
+        assert_eq!(
+            call(blocked, r#"{"domain":"m.youtube.com"}"#),
+            r#"200 {"extensionsLeft":2,"limit":{"limitSecs":0,"name":"youtube.com","period":"week","reach":"all"},"perDay":2}"#
+        );
+        assert_eq!(
+            call(blocked, r#"{"domain":"vimeo.com"}"#),
+            r#"200 {"extensionsLeft":2,"limit":null,"perDay":2}"#
+        );
+        assert_eq!(
+            call(extend, r#"{"domain":"www.youtube.com"}"#),
+            r#"200 {"extensionsLeft":1}"#
+        );
+        assert!(shared.blocklist.lock().unwrap().is_empty());
+        assert_eq!(
+            call(extend, r#"{"domain":"youtube.com"}"#),
+            r#"200 {"extensionsLeft":0}"#
+        );
+        assert_eq!(
+            call(extend, r#"{"domain":"youtube.com"}"#),
+            r#"409 {"error":"You've used all 2 extensions for today"}"#
+        );
+        assert!(call(blocked, r#"{"domain":"youtube.com"}"#).contains(r#""limitSecs":1800"#));
     }
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { X, type LucideIcon } from "lucide-react";
 import { RANGE_LABELS, type RangeKey } from "../lib/format";
 
 export function cx(...c: (string | false | null | undefined)[]): string {
@@ -20,13 +21,13 @@ export function Card({
   return (
     <section
       className={cx(
-        "min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900",
+        "min-w-0 rounded-3xl border border-line bg-surface p-[22px]",
         className,
       )}
     >
       {(title || action) && (
         <header className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h2>}
+          {title && <h2 className="font-display text-base font-semibold">{title}</h2>}
           {action}
         </header>
       )}
@@ -39,8 +40,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
+        <h1 className="font-display text-3xl font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -59,16 +60,16 @@ export function Stat({
   tone?: "default" | "good" | "bad";
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</div>
-      <div className="tabular mt-1.5 text-2xl font-semibold">{value}</div>
+    <div className="rounded-3xl border border-line bg-surface p-[22px]">
+      <div className="text-xs text-muted">{label}</div>
+      <div className="tabular mt-1 font-display text-[26px] font-semibold">{value}</div>
       {hint && (
         <div
           className={cx(
             "mt-1 text-xs",
-            tone === "good" && "text-emerald-600 dark:text-emerald-400",
-            tone === "bad" && "text-rose-600 dark:text-rose-400",
-            tone === "default" && "text-slate-500 dark:text-slate-400",
+            tone === "good" && "text-ok-ink",
+            tone === "bad" && "text-distraction-ink",
+            tone === "default" && "text-muted",
           )}
         >
           {hint}
@@ -82,23 +83,36 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  label,
+  disabled,
+  full,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
+  /** What the group picks, for screen readers. */
+  label?: string;
+  disabled?: boolean;
+  /** One full-width track with equal buttons (the sign-in window's mode switch). */
+  full?: boolean;
 }) {
   return (
-    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+    <div role="group" aria-label={label} className={full ? "flex gap-1 rounded-xl bg-sunken p-1" : "inline-flex flex-wrap gap-1.5"}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          aria-pressed={o.value === value}
+          disabled={disabled}
           onClick={() => onChange(o.value)}
           className={cx(
-            "rounded-md px-3 py-1.5 text-sm transition-colors",
+            "whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+            full
+              ? "h-[34px] min-w-0 flex-1 rounded-[9px] text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              : "h-8 rounded-full border px-3 text-xs",
             o.value === value
-              ? "bg-indigo-600 text-white shadow-sm"
-              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+              ? cx("bg-focus-soft font-semibold text-focus-ink", !full && "border-transparent")
+              : cx("text-muted hover:text-ink", !full && "border-line-strong"),
           )}
         >
           {o.label}
@@ -127,7 +141,7 @@ export function DateInput({ value, onChange, max }: { value: string; onChange: (
       value={value}
       max={max}
       onChange={(e) => e.target.value && onChange(e.target.value)}
-      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+      className="h-8 rounded-[10px] border border-line-strong bg-sunken px-2.5 text-sm"
     />
   );
 }
@@ -141,14 +155,14 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={cx(
-        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-        checked ? "bg-indigo-600" : "bg-slate-300 dark:bg-slate-700",
+        "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors",
+        checked ? "bg-focus" : "bg-line-strong",
       )}
     >
       <span
         className={cx(
-          "inline-block h-5 w-5 rounded-full bg-white shadow transition-transform",
-          checked ? "translate-x-5" : "translate-x-0.5",
+          "inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform",
+          checked ? "translate-x-[19px]" : "translate-x-[3px]",
         )}
       />
     </button>
@@ -161,26 +175,32 @@ export function Button({
   variant = "secondary",
   disabled,
   title,
+  autoFocus,
+  size = "md",
 }: {
   children: ReactNode;
   onClick?: () => void;
   variant?: "primary" | "secondary" | "danger";
+  /** sm: 32px (banners), md: 36px, lg: 40px (dialogs). */
+  size?: "sm" | "md" | "lg";
   disabled?: boolean;
   title?: string;
+  autoFocus?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      autoFocus={autoFocus}
       title={title}
       aria-label={title}
       className={cx(
-        "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50",
-        variant === "primary" && "bg-indigo-600 text-white hover:bg-indigo-700",
-        variant === "secondary" &&
-          "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800",
-        variant === "danger" && "bg-rose-600 text-white hover:bg-rose-700",
+        "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-50",
+        size === "sm" ? "h-8" : size === "lg" ? "h-10" : "h-9",
+        variant === "primary" && "border-focus bg-focus font-semibold text-on-focus hover:brightness-110",
+        variant === "secondary" && "border-line-strong text-ink hover:bg-sunken",
+        variant === "danger" && "border-distraction/40 text-distraction-ink hover:bg-distraction-soft",
       )}
     >
       {children}
@@ -188,13 +208,27 @@ export function Button({
   );
 }
 
-/** Two-step button: first click arms it, second click confirms. */
-export function ConfirmButton({ label, confirmLabel, onConfirm }: { label: string; confirmLabel: string; onConfirm: () => void }) {
+/**
+ * Two-step button: first click arms it, second click confirms. The confirm button takes focus, so screen
+ * readers announce it. `tone="danger"` gives the first button the distraction tone too.
+ */
+export function ConfirmButton({
+  label,
+  confirmLabel,
+  onConfirm,
+  tone = "secondary",
+}: {
+  label: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  tone?: "secondary" | "danger";
+}) {
   const [armed, setArmed] = useState(false);
   return armed ? (
-    <div className="flex items-center gap-2">
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
       <Button
         variant="danger"
+        autoFocus
         onClick={() => {
           setArmed(false);
           onConfirm();
@@ -205,7 +239,9 @@ export function ConfirmButton({ label, confirmLabel, onConfirm }: { label: strin
       <Button onClick={() => setArmed(false)}>Cancel</Button>
     </div>
   ) : (
-    <Button onClick={() => setArmed(true)}>{label}</Button>
+    <Button variant={tone} onClick={() => setArmed(true)}>
+      {label}
+    </Button>
   );
 }
 
@@ -224,21 +260,161 @@ export function AppBadge({ name, color, size = 32 }: { name: string; color: stri
 export function Bar({ value, max, color }: { value: number; max: number; color: string }) {
   const pct = max > 0 ? Math.max(1.5, (value / max) * 100) : 0;
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
       <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
     </div>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">{children}</div>;
+  return <div className="py-10 text-center text-sm text-muted">{children}</div>;
 }
 
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">
+    <div role="alert" className="mb-4 rounded-2xl bg-distraction-soft px-4 py-3 text-sm text-distraction-ink">
       {error}
     </div>
   );
 }
+
+export type Tone = "focus" | "distraction" | "ok";
+
+const METER_FILL: Record<Tone, string> = { focus: "bg-focus", distraction: "bg-distraction", ok: "bg-ok" };
+
+/** A thin progress bar: focus by default, amber when it's about distraction, green when done. */
+export function Meter({ pct, tone = "focus", label }: { pct: number; tone?: Tone; label?: string }) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  return (
+    <div
+      className="h-[5px] w-full overflow-hidden rounded-full bg-line"
+      role={label ? "progressbar" : undefined}
+      aria-label={label}
+      aria-valuenow={label ? Math.round(clamped) : undefined}
+      aria-valuemin={label ? 0 : undefined}
+      aria-valuemax={label ? 100 : undefined}
+    >
+      <div className={cx("h-full rounded-full", METER_FILL[tone])} style={{ width: `${Math.max(2, clamped)}%` }} />
+    </div>
+  );
+}
+
+const BANNER_TONE: Record<Tone, string> = {
+  focus: "bg-focus-soft text-focus-ink",
+  distraction: "bg-distraction-soft text-distraction-ink",
+  ok: "bg-ok-soft text-ok-ink",
+};
+
+/** A slim notice across the page; a button when it leads somewhere. */
+export function Banner({
+  icon: Icon,
+  tone = "focus",
+  onClick,
+  label,
+  children,
+}: {
+  icon: LucideIcon;
+  tone?: Tone;
+  onClick?: () => void;
+  label?: string;
+  children: ReactNode;
+}) {
+  const cls = cx("mb-4 flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] px-4 py-3 text-left text-[13px]", BANNER_TONE[tone]);
+  const body = (
+    <>
+      <Icon size={16} className="shrink-0" aria-hidden />
+      {children}
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-label={label} className={cx(cls, "hover:brightness-110")}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** A modal dialog: Esc or the backdrop closes it, focus returns to where it was. */
+export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { title: string; onClose: () => void; children: ReactNode; width?: string }) {
+  const titleId = useId();
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    const first = box.current?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])");
+    first?.focus();
+    return () => back?.focus?.();
+  }, []);
+  return (
+    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/55 px-4 py-14" onMouseDown={onClose}>
+      <section
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+        className={cx("flex w-full flex-col gap-[22px] rounded-3xl border border-line-strong bg-surface p-8 shadow-2xl", width)}
+      >
+        <div className="flex items-center justify-between gap-4">
+          <h1 id={titleId} className="font-display text-2xl font-semibold">
+            {title}
+          </h1>
+          <button type="button" data-close onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted hover:text-ink">
+            <X size={20} />
+          </button>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+/** One choice of a radio group, as a card: a title and an optional muted line under it. */
+export function OptionCard({
+  name,
+  checked,
+  onChange,
+  title,
+  children,
+}: {
+  name: string;
+  checked: boolean;
+  onChange: () => void;
+  title: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <label
+      className={cx(
+        "flex min-w-0 cursor-pointer items-start gap-3 rounded-[14px] border px-3.5 py-3 text-sm transition-colors",
+        checked ? "border-focus bg-focus-soft/40" : "border-line-strong hover:bg-sunken",
+      )}
+    >
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="mt-[3px] shrink-0 accent-focus" />
+      <span className="min-w-0">
+        {title}
+        {children && <span className="block text-xs text-muted">{children}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** A part of a form: a small muted label over its controls. */
+export function FormSection({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="mb-2 text-xs text-muted">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+/** Text fields and dropdowns in the design's style. */
+export const FIELD = "h-10 rounded-[10px] border border-line-strong bg-sunken px-3 text-sm text-ink";

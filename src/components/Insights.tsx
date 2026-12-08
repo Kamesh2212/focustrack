@@ -14,14 +14,14 @@ export function InsightList({ insights }: { insights: Insight[] }) {
             <span
               className={cx(
                 "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
-                i.tone === "good" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400",
-                i.tone === "warn" && "bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400",
-                i.tone === "info" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300",
+                i.tone === "good" && "bg-ok-soft text-ok-ink",
+                i.tone === "warn" && "bg-distraction-soft text-distraction-ink",
+                i.tone === "info" && "bg-focus-soft text-focus-ink",
               )}
             >
               <Icon size={13} />
             </span>
-            <span className="text-slate-700 dark:text-slate-200">{i.text}</span>
+            <span className="leading-relaxed">{i.text}</span>
           </li>
         );
       })}

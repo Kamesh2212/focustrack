@@ -1,124 +1,96 @@
-import { AppWindow, Globe, Layers, Pencil, Trash2 } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { api } from "../../lib/api";
 import { fmtDuration } from "../../lib/format";
 import type { LimitStatus } from "../../lib/types";
-import { AppBadge, Button, Toggle, cx } from "../ui";
+import { Button, ConfirmButton, Toggle, cx } from "../ui";
 import { ACTIONS, dayPlanText, memberLabel } from "./limit";
+
+const TAG = "whitespace-nowrap rounded-full bg-line px-2 py-0.5 text-[11px] text-muted";
 
 /** One limit in the list: how much is used, and its switches. */
 export function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onEdit: () => void; onChange: () => void; onError: (e: string) => void }) {
   const allowed = l.dailyLimitSecs + l.extraSecs;
-  const pct = Math.min(100, (l.usedSecs / allowed) * 100);
+  const pct = allowed > 0 ? Math.min(100, (l.usedSecs / allowed) * 100) : 100;
   const over = l.usedSecs >= allowed;
-  const warn = !over && pct >= l.warnPct;
-  const Icon = l.targetType === "app" ? AppWindow : Globe;
+  const warn = over || pct >= l.warnPct;
+  const name = l.label || l.name;
+  const varies = l.period === "day" && l.daySecs.some((s) => s !== null);
+  const when = l.period === "week" ? "this week" : "today";
+  const sub = [
+    l.members.length > 0 ? [l.name, ...l.members.map(memberLabel)].join(", ") : varies ? dayPlanText(l) : l.scope ? `Includes programs started from ${l.scope}` : null,
+    `${fmtDuration(l.usedSecs)} of ${fmtDuration(allowed)} ${when}`,
+    l.othersSecs > 0 ? `${fmtDuration(l.othersSecs)} on other devices` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const run = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+      onChange();
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+
   return (
-    <li className={cx("flex flex-wrap items-center gap-4 py-4", !l.enabled && "opacity-50")}>
-      <AppBadge name={l.label || l.name} color={l.color} />
-      <div className="min-w-[200px] flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{l.label || l.name}</span>
-          {l.members.length > 0 ? <Layers size={13} className="text-indigo-400" /> : <Icon size={13} className="text-slate-400" />}
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            {ACTIONS.find((a) => a.value === l.action)?.short}
+    <li className={cx("flex flex-wrap items-center gap-x-3.5 gap-y-2 py-3", !l.enabled && "opacity-50")}>
+      <span
+        aria-hidden="true"
+        className={cx(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] font-semibold",
+          warn ? "bg-distraction-soft text-distraction-ink" : "bg-focus-soft text-focus-ink",
+        )}
+      >
+        {name.charAt(0).toUpperCase()}
+      </span>
+      <button type="button" onClick={onEdit} className="min-w-[160px] flex-1 text-left">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-ink">{name}</span>
+          <span className={TAG}>{ACTIONS.find((a) => a.value === l.action)?.short}</span>
+          <span className={TAG} title={l.reach === "all" ? "Usage on all your synced devices counts toward this limit." : undefined}>
+            {l.reach === "all" ? "all devices" : "this device"}
           </span>
-          {l.scope && (
-            <span
-              className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-              title={`Programs started from ${l.scope} (such as games from this launcher) count toward and are blocked by this limit.`}
-            >
-              includes games in this launcher
-            </span>
-          )}
-          {l.reach === "all" && (
-            <span
-              className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] text-sky-700 dark:bg-sky-950 dark:text-sky-300"
-              title="Usage on all your synced devices counts toward this limit."
-            >
-              all devices
-            </span>
-          )}
-          {l.extraSecs > 0 && (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-              +{fmtDuration(l.extraSecs)} today
-            </span>
-          )}
           {l.period === "week" && (
-            <span
-              className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] text-violet-700 dark:bg-violet-950 dark:text-violet-300"
-              title="A budget for the whole week, Monday to Sunday."
-            >
+            <span className={TAG} title="A budget for the whole week, Monday to Sunday.">
               weekly
             </span>
           )}
-          {l.period === "day" && l.daySecs.some((s) => s !== null) && (
-            <span
-              className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] text-violet-700 dark:bg-violet-950 dark:text-violet-300"
-              title={`Usually ${fmtDuration(l.baseLimitSecs)}. ${dayPlanText(l)}`}
-            >
+          {varies && (
+            <span className={TAG} title={`Usually ${fmtDuration(l.baseLimitSecs)}. ${dayPlanText(l)}`}>
               varies by day
             </span>
           )}
-        </div>
-        {l.members.length > 0 && (
-          <div className="mt-1 truncate text-xs text-slate-500" title={[l.name, ...l.members.map(memberLabel)].join(", ")}>
-            {[l.name, ...l.members.map(memberLabel)].join(" · ")}
-          </div>
-        )}
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-          <div
-            className={cx("h-full rounded-full", over ? "bg-rose-500" : warn ? "bg-amber-500" : "bg-indigo-500")}
-            style={{ width: `${Math.max(1.5, pct)}%` }}
-          />
-        </div>
-        <div className="tabular mt-1.5 flex justify-between text-xs text-slate-500">
-          <span>
-            {fmtDuration(l.usedSecs)} of {fmtDuration(allowed)} {l.period === "week" ? "this week" : "today"}
-            {l.othersSecs > 0 && ` · ${fmtDuration(l.othersSecs)} on other devices`}
-          </span>
-          <span className={cx(over && "font-medium text-rose-600 dark:text-rose-400", warn && "text-amber-600 dark:text-amber-400")}>
-            {over ? (l.action === "notify" ? "Limit reached" : "Limit reached · blocked") : `${fmtDuration(allowed - l.usedSecs)} left`}
-          </span>
-        </div>
-      </div>
-      <div className="flex items-center gap-1">
+          {l.extraSecs > 0 && <span className={cx(TAG, "bg-distraction-soft text-distraction-ink")}>+{fmtDuration(l.extraSecs)} today</span>}
+          {l.scope && (
+            <span className={TAG} title={`Programs started from ${l.scope} (such as games from this launcher) count toward and are blocked by this limit.`}>
+              includes games in this launcher
+            </span>
+          )}
+        </span>
+        <span className="tabular mt-1 block truncate text-xs text-muted" title={sub}>
+          {sub}
+        </span>
+      </button>
+      <span className="w-28 shrink-0 @md:w-[180px]">
+        <span className="block h-1.5 overflow-hidden rounded-full bg-line">
+          <span className={cx("block h-full rounded-full", warn ? "bg-distraction" : "bg-focus")} style={{ width: `${Math.max(1.5, pct)}%` }} />
+        </span>
+        <span className={cx("tabular mt-1.5 block text-right text-xs", warn ? "text-distraction-ink" : "text-muted")}>
+          {over ? "Reached" : `${fmtDuration(allowed - l.usedSecs)} left`}
+        </span>
+      </span>
+      <span className="flex items-center gap-1.5">
         {over && l.action !== "notify" && l.enabled && (
-          <Button
-            onClick={async () => {
-              try {
-                await api.overrideLimit(l.id);
-                onChange();
-              } catch (e) {
-                onError(String(e));
-              }
-            }}
-            title="Unblock for 15 more minutes today"
-          >
+          <Button onClick={() => run(() => api.overrideLimit(l.id))} title="Unblock for 15 more minutes today">
             +15 min
           </Button>
         )}
-        <Toggle
-          label={`Limit for ${l.name} enabled`}
-          checked={l.enabled}
-          onChange={async (on) => {
-            await api.setLimit({ ...l, enabled: on });
-            onChange();
-          }}
-        />
-        <button onClick={onEdit} className="ml-2 rounded p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit limit for ${l.name}`}>
+        <Toggle label={`Limit for ${l.name} enabled`} checked={l.enabled} onChange={(on) => run(() => api.setLimit({ ...l, enabled: on }))} />
+        <button type="button" onClick={onEdit} className="rounded-lg p-1.5 text-muted hover:bg-sunken hover:text-ink" aria-label={`Edit limit for ${l.name}`}>
           <Pencil size={15} />
         </button>
-        <button
-          onClick={async () => {
-            await api.deleteLimit(l.id);
-            onChange();
-          }}
-          className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950"
-          aria-label={`Delete limit for ${l.name}`}
-        >
-          <Trash2 size={15} />
-        </button>
-      </div>
+        <ConfirmButton label="Delete…" confirmLabel="Delete limit" tone="danger" onConfirm={() => run(() => api.deleteLimit(l.id))} />
+      </span>
     </li>
   );
 }

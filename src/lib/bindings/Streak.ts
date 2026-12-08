@@ -12,4 +12,8 @@ days: number, best: number,
 /**
  * False when it can't apply yet (no limits set).
  */
-available: boolean, };
+available: boolean, 
+/**
+ * The last `RECENT_DAYS` days, oldest first (the last is today): did each qualify?
+ */
+recent: Array<boolean>, };

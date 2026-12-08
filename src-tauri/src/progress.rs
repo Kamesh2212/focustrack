@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, HashSet};
 const GOALS_KEY: &str = "week_goals";
 /// How far back streaks look.
 const LOOKBACK_DAYS: i64 = 120;
+/// How many days the history dots on a streak show.
+const RECENT_DAYS: i64 = 21;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -27,6 +29,8 @@ pub struct Streak {
     pub best: i64,
     /// False when it can't apply yet (no limits set).
     pub available: bool,
+    /// The last `RECENT_DAYS` days, oldest first (the last is today): did each qualify?
+    pub recent: Vec<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -170,19 +174,34 @@ fn has_daily_limits(conn: &Connection) -> rusqlite::Result<bool> {
         .exists([])
 }
 
+/// Whether each of the last `RECENT_DAYS` days qualified, oldest first (the last is today).
+fn recent(days: &HashSet<NaiveDate>, today: NaiveDate) -> Vec<bool> {
+    (0..RECENT_DAYS)
+        .rev()
+        .map(|back| days.contains(&(today - Duration::days(back))))
+        .collect()
+}
+
 pub fn streaks(conn: &Connection, today: NaiveDate) -> rusqlite::Result<Vec<Streak>> {
     let start = today - Duration::days(LOOKBACK_DAYS);
     let first = first_day(conn)?.map_or(today, |f| f.max(start));
-    let (days, best) = runs(&focus_days(conn, start)?, today, start);
+    let focus = focus_days(conn, start)?;
+    let (days, best) = runs(&focus, today, start);
     let mut out = vec![Streak {
         kind: "focus".into(),
         days,
         best,
         available: true,
+        recent: recent(&focus, today),
     }];
     let available = has_daily_limits(conn)?;
+    let within = if available {
+        days_within_limits(conn, first, today)?
+    } else {
+        HashSet::new()
+    };
     let (days, best) = if available {
-        runs(&days_within_limits(conn, first, today)?, today, first)
+        runs(&within, today, first)
     } else {
         (0, 0)
     };
@@ -191,6 +210,7 @@ pub fn streaks(conn: &Connection, today: NaiveDate) -> rusqlite::Result<Vec<Stre
         days,
         best,
         available,
+        recent: recent(&within, today),
     });
     Ok(out)
 }
@@ -486,6 +506,16 @@ mod tests {
 
     fn day(d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 11, d).unwrap()
+    }
+
+    #[test]
+    fn recent_marks_last_21_days() {
+        let days: HashSet<NaiveDate> = [day(25), day(27)].into_iter().collect();
+        let r = recent(&days, day(27));
+        assert_eq!(r.len(), 21);
+        assert_eq!(r[18..], [true, false, true]);
+        assert_eq!(r.iter().filter(|&&x| x).count(), 2);
+        assert_eq!(recent(&HashSet::new(), day(27)), vec![false; 21]);
     }
 
     #[test]

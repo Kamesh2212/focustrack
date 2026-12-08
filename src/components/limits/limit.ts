@@ -1,5 +1,6 @@
 // What the limit editor works on, and the helpers the limit pages share.
 
+import type { api } from "../../lib/api";
 import { fmtDuration } from "../../lib/format";
 import type { LimitAction, LimitMember, LimitPeriod, LimitReach, LimitStatus } from "../../lib/types";
 
@@ -45,15 +46,50 @@ export function memberLabel(m: LimitMember): string {
 }
 
 export const ACTIONS: { value: LimitAction; label: string; short: string; appDesc: string; siteDesc: string }[] = [
-  { value: "notify", label: "Notify only", short: "notifies", appDesc: "Warn me at the warning level and when I reach the limit.", siteDesc: "Warn me at the warning level and when I reach the limit." },
+  { value: "notify", label: "Notify me", short: "notifies", appDesc: "Warn me at the warning level and when I reach the limit.", siteDesc: "Warn me at the warning level and when I reach the limit." },
   { value: "warn_then_block", label: "Warn, then block", short: "warns, then blocks", appDesc: "Warn me first; at the limit, give me 1 minute to save, then close the app for the rest of the day.", siteDesc: "Warn me first; at the limit, give me 1 minute, then block the site." },
-  { value: "block", label: "Block at the limit", short: "blocks", appDesc: "Close the app as soon as the limit is reached and keep it closed today.", siteDesc: "Block the site as soon as the limit is reached." },
+  { value: "block", label: "Block", short: "blocks", appDesc: "Close the app as soon as the limit is reached and keep it closed today.", siteDesc: "Block the site as soon as the limit is reached." },
 ];
 
 export const PRESETS = [15, 30, 60, 90, 120, 180];
 
 /** Text inputs and selects in the limit editor. */
-export const FIELD = "rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
+export const FIELD = "h-10 rounded-xl border border-line-strong bg-sunken px-3 text-sm text-ink";
+
+/** What a limit is for: one website, one app, or a group led by one of them. */
+export type LimitFor = TargetType | "group";
+
+/** A limit with a name or other members is a group. */
+export function forOf(d: Draft): LimitFor {
+  return d.label.trim() || d.members.length > 0 ? "group" : d.targetType;
+}
+
+/** Why the draft can't be saved yet, or null. `pick` is the chosen target ("" when none). */
+export function draftError(d: Draft, group: boolean, pick: string): string | null {
+  const secs = d.hours * 3600 + d.minutes * 60;
+  if (group && !d.label.trim()) return "Give the group a name.";
+  if (!pick) return `Choose ${d.targetType === "app" ? "an application" : "a website"}.`;
+  if (secs < 60) return "The limit must be at least 1 minute.";
+  if (d.period === "day" && secs > 24 * 3600) return "A daily limit can be at most 24 hours.";
+  return null;
+}
+
+/** What `setLimit` gets for a draft. Outside Group mode the limit has no name or other members. */
+export function limitPayload(d: Draft, group: boolean, targetId: number): Parameters<typeof api.setLimit>[0] {
+  return {
+    targetType: d.targetType,
+    targetId,
+    dailyLimitSecs: d.hours * 3600 + d.minutes * 60,
+    warnPct: d.warnPct,
+    action: d.action,
+    enabled: d.enabled,
+    reach: d.reach,
+    label: group ? d.label.trim() || null : null,
+    members: group ? d.members : [],
+    period: d.period,
+    daySecs: d.period === "day" && d.dayMins.some((m) => m !== null) ? d.dayMins.map((m) => (m === null ? null : m * 60)) : [],
+  };
+}
 
 export function emptyDraft(targetType: TargetType = "website"): Draft {
   return {

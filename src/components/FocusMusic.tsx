@@ -3,7 +3,7 @@ import { ExternalLink, Music, Pause, Play } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { logged } from "../lib/logged";
 import { loadPrefs, music, savePrefs, SOUNDS, type MusicPrefs, type Sound } from "../lib/music";
-import { Button, Card, Toggle, cx } from "./ui";
+import { Button, Card, FIELD, Toggle, cx } from "./ui";
 
 /** Re-renders when the player starts or stops. */
 export function useMusicState() {
@@ -68,6 +68,39 @@ export function useMusicController() {
   }, []);
 }
 
+/** The running session's player: play or stop, and the volume (#114). */
+export function MusicPlayer() {
+  const [prefs, setPrefs] = useState<MusicPrefs>(loadPrefs);
+  const playing = useMusicState();
+  const name = SOUNDS.find((s) => s.id === prefs.sound)?.name ?? "Focus music";
+  const setVolume = (volume: number) => {
+    const next = { ...prefs, volume };
+    setPrefs(next);
+    savePrefs(next);
+    music.setVolume(volume);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        aria-label={playing ? "Stop music" : "Play music"}
+        onClick={() => (playing ? music.stop() : void music.play(prefs.sound, prefs.volume))}
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-focus-soft text-focus-ink hover:brightness-110"
+      >
+        {playing ? <Pause size={14} /> : <Play size={14} />}
+      </button>
+      <div className="min-w-28 flex-1">
+        <p className="text-[13px]">{name}</p>
+        <p className="text-xs text-muted">{prefs.pauseOnBreaks ? "pauses on breaks" : "plays through breaks"}</p>
+      </div>
+      <label className="flex items-center gap-1.5 text-xs text-muted">
+        Volume
+        <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => setVolume(Number(e.target.value))} className="w-[90px] accent-[var(--ft-focus)]" />
+      </label>
+    </div>
+  );
+}
+
 export function FocusMusicCard() {
   const [prefs, setPrefs] = useState<MusicPrefs>(loadPrefs);
   const playing = useMusicState();
@@ -93,32 +126,29 @@ export function FocusMusicCard() {
         </Button>
       }
     >
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div role="group" aria-label="Sound" className="flex flex-wrap items-center gap-2">
         {SOUNDS.map((s) => (
           <button
             key={s.id}
             type="button"
+            title={s.desc}
+            aria-pressed={prefs.sound === s.id}
             onClick={() => update({ sound: s.id as Sound })}
             className={cx(
-              "rounded-lg border px-2.5 py-2 text-left text-sm transition-colors",
-              prefs.sound === s.id
-                ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50"
-                : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800",
+              "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors",
+              prefs.sound === s.id ? "border-transparent bg-focus-soft font-semibold text-focus-ink" : "border-line-strong text-muted hover:text-ink",
             )}
           >
-            <div className="font-medium">
-              {s.name}
-              {playing === s.id && <span className="ml-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500 align-middle" />}
-            </div>
-            <div className="text-xs text-slate-500">{s.desc}</div>
+            {s.name}
+            {playing === s.id && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ok" aria-label="playing" />}
           </button>
         ))}
+        <label className="ml-auto flex items-center gap-2 text-xs text-muted">
+          Volume
+          <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => update({ volume: Number(e.target.value) })} className="w-36 accent-[var(--ft-focus)]" />
+        </label>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-        <label className="flex items-center gap-2">
-          Volume
-          <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => update({ volume: Number(e.target.value) })} aria-label="Volume" />
-        </label>
         <label className="flex items-center gap-2">
           <Toggle label="Play when a session starts" checked={prefs.autoplay} onChange={(v) => update({ autoplay: v })} />
           Play when a session starts
@@ -133,7 +163,7 @@ export function FocusMusicCard() {
           value={prefs.playlistUrl}
           onChange={(e) => update({ playlistUrl: e.target.value })}
           placeholder="Your own playlist link (Spotify, YouTube Music…)"
-          className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+          className={cx(FIELD, "min-w-0 flex-1")}
           aria-label="Playlist link"
         />
         <Button
@@ -143,7 +173,7 @@ export function FocusMusicCard() {
           <ExternalLink size={14} /> Open
         </Button>
       </div>
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-2 text-xs text-muted">
         {error ?? "Opens in your browser. If your blocking profile blocks that site, use the built-in sounds instead."}
       </p>
     </Card>

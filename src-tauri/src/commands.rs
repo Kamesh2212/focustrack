@@ -706,6 +706,30 @@ pub fn send_test_notification(app: AppHandle) {
 
 // -------------------------------------------------------------- websites
 
+/// A phone app and the website it is the same service as (#118).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct AppSite {
+    /// Android package, e.g. `com.google.android.youtube`.
+    pub package: String,
+    /// The website's domain, e.g. `youtube.com`.
+    pub domain: String,
+}
+
+/// Which phone apps are the same service as which websites, so the
+/// Apps & sites page can show them as one row.
+#[tauri::command]
+pub fn get_app_sites() -> Vec<AppSite> {
+    crate::categories::APP_SITES
+        .iter()
+        .map(|(package, domain)| AppSite {
+            package: (*package).to_string(),
+            domain: (*domain).to_string(),
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub fn get_websites(
     state: State<'_, AppState>,
@@ -907,29 +931,7 @@ pub fn set_limit(
 #[tauri::command]
 pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
-    let day = crate::clock::limit_day(&conn, Local::now().naive_local()).map_err(err)?;
-    let per_day = db::load_settings(&conn).map_err(err)?.overrides_per_day;
-    crate::limits::override_limit(&conn, id, &day, per_day)?;
-    // Unblock right away rather than waiting for the next limits check.
-    let key = limits::target_key(&conn, id).map_err(err)?;
-    if let Some(k) = key {
-        // The limit's own app or site and its group's (#6).
-        let group = limits::current_status(&conn, Local::now().naive_local())
-            .ok()
-            .and_then(|all| all.into_iter().find(|l| l.id == id));
-        let mut apps: Vec<String> = vec![k.to_ascii_lowercase()];
-        let mut sites: Vec<String> = vec![k.to_ascii_lowercase()];
-        if let Some(l) = group {
-            apps.extend(l.app_targets().into_iter().map(|t| t.exe));
-            sites.extend(l.site_keys());
-        }
-        if let Ok(mut b) = state.shared.app_blocks.lock() {
-            b.limit.retain(|(t, _)| !apps.contains(&t.exe));
-        }
-        if let Ok(mut b) = state.shared.blocklist.lock() {
-            b.retain(|d| !sites.contains(d));
-        }
-    }
+    limits::extend(&conn, &state.shared, id, crate::clock::now())?;
     Ok(())
 }
 
@@ -1004,7 +1006,8 @@ pub fn get_focus(state: State<'_, AppState>, mode: Option<String>) -> CmdResult<
         week_secs,
         week_sessions,
         streak_days: crate::focus::streak(&conn, today).map_err(err)?,
-        history: crate::focus::history(&conn, m, 30).map_err(err)?,
+        // Enough for the Sessions page's 30-day range (#114).
+        history: crate::focus::history(&conn, m, 300).map_err(err)?,
         stop_phrase: crate::profiles::STOP_PHRASE.into(),
     })
 }
@@ -1575,6 +1578,28 @@ pub fn start_pairing(state: State<'_, AppState>) -> CmdResult<PairingStatus> {
 pub fn unpair_browser(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let conn = conn!(state);
     crate::pairing::remove(&conn, &id).map_err(err)
+}
+
+/// Shows the timer pop-up and minimizes the main window ("Shrink to mini timer", #114).
+#[tauri::command]
+pub fn show_mini_timer(app: AppHandle) {
+    crate::popup::open(&app);
+    #[cfg(desktop)]
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.minimize();
+    }
+}
+
+/// Opens the sign-in window (#125), or focuses it when it's already open.
+#[tauri::command]
+pub fn show_account_window(app: AppHandle) {
+    crate::account::open_window(&app);
+}
+
+/// Closes the sign-in window. It's destroyed, not hidden, so nothing typed stays behind.
+#[tauri::command]
+pub fn close_account_window(app: AppHandle) {
+    crate::account::close_window(&app);
 }
 
 #[tauri::command]
@@ -2192,4 +2217,18 @@ pub async fn sync_device_control(
         crate::sync::set_device_control(h, c, &id, pause_tracking, sync_enabled)
     })
     .await
+}
+
+#[cfg(test)]
+mod app_site_tests {
+    use super::*;
+
+    #[test]
+    fn app_sites_include_the_youtube_pair() {
+        let pairs = get_app_sites();
+        assert!(pairs
+            .iter()
+            .any(|p| p.package == "com.google.android.youtube" && p.domain == "youtube.com"));
+        assert_eq!(pairs.len(), crate::categories::APP_SITES.len());
+    }
 }

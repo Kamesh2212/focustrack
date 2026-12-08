@@ -49,6 +49,18 @@ const APPS: [number, string, string, number, number][] = [
   [6, "Steam", "steam.exe", 7, 70],
   [7, "Windows Explorer", "explorer.exe", 1, 12],
   [8, "Windows Terminal", "WindowsTerminal.exe", 3, 25],
+  // Phone apps that are also websites (#118): they sit on the phone only.
+  [9, "YouTube", "com.google.android.youtube", 5, 25],
+  [10, "Instagram", "com.instagram.android", 6, 18],
+];
+
+/** Android packages and the website each is the same service as (the backend's APP_SITES). */
+const APP_SITES: { package: string; domain: string }[] = [
+  { package: "com.google.android.youtube", domain: "youtube.com" },
+  { package: "com.instagram.android", domain: "instagram.com" },
+  { package: "com.zhiliaoapp.musically", domain: "tiktok.com" },
+  { package: "com.twitter.android", domain: "x.com" },
+  { package: "com.reddit.frontpage", domain: "reddit.com" },
 ];
 
 const SITES: [number, string, number, number][] = [
@@ -130,11 +142,12 @@ function previewFor(id: number): BlockPreview {
 }
 
 let notes: Note[] = [
-  { id: 1, notebook: "Maths", title: "Limits", body: "lim x→0 sin(x)/x = 1\n\nSqueeze theorem proof: …", focusSessionId: 3, sessionLabel: "Study session", createdAt: `${today()} 09:20:00`, updatedAt: `${today()} 09:40:00` },
+  { id: 1, notebook: "Maths", title: "Limits", body: "A limit is the value a function approaches as the input approaches some point.\n\nSqueeze theorem: if g ≤ f ≤ h near a, and g and h share the limit L at a, then so does f.\n\n- [x] Redo exercise 2.3\n- [ ] Ask about epsilon-delta in class", focusSessionId: 3, sessionLabel: "Study session", createdAt: `${today()} 09:20:00`, updatedAt: `${today()} 09:40:00` },
+  { id: 4, notebook: "Maths", title: "Derivatives cheat sheet", body: "Chain rule, product rule, quotient rule.\n\n- [x] Memorise the chain rule\n- [ ] Practise quotient rule questions\n- [ ] Make flashcards", focusSessionId: null, sessionLabel: null, createdAt: `${addDays(today(), -2)} 10:00:00`, updatedAt: `${addDays(today(), -2)} 10:30:00` },
   { id: 2, notebook: "Physics", title: "Newton's laws", body: "1. Inertia\n2. F = ma\n3. Action–reaction", focusSessionId: null, sessionLabel: null, createdAt: `${today()} 08:00:00`, updatedAt: `${today()} 08:05:00` },
   { id: 3, notebook: "Quick notes", title: "Email Prof. about deadline", body: "Email Prof. about deadline", focusSessionId: null, sessionLabel: null, createdAt: `${today()} 11:00:00`, updatedAt: `${today()} 11:00:00` },
 ];
-let nextNoteId = 4;
+let nextNoteId = 5;
 
 let phoneBlocking = new URLSearchParams(window.location.search).has("blocker");
 let mockPairCode: string | null = null;
@@ -181,6 +194,7 @@ let mockResults: Challenge[] = [
   { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, device: "this-pc", last: "Accepted", unlock: null },
 ];
 let mockGoal: number | null = 420;
+const dots = (pattern: string) => pattern.split("").map((c) => c === "1");
 function mockProgress(): ProgressData {
   const now = new Date();
   const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
@@ -211,8 +225,8 @@ function mockProgress(): ProgressData {
   });
   return {
     streaks: [
-      { kind: "focus", days: 4, best: 9, available: true },
-      { kind: "limits", days: 2, best: 6, available: true },
+      { kind: "focus", days: 4, best: 9, available: true, recent: dots("011111111100101001111") },
+      { kind: "limits", days: 2, best: 6, available: true, recent: dots("110111111000110110011") },
     ],
     achievements: [
       { id: "first_focus", title: "First focus session", detail: "Finish a focus session.", earned: true, progress: 1 },
@@ -231,6 +245,7 @@ function mockProgress(): ProgressData {
 const STUDY_UUID = "0193f3a0-0000-7000-8000-000000000001";
 let mockSchedules: Schedule[] = [
   { id: "s1", name: "Bedtime", start: "22:30", end: "07:00", days: [true, true, true, true, true, true, true], profile: STUDY_UUID, enabled: true },
+  { id: "s2", name: "School hours", start: "09:00", end: "15:00", days: [true, true, true, true, true, false, false], profile: "0193f3a0-0000-7000-8000-000000000002", enabled: false },
 ];
 /** A schedule is "on" in the preview when its hours include now. */
 function scheduleStatus(): ScheduleStatus {
@@ -251,7 +266,7 @@ let mockPaired = [{ id: "a1b2c3d4e5f6", browser: "chrome", paired: "2026-11-30 0
 // Preview a stopped blocker with ?blocker=stopped
 const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
 let mockSites = false;
-let mockFirst: FocusFirstConfig = { enabled: false, mins: 120, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
+let mockFirst: FocusFirstConfig = { enabled: true, mins: 180, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
 let mockFirstProfile = 1;
 function focusFirstStatus(): FocusFirstStatus {
   const productiveSecs = 47 * 60;
@@ -271,7 +286,8 @@ function focusFirstStatus(): FocusFirstStatus {
 }
 let phoneAccess = false;
 let retention: number | null = null;
-const mockPaused: Record<string, boolean> = {};
+const mockPaused: Record<string, boolean> = { d2: true };
+const mockSyncOff: Record<string, boolean> = { d3: true };
 
 const sync: SyncStatus = {
   signedIn: false,
@@ -286,6 +302,9 @@ const sync: SyncStatus = {
   pending: 0,
   otherDevices: 0,
 };
+// Preview Account and sync signed in with ?signedin (signed out by default)
+if (new URLSearchParams(window.location.search).has("signedin"))
+  Object.assign(sync, { signedIn: true, enabled: true, email: "you@example.com", server: "https://sync.example", state: "idle", lastSync: "2026-12-08 09:00:00", otherDevices: 2 });
 
 let resources: Resource[] = [
   { id: 1, title: "Google Scholar", url: "https://scholar.google.com", subject: null },
@@ -316,6 +335,32 @@ function startFocus(plan: FocusPlan, devices: string[] = []): FocusStatus {
     run: devices.length ? { id: "run1", joined: false, origin: "This PC", devices } : null,
   };
   return focusActive;
+}
+
+
+// Preview the mini timer (/?timers#mini): ?timers runs a session and a challenge,
+// ?timers=focus or ?timers=challenge only one, ?timers=long both with long names.
+{
+  const t = new URLSearchParams(window.location.search).get("timers");
+  if (t !== null) {
+    const long = t === "long";
+    if (t !== "challenge") {
+      const s = startFocus({
+        label: long ? "Revising for the algorithms and data structures final exam" : "Trees practice",
+        focusMins: 25, breakMins: 5, longBreakMins: 15, rounds: 4, profileId: null, mode: "study",
+        subject: null, goalText: "Finish chapter 3", goalId: null, task: null, taskTitle: null,
+      });
+      focusActive = { ...s, round: 2, endsAt: stamp(new Date(Date.now() + 14 * 60000 + 12000)) };
+    }
+    if (t !== "focus") {
+      const i = MOCK_ITEMS[long ? 2 : 1];
+      mockChallenge = {
+        id: "c1", track: "leetcode", item: i.id, title: i.title, difficulty: i.difficulty, topics: i.topics,
+        url: `https://leetcode.com/problems/${i.id}/`, start: stamp(new Date(Date.now() - 11 * 60000 - 20000)), end: null,
+        limitMins: 30, outcome: "running", verified: false, device: "this-pc", last: null, unlock: null,
+      };
+    }
+  }
 }
 
 function goalLabel(kind: string, cat: string | null, target: number): string {
@@ -372,7 +417,9 @@ function appsFor(from: string, to: string): AppUsage[] {
       secs += appSecs(idx, d);
       sessions += 1 + Math.floor(hash(d + name) * 6);
     }
-    return { id, name, exeName, categoryId, category: cat.name, color: cat.color, kind: cat.kind, secs, sessions, members: [id], devices: splitByDevice(secs) };
+    const phoneOnly = exeName.startsWith("com.");
+    const devices = splitByDevice(secs).filter((d) => (d.platform === "android") === phoneOnly);
+    return { id, name, exeName, categoryId, category: cat.name, color: cat.color, kind: cat.kind, secs, sessions, members: [id], devices };
   });
   return out.sort((a, b) => b.secs - a.secs);
 }
@@ -666,7 +713,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "pause_answer":
         return null;
       case "get_urges":
-        return { blocked: 5, resisted: 3, opened: 2, top: [{ name: "youtube.com", kind: "site", count: 6 }, { name: "Steam", kind: "app", count: 4 }], days: [] };
+        return { blocked: 5, resisted: 3, opened: 2, top: [{ name: "youtube.com", kind: "site", count: 6 }, { name: "Steam", kind: "app", count: 4 }, { name: "reddit.com", kind: "site", count: 2 }], days: [] };
       case "get_schedules":
         return scheduleStatus();
       case "set_schedules": {
@@ -716,6 +763,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return a.kind === "websites" ? siteHistory(a.from, a.to, a.search ?? "") : history(a.from, a.to, a.search ?? "");
       case "get_websites":
         return sitesFor(a.from, a.to);
+      case "get_app_sites":
+        return APP_SITES.map((p) => ({ ...p }));
       case "get_browser_status":
         return {
           serverRunning: true,
@@ -847,6 +896,14 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "open_url":
         window.open(String(a.url), "_blank", "noopener");
         return null;
+      case "show_mini_timer":
+        return null;
+      case "show_account_window":
+        window.open("/#account", "_blank");
+        return null;
+      case "close_account_window":
+        if (window.location.hash.startsWith("#account")) window.close();
+        return null;
       case "pairing_status":
         return { code: mockPairCode, expiresInSecs: mockPairCode ? 240 : null, browsers: mockPaired, unpairedRecently: true };
       case "start_pairing":
@@ -855,10 +912,23 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "unpair_browser":
         mockPaired = mockPaired.filter((b) => b.id !== a.id);
         return null;
-      case "quit_status":
+      case "quit_status": {
+        // Preview the quit dialog with ?quit[=allow|confirm|strict] (confirm by default)
+        const q = new URLSearchParams(window.location.search).get("quit");
+        if (q === null) return null;
+        const rule = q === "allow" || q === "strict" ? q : "confirm";
+        return { kind: "session", label: "Deep work", rule, waitSecs: null, phrase: "I choose to stop" };
+      }
+      case "request_quit":
+        return 5; // strict: seconds to wait after asking
+      case "confirm_quit":
         return null;
       case "get_focus_events":
         return [
+          // Preview the "was interrupted" notice with ?interrupted
+          ...(new URLSearchParams(window.location.search).has("interrupted")
+            ? [{ at: stamp(new Date(Date.now() - 10 * 60 * 1000)), kind: "quit", label: "Deep work" }]
+            : []),
           { at: "2026-11-29 21:14:00", kind: "quit", label: "Deep work" },
           { at: "2026-11-27 16:02:00", kind: "closed", label: "Pomodoro" },
         ];
@@ -936,11 +1006,12 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "sync_devices":
         return [
           { id: sync.deviceId, name: sync.deviceName, platform: "windows", appVersion: "1.2.0", lastSeen: new Date().toISOString(), online: true, lastActivity: null, paused: false, syncError: null, syncDisabled: false, current: true },
-          { id: "d2", name: "Study laptop", platform: "windows", appVersion: "1.2.0", lastSeen: new Date(Date.now() - 3600_000).toISOString(), online: false, lastActivity: "2026-11-23 09:41:00", paused: mockPaused.d2 ?? false, syncError: null, syncDisabled: false, current: false },
-          { id: "d3", name: "Pixel 8", platform: "android", appVersion: "1.2.0", lastSeen: new Date(Date.now() - 60_000).toISOString(), online: true, lastActivity: "2026-11-23 10:12:00", paused: mockPaused.d3 ?? false, syncError: "can't reach the sync server: timed out", syncDisabled: false, current: false },
+          { id: "d2", name: "Study laptop", platform: "windows", appVersion: "1.2.0", lastSeen: new Date(Date.now() - 3600_000).toISOString(), online: false, lastActivity: "2026-11-23 09:41:00", paused: mockPaused.d2 ?? false, syncError: null, syncDisabled: mockSyncOff.d2 ?? false, current: false },
+          { id: "d3", name: "Pixel 8", platform: "android", appVersion: "1.2.0", lastSeen: new Date(Date.now() - 60_000).toISOString(), online: true, lastActivity: "2026-11-23 10:12:00", paused: mockPaused.d3 ?? false, syncError: "can't reach the sync server: timed out", syncDisabled: mockSyncOff.d3 ?? false, current: false },
         ];
       case "sync_device_control":
         if (a.pauseTracking !== null) mockPaused[String(a.id)] = Boolean(a.pauseTracking);
+        if (a.syncEnabled !== null) mockSyncOff[String(a.id)] = !a.syncEnabled;
         return null;
       case "sync_remove_device":
         sync.otherDevices = 0;

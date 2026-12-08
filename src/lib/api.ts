@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
+  AppSite,
   AppUsage,
   BrowserStatus,
   Category,
@@ -99,6 +100,7 @@ export const api = {
   exportCsv: (from: string, to: string, search: string, kind: HistoryKind) =>
     call<string>("export_csv", { from, to, search, kind }),
   websites: (from: string, to: string, device?: string) => call<SiteUsage[]>("get_websites", { from, to, device: device ?? null }),
+  appSites: () => call<AppSite[]>("get_app_sites"),
   setWebsiteCategory: (websiteId: number, categoryId: number | null) =>
     call<void>("set_website_category", { websiteId, categoryId }),
   browserStatus: () => call<BrowserStatus>("get_browser_status"),
@@ -197,6 +199,11 @@ export const api = {
   addResource: (title: string, url: string, subject: string | null) => call<void>("add_resource", { title, url, subject }),
   deleteResource: (id: number) => call<void>("delete_resource", { id }),
   openUrl: (url: string) => call<void>("open_url", { url }),
+  /** Desktop: the always-on-top timer, with the main window minimized. */
+  showMiniTimer: () => call<void>("show_mini_timer"),
+  /** #125: the sign-in / create-account window (desktop only). */
+  showAccountWindow: () => call<void>("show_account_window"),
+  closeAccountWindow: () => call<void>("close_account_window"),
   logUiError: (place: string, message: string) => call<void>("log_ui_error", { place, message }),
   /** #16: pairing the browser extension. */
   pairingStatus: () => call<PairingStatus>("pairing_status"),

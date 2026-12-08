@@ -1,90 +1,85 @@
-import { useEffect, useState } from "react";
-import { Play, ShieldCheck } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Play } from "lucide-react";
 import { api } from "../../lib/api";
-import { useLoad } from "../../lib/hooks";
+import { useLoad, useNow } from "../../lib/hooks";
 import { fmtDuration } from "../../lib/format";
-import type { BlockPreview, FocusPlan, Profile, StudyData, SyncDevice } from "../../lib/types";
-import { Button, ErrorNote, Segmented, cx } from "../ui";
-import { startSessionMusic } from "../FocusMusic";
+import { openPage } from "../../lib/nav";
+import { PRESETS, clearStudyPick, planBlocks, planMinutes, profileSummary, studyPick, usualProfile, type SessionMode, type Timing } from "../../lib/session";
+import type { BlockPreview, FocusPlan, Profile, SyncDevice } from "../../lib/types";
+import { Card, ErrorNote, FIELD, cx } from "../ui";
+import { FocusMusicCard, startSessionMusic } from "../FocusMusic";
 import { BlockList } from "./BlockList";
-import { END_EARLY_TEXT, FIELD } from "./profile";
+import { END_EARLY_TEXT } from "./profile";
 
-type RunOn = "here" | "all" | "some";
+const LABEL = "flex flex-col gap-1.5 text-xs text-muted";
 
-export interface Preset {
-  id: string;
-  title: string;
-  desc: string;
-  plan: Pick<FocusPlan, "label" | "focusMins" | "breakMins" | "longBreakMins" | "rounds">;
-}
-
-export const FOCUS_PRESETS: Preset[] = [
-  { id: "pomodoro", title: "Pomodoro", desc: "4 × 25 min, 5 min breaks, 15 min long break", plan: { label: "Pomodoro", focusMins: 25, breakMins: 5, longBreakMins: 15, rounds: 4 } },
-  { id: "deep", title: "Deep work", desc: "50 minutes", plan: { label: "Deep work", focusMins: 50, breakMins: 0, longBreakMins: 0, rounds: 1 } },
-  { id: "study", title: "Long session", desc: "90 minutes", plan: { label: "Focus", focusMins: 90, breakMins: 0, longBreakMins: 0, rounds: 1 } },
-  { id: "custom", title: "Custom", desc: "Your own length, breaks and rounds", plan: { label: "Focus", focusMins: 30, breakMins: 5, longBreakMins: 0, rounds: 1 } },
-];
-
-/** Choose a plan and a blocking profile, and start a focus or study session. */
-export function SessionStarter({
-  mode,
-  presets,
-  defaultProfile,
-  subjects,
-  study,
-  onStarted,
-}: {
-  mode: "focus" | "study";
-  presets: Preset[];
-  defaultProfile: string;
-  subjects?: string[];
-  /** Study: tasks to pick from. */
-  study?: StudyData | null;
-  onStarted: () => void;
-}) {
+/** Set up a focus or study session and start it (#113). */
+export function SessionStarter({ mode, onStarted }: { mode: SessionMode; onStarted: () => void }) {
   const profiles = useLoad(() => api.profiles(), []);
   const goals = useLoad(() => api.goals(), []);
-  const [presetId, setPresetId] = useState(presets[0].id);
-  const [plan, setPlan] = useState<FocusPlan>({ ...presets[0].plan, profileId: null, mode, subject: null, goalText: null, goalId: null, task: null, taskTitle: null });
-  const [preview, setPreview] = useState<BlockPreview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
+  const study = useLoad(() => (mode === "study" ? api.study() : Promise.resolve(null)), [mode]);
   // Other devices to run the session on (#71): only offered when signed in to sync.
   const sync = useLoad(() => api.syncStatus(), []);
   const signedIn = Boolean(sync.data?.signedIn);
   const devices = useLoad(() => (signedIn ? api.syncDevices() : Promise.resolve([])), [signedIn]);
   const others = (devices.data ?? []).filter((d) => !d.current);
-  const [runOn, setRunOn] = useState<RunOn>("here");
-  const [picked, setPicked] = useState<string[]>([]);
 
-  // Pick the default profile once profiles load.
-  useEffect(() => {
-    if (profiles.data && plan.profileId === null) {
-      const p = profiles.data.find((x) => x.name === defaultProfile) ?? profiles.data[0];
-      if (p?.id) setPlan((pl) => ({ ...pl, profileId: p.id }));
-    }
-  }, [profiles.data, defaultProfile, plan.profileId]);
+  const [presetId, setPresetId] = useState(PRESETS[0].id);
+  const [timing, setTiming] = useState<Timing>(PRESETS[0]);
+  const [name, setName] = useState("");
+  // A task picked on Study ("Study this") comes in already chosen.
+  const [subject, setSubject] = useState(() => (mode === "study" ? (studyPick()?.subject ?? "") : ""));
+  const [taskId, setTaskId] = useState(() => (mode === "study" ? (studyPick()?.taskId ?? "") : ""));
+  useEffect(() => clearStudyPick(), []);
+  const [goalText, setGoalText] = useState("");
+  // undefined until picked: then the mode's usual profile; null is "no blocking".
+  const [picked, setPicked] = useState<number | null | undefined>(undefined);
+  const [alsoOn, setAlsoOn] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
 
-  useEffect(() => {
-    setPreview(null);
-    if (plan.profileId != null && plan.profileId > 0) api.previewProfile(plan.profileId).then(setPreview).catch((e) => setError(String(e)));
-  }, [plan.profileId]);
+  const usual = profiles.data?.find((p) => p.name === usualProfile(mode)) ?? profiles.data?.[0];
+  const profileId = picked === undefined ? (usual?.id ?? null) : picked;
+  const profile = profiles.data?.find((p) => p.id === profileId) ?? null;
+  const preview = usePreview(profileId, setError);
 
-  const total = plan.focusMins * plan.rounds + (plan.rounds - 1) * plan.breakMins;
-  const profile = profiles.data?.find((p) => p.id === plan.profileId) ?? null;
-  // The chosen subject's open tasks (all of them with no subject).
-  const chosen = study?.subjects.find((x) => x.name.toLowerCase() === (plan.subject ?? "").trim().toLowerCase());
-  const tasks = (study?.tasks ?? []).filter((t) => !t.doneAt && (!plan.subject?.trim() || (chosen && t.subjectId === chosen.id)));
-  const customGoals = (goals.data ?? []).filter((g) => g.enabled && g.state !== "achieved");
+  const subjects = (study.data?.subjects ?? []).filter((x) => !x.archived);
+  const chosenSubject = subjects.find((x) => x.name.toLowerCase() === subject.trim().toLowerCase());
+  const tasks = (study.data?.tasks ?? []).filter((t) => !t.doneAt && !t.deleted && (!subject.trim() || t.subjectId === chosenSubject?.id));
+  const task = tasks.find((t) => t.id === taskId) ?? null;
+  const openGoals = (goals.data ?? []).filter((g) => g.enabled && g.state !== "achieved");
+  const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
+
+  const pickPreset = (id: string) => {
+    const p = PRESETS.find((x) => x.id === id) ?? PRESETS[0];
+    setPresetId(p.id);
+    if (p.id !== "custom") setTiming(p);
+  };
+  const editTiming = (t: Partial<Timing>) => {
+    setPresetId("custom");
+    setTiming({ ...timing, ...t });
+  };
 
   const start = async () => {
     setError(null);
     setStarting(true);
     try {
-      const label = mode === "study" ? (plan.subject?.trim() || "Study") : plan.label;
-      const also = runOn === "all" ? ["*"] : runOn === "some" ? picked : [];
-      if (runOn === "some" && also.length === 0) throw new Error("Choose at least one other device, or run it on this device only.");
-      await api.startFocus({ ...plan, label, profileId: plan.profileId && plan.profileId > 0 ? plan.profileId : null }, also);
+      const fallback = mode === "study" ? subject.trim() || "Study" : preset.id === "custom" ? "Focus" : preset.title;
+      const plan: FocusPlan = {
+        focusMins: timing.focusMins,
+        breakMins: timing.breakMins,
+        longBreakMins: timing.longBreakMins,
+        rounds: timing.rounds,
+        label: name.trim() || fallback,
+        profileId,
+        mode,
+        subject: mode === "study" ? subject.trim() || null : null,
+        goalText: goalText.trim() || null,
+        goalId: openGoals.find((g) => g.label === goalText.trim())?.id ?? null,
+        task: task?.id ?? null,
+        taskTitle: task?.title ?? null,
+      };
+      await api.startFocus(plan, alsoOn);
       // Started from a click, so the browser engine lets the music play.
       startSessionMusic();
       onStarted();
@@ -96,213 +91,241 @@ export function SessionStarter({
   };
 
   return (
-    <div>
-      <ErrorNote error={error} />
-      <PresetPicker
-        presets={presets}
-        chosen={presetId}
-        onPick={(p) => {
-          setPresetId(p.id);
-          setPlan({ ...plan, ...p.plan, label: mode === "focus" ? p.plan.label : plan.label });
-        }}
-      />
-
-      <div className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-        {mode === "study" ? (
-          <label>
-            <span className="mb-1 block text-slate-500">Subject</span>
-            <input list="ft-subjects" value={plan.subject ?? ""} maxLength={60} placeholder="e.g. Maths" onChange={(e) => setPlan({ ...plan, subject: e.target.value, task: null, taskTitle: null })} className={cx(FIELD, "w-full")} />
-            <datalist id="ft-subjects">
-              {(subjects ?? []).map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          </label>
-        ) : (
-          <label>
-            <span className="mb-1 block text-slate-500">Session name</span>
-            <input value={plan.label} maxLength={80} onChange={(e) => setPlan({ ...plan, label: e.target.value })} className={cx(FIELD, "w-full")} />
-          </label>
-        )}
-        {mode === "study" && tasks.length > 0 && (
-          <label>
-            <span className="mb-1 block text-slate-500">Task (optional)</span>
-            <select
-              value={plan.task ?? ""}
-              onChange={(e) => {
-                const t = tasks.find((x) => x.id === e.target.value);
-                const subject = study?.subjects.find((x) => x.id === t?.subjectId)?.name;
-                setPlan({ ...plan, task: t?.id ?? null, taskTitle: t?.title ?? null, subject: subject ?? plan.subject });
-              }}
-              className={cx(FIELD, "w-full")}
-            >
-              <option value="">No task</option>
-              {tasks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label>
-          <span className="mb-1 block text-slate-500">Goal for this session (optional)</span>
-          <input
-            list="ft-goals"
-            value={plan.goalText ?? ""}
-            maxLength={120}
-            placeholder="e.g. Finish the assignment"
-            onChange={(e) => {
-              const text = e.target.value;
-              const match = customGoals.find((g) => g.label === text);
-              setPlan({ ...plan, goalText: text, goalId: match?.id ?? null });
-            }}
-            className={cx(FIELD, "w-full")}
-          />
-          <datalist id="ft-goals">
-            {customGoals.filter((g) => g.kind === "custom").map((g) => (
-              <option key={g.id} value={g.label} />
-            ))}
-          </datalist>
-        </label>
-        {presetId === "custom" && <CustomLength plan={plan} onChange={setPlan} />}
-        <label className="sm:col-span-2">
-          <span className="mb-1 block text-slate-500">Blocking profile</span>
-          <select value={plan.profileId ?? 0} onChange={(e) => setPlan({ ...plan, profileId: Number(e.target.value) || -1 })} className={cx(FIELD, "w-full")}>
-            <option value={-1}>No blocking</option>
-            {profiles.data?.map((p) => (
-              <option key={p.id!} value={p.id!}>
-                {p.name}
-                {p.mode === "allow_only" ? " (allow only)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      {signedIn && others.length > 0 && <RunOnPicker others={others} runOn={runOn} onRunOn={setRunOn} picked={picked} onPicked={setPicked} />}
-
-      {profile && <SessionBlocking profile={profile} preview={preview} />}
-
-      <div className="mt-5 flex items-center gap-3">
-        <Button variant="primary" onClick={start} disabled={starting || (mode === "focus" && !plan.label.trim())}>
-          <Play size={14} /> {mode === "study" ? "Start studying" : "Start"}
-        </Button>
-        <span className="text-sm text-slate-500">
-          {plan.rounds > 1 ? `${plan.rounds} rounds · about ${fmtDuration(total * 60)} total` : fmtDuration(plan.focusMins * 60)}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function PresetPicker({ presets, chosen, onPick }: { presets: Preset[]; chosen: string; onPick: (p: Preset) => void }) {
-  return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      {presets.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          onClick={() => onPick(p)}
-          className={cx(
-            "rounded-lg border p-3 text-left transition-colors",
-            chosen === p.id ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50" : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800",
-          )}
-        >
-          <div className="text-sm font-medium">{p.title}</div>
-          <div className="text-xs text-slate-500">{p.desc}</div>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** A custom plan's length, rounds and breaks. */
-function CustomLength({ plan, onChange: setPlan }: { plan: FocusPlan; onChange: (plan: FocusPlan) => void }) {
-  const num = (v: string, min: number, max: number) => Math.max(min, Math.min(max, Number(v) || min));
-  return (
-      <>
-        <label>
-          <span className="mb-1 block text-slate-500">Minutes per round</span>
-          <input type="number" min={1} max={240} value={plan.focusMins} onChange={(e) => setPlan({ ...plan, focusMins: num(e.target.value, 1, 240) })} className={cx(FIELD, "w-full")} />
-        </label>
-        <label>
-          <span className="mb-1 block text-slate-500">Rounds</span>
-          <input type="number" min={1} max={12} value={plan.rounds} onChange={(e) => setPlan({ ...plan, rounds: num(e.target.value, 1, 12) })} className={cx(FIELD, "w-full")} />
-        </label>
-        <label>
-          <span className="mb-1 block text-slate-500">Break (minutes)</span>
-          <input type="number" min={0} max={60} value={plan.breakMins} onChange={(e) => setPlan({ ...plan, breakMins: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })} className={cx(FIELD, "w-full")} />
-        </label>
-        <label>
-          <span className="mb-1 block text-slate-500">Long break every 4 rounds</span>
-          <input type="number" min={0} max={90} value={plan.longBreakMins} onChange={(e) => setPlan({ ...plan, longBreakMins: Math.max(0, Math.min(90, Number(e.target.value) || 0)) })} className={cx(FIELD, "w-full")} />
-        </label>
-      </>
-  );
-}
-
-/** Other devices to run the session on (#71). */
-function RunOnPicker({
-  others,
-  runOn,
-  onRunOn,
-  picked,
-  onPicked,
-}: {
-  others: SyncDevice[];
-  runOn: RunOn;
-  onRunOn: (r: RunOn) => void;
-  picked: string[];
-  onPicked: (ids: string[]) => void;
-}) {
-  return (
-      <div className="mt-4 text-sm">
-        <span className="mb-1 block text-slate-500">Run on</span>
-        <Segmented<RunOn>
-          value={runOn}
-          onChange={onRunOn}
-          options={[
-            { value: "here", label: "This device" },
-            { value: "all", label: "All my devices" },
-            { value: "some", label: "Choose…" },
-          ]}
-        />
-        {runOn === "some" && (
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-            {others.map((d) => (
-              <label key={d.id} className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={picked.includes(d.id)}
-                  onChange={(e) => onPicked(e.target.checked ? [...picked, d.id] : picked.filter((x) => x !== d.id))}
-                />
-                {d.name}
-              </label>
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+      <div className="flex min-w-0 flex-col gap-5 lg:col-span-8">
+        <Card title="Plan">
+          <div role="group" aria-label="Plan" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {PRESETS.map((p) => (
+              <Tile key={p.id} on={presetId === p.id} title={p.title} desc={p.desc} onClick={() => pickPreset(p.id)} />
             ))}
           </div>
-        )}
-        {runOn !== "here" && (
-          <p className="mt-1 text-xs text-slate-500">
-            The other devices join at their next sync (usually within a minute) and use the same blocking profile.
-            Ending the session on any of them ends it everywhere.
-          </p>
-        )}
+          <div className="mt-3.5 flex flex-wrap items-end gap-4 rounded-2xl bg-sunken p-3.5">
+            <NumberField label="Focus block (min)" value={timing.focusMins} min={1} max={240} onChange={(focusMins) => editTiming({ focusMins })} />
+            <NumberField label="Short break (min)" value={timing.breakMins} min={0} max={60} onChange={(breakMins) => editTiming({ breakMins })} />
+            <NumberField label="Long break, every 4 rounds" value={timing.longBreakMins} min={0} max={90} onChange={(longBreakMins) => editTiming({ longBreakMins })} />
+            <NumberField label="Rounds" value={timing.rounds} min={1} max={12} onChange={(rounds) => editTiming({ rounds })} />
+            <span className="pb-2.5 text-xs text-muted">about {fmtDuration(planMinutes(timing) * 60)} in all</span>
+          </div>
+        </Card>
+
+        <Card title="What you'll work on">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            {mode === "study" && (
+              <label className={LABEL}>
+                Subject
+                <input
+                  list="ft-subjects"
+                  value={subject}
+                  maxLength={60}
+                  placeholder="e.g. Maths"
+                  onChange={(e) => {
+                    setSubject(e.target.value);
+                    setTaskId("");
+                  }}
+                  className={FIELD}
+                />
+                <datalist id="ft-subjects">
+                  {subjects.map((x) => (
+                    <option key={x.id} value={x.name} />
+                  ))}
+                </datalist>
+              </label>
+            )}
+            {mode === "study" && (
+              <label className={LABEL}>
+                Task
+                <select
+                  value={taskId}
+                  onChange={(e) => {
+                    const t = tasks.find((x) => x.id === e.target.value);
+                    setTaskId(t?.id ?? "");
+                    const owner = subjects.find((x) => x.id === t?.subjectId);
+                    if (owner) setSubject(owner.name);
+                  }}
+                  className={FIELD}
+                >
+                  <option value="">{tasks.length ? "No task" : "No open tasks"}</option>
+                  {tasks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                      {t.due ? ` · due ${t.due}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className={LABEL}>
+              Session name
+              <input value={name} maxLength={80} placeholder={mode === "study" ? subject.trim() || "Study" : preset.id === "custom" ? "Focus" : preset.title} onChange={(e) => setName(e.target.value)} className={FIELD} />
+            </label>
+            <label className={LABEL}>
+              Goal for this session
+              <input list="ft-goals" value={goalText} maxLength={120} placeholder="e.g. Finish the assignment" onChange={(e) => setGoalText(e.target.value)} className={FIELD} />
+              <datalist id="ft-goals">
+                {openGoals
+                  .filter((g) => g.kind === "custom")
+                  .map((g) => (
+                    <option key={g.id} value={g.label} />
+                  ))}
+              </datalist>
+            </label>
+          </div>
+        </Card>
+
+        <Card
+          title="Blocking"
+          action={
+            <button type="button" onClick={() => openPage("blocking")} className="text-xs text-focus-ink hover:underline">
+              Edit profiles
+            </button>
+          }
+        >
+          <div role="group" aria-label="Blocking profile" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+            <Tile on={profileId === null} title="None" desc="Just a timer" onClick={() => setPicked(null)} />
+            {profiles.data?.map((p) => (
+              <Tile key={p.name} on={p.id === profileId} title={p.name} desc={profileSummary(p)} onClick={() => setPicked(p.id)} />
+            ))}
+          </div>
+        </Card>
+
+        <FocusMusicCard />
       </div>
+
+      <aside aria-label="Summary" className="lg:sticky lg:top-6 lg:col-span-4">
+        <Card>
+          <div className="flex flex-col gap-[18px]">
+            <Summary timing={timing} title={preset.title} />
+            <Divided>
+              <HeldBack profile={profile} preview={preview} />
+            </Divided>
+            {signedIn && others.length > 0 && (
+              <Divided>
+                <AlsoRunOn others={others} picked={alsoOn} onPicked={setAlsoOn} />
+              </Divided>
+            )}
+            <ErrorNote error={error} />
+            <button
+              type="button"
+              onClick={start}
+              disabled={starting}
+              className="inline-flex h-[52px] items-center justify-center gap-2 rounded-2xl bg-focus text-[15px] font-semibold text-on-focus transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              <Play size={16} /> {mode === "study" ? "Start studying" : "Start focusing"}
+            </button>
+          </div>
+        </Card>
+      </aside>
+    </div>
+  );
+}
+
+/** What a profile blocks, loaded when the choice changes. */
+function usePreview(profileId: number | null, onError: (e: string) => void): BlockPreview | null {
+  const [loaded, setLoaded] = useState<{ id: number; preview: BlockPreview } | null>(null);
+  useEffect(() => {
+    if (profileId === null) return;
+    let live = true;
+    api.previewProfile(profileId).then(
+      (preview) => live && setLoaded({ id: profileId, preview }),
+      (e) => live && onError(String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [profileId, onError]);
+  return loaded?.id === profileId ? loaded.preview : null;
+}
+
+/** A pickable card: a plan or a blocking profile. */
+function Tile({ on, title, desc, onClick }: { on: boolean; title: string; desc: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cx(
+        "flex min-w-0 flex-col items-start gap-1 rounded-2xl border p-3.5 text-left transition-colors",
+        on ? "border-focus bg-focus-soft" : "border-line-strong hover:bg-sunken",
+      )}
+    >
+      <span className="text-sm font-semibold">{title}</span>
+      <span className="text-xs text-muted">{desc}</span>
+    </button>
+  );
+}
+
+function NumberField({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
+  return (
+    <label className={cx(LABEL, "w-[120px]")}>
+      {label}
+      <input type="number" min={min} max={max} value={value} onChange={(e) => onChange(Math.max(min, Math.min(max, Math.round(Number(e.target.value)) || min)))} className={FIELD} />
+    </label>
+  );
+}
+
+function Divided({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-2.5 border-t border-line pt-4">{children}</div>;
+}
+
+/** Name, length, end time and the rounds as a strip. */
+function Summary({ timing, title }: { timing: Timing; title: string }) {
+  const now = useNow(30_000);
+  const mins = planMinutes(timing);
+  const ends = new Date(now + mins * 60_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div>
+      <p className="text-xs text-muted">You're about to start</p>
+      <p className="mt-1 font-display text-2xl font-semibold">
+        {title} · {fmtDuration(mins * 60)}
+      </p>
+      <p className="mt-1 text-[13px] text-muted">
+        {timing.rounds > 1 ? `${timing.rounds} × ${timing.focusMins} min · ` : ""}ends around {ends}
+      </p>
+      <div className="mt-3.5 flex h-2.5 gap-1" aria-hidden="true">
+        {planBlocks(timing).map((b, i) => (
+          <span key={i} style={{ flex: b.mins }} className={cx("rounded", b.kind === "focus" ? "bg-focus" : "bg-line-strong")} />
+        ))}
+      </div>
+    </div>
   );
 }
 
 /** What the chosen profile blocks, and how the session can end early. */
-function SessionBlocking({ profile, preview }: { profile: Profile; preview: BlockPreview | null }) {
+function HeldBack({ profile, preview }: { profile: Profile | null; preview: BlockPreview | null }) {
+  if (!profile) return <p className="text-xs text-muted">No blocking: just a timer. Everything stays open.</p>;
   return (
-      <div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium">
-          <ShieldCheck size={16} className="text-indigo-500" /> During this session
-          <span className="text-xs font-normal text-slate-500">
-            · until the whole session ends{profile.unblockOnBreaks ? " (open during breaks)" : ", breaks included"} · {END_EARLY_TEXT[profile.endEarly]}
-          </span>
-        </div>
-        {preview ? <BlockList preview={preview} /> : <p className="text-xs text-slate-500">Working out what will be blocked…</p>}
-      </div>
+    <>
+      <span className="text-xs text-muted">{profile.mode === "allow_only" ? `${profile.name} allows only` : `${profile.name} holds back`}</span>
+      {preview ? <BlockList preview={preview} /> : <p className="text-xs text-muted">Working out what will be blocked…</p>}
+      <p className="text-xs leading-relaxed text-muted">
+        {profile.unblockOnBreaks ? "Opens again during breaks." : "Stays on through breaks."} {END_EARLY_TEXT[profile.endEarly]}.
+      </p>
+    </>
+  );
+}
+
+/** Other devices to run the session on (#71). */
+function AlsoRunOn({ others, picked, onPicked }: { others: SyncDevice[]; picked: string[]; onPicked: (ids: string[]) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-2.5">
+      <legend className="mb-2.5 text-xs text-muted">Also run on</legend>
+      {others.map((d) => (
+        <label key={d.id} className="flex items-center gap-2.5 text-[13px]">
+          <input
+            type="checkbox"
+            checked={picked.includes(d.id)}
+            onChange={(e) => onPicked(e.target.checked ? [...picked, d.id] : picked.filter((x) => x !== d.id))}
+            className="h-4 w-4 accent-[var(--ft-focus)]"
+          />
+          {d.name}
+          <span className="ml-auto text-[11px] text-muted">{d.online ? "online" : "offline"}</span>
+        </label>
+      ))}
+      {picked.length > 0 && (
+        <p className="text-xs leading-relaxed text-muted">
+          They join at their next sync, usually within a minute, with the same blocking. Ending the session on any of them ends it everywhere.
+        </p>
+      )}
+    </fieldset>
   );
 }
