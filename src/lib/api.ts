@@ -201,6 +201,9 @@ export const api = {
   openUrl: (url: string) => call<void>("open_url", { url }),
   /** Desktop: the always-on-top timer, with the main window minimized. */
   showMiniTimer: () => call<void>("show_mini_timer"),
+  /** #125: the sign-in / create-account window (desktop only). */
+  showAccountWindow: () => call<void>("show_account_window"),
+  closeAccountWindow: () => call<void>("close_account_window"),
   logUiError: (place: string, message: string) => call<void>("log_ui_error", { place, message }),
   /** #16: pairing the browser extension. */
   pairingStatus: () => call<PairingStatus>("pairing_status"),

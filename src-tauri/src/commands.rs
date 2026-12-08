@@ -1612,6 +1612,18 @@ pub fn show_mini_timer(app: AppHandle) {
     }
 }
 
+/// Opens the sign-in window (#125), or focuses it when it's already open.
+#[tauri::command]
+pub fn show_account_window(app: AppHandle) {
+    crate::account::open_window(&app);
+}
+
+/// Closes the sign-in window. It's destroyed, not hidden, so nothing typed stays behind.
+#[tauri::command]
+pub fn close_account_window(app: AppHandle) {
+    crate::account::close_window(&app);
+}
+
 #[tauri::command]
 pub fn show_main_window(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {

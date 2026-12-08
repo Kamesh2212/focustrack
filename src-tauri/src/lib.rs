@@ -7,6 +7,7 @@
 // Phones don't use the Windows tracker, blocker, tray or browser API.
 #![cfg_attr(mobile, allow(dead_code, unused_mut, unused_imports, unused_variables))]
 
+mod account;
 mod admin;
 mod analytics;
 mod applog;
@@ -316,7 +317,11 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps tracking running in the tray.
+            // Closing the window keeps tracking running in the tray. The sign-in
+            // window really closes (Alt+F4 included): reopening starts it fresh.
+            if window.label() == account::LABEL {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
@@ -418,6 +423,8 @@ pub fn run() {
             commands::get_admin_mode,
             commands::show_main_window,
             commands::show_mini_timer,
+            commands::show_account_window,
+            commands::close_account_window,
             commands::enable_admin_mode,
             commands::disable_admin_mode,
             commands::sync_status,

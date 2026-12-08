@@ -898,6 +898,12 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return null;
       case "show_mini_timer":
         return null;
+      case "show_account_window":
+        window.open("/#account", "_blank");
+        return null;
+      case "close_account_window":
+        if (window.location.hash.startsWith("#account")) window.close();
+        return null;
       case "pairing_status":
         return { code: mockPairCode, expiresInSecs: mockPairCode ? 240 : null, browsers: mockPaired, unpairedRecently: true };
       case "start_pairing":
