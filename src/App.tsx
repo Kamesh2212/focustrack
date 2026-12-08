@@ -116,7 +116,7 @@ export default function App() {
     document.querySelector("main")?.scrollTo({ top: 0 });
   };
 
-  // Dashboard widgets can open other pages.
+  // Cards and notices can open other pages (openPage).
   useEffect(() => {
     const onNav = (e: Event) => {
       const id = pageFrom((e as CustomEvent<string>).detail);

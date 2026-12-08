@@ -18,7 +18,7 @@ import { ScheduleBanner } from "../components/Schedules";
 import { startSessionMusic } from "../components/FocusMusic";
 import { QuickNote } from "../components/NotesPanel";
 import { InsightList } from "../components/Insights";
-import { LimitsWidget } from "../components/dashboard/widgets";
+import { LimitsWidget } from "../components/limits/LimitsWidget";
 
 function remembered(key: string, fallback: string): string {
   try {
