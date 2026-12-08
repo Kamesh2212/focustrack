@@ -337,6 +337,32 @@ function startFocus(plan: FocusPlan, devices: string[] = []): FocusStatus {
   return focusActive;
 }
 
+
+// Preview the mini timer (/?timers#mini): ?timers runs a session and a challenge,
+// ?timers=focus or ?timers=challenge only one, ?timers=long both with long names.
+{
+  const t = new URLSearchParams(window.location.search).get("timers");
+  if (t !== null) {
+    const long = t === "long";
+    if (t !== "challenge") {
+      const s = startFocus({
+        label: long ? "Revising for the algorithms and data structures final exam" : "Trees practice",
+        focusMins: 25, breakMins: 5, longBreakMins: 15, rounds: 4, profileId: null, mode: "study",
+        subject: null, goalText: "Finish chapter 3", goalId: null, task: null, taskTitle: null,
+      });
+      focusActive = { ...s, round: 2, endsAt: stamp(new Date(Date.now() + 14 * 60000 + 12000)) };
+    }
+    if (t !== "focus") {
+      const i = MOCK_ITEMS[long ? 2 : 1];
+      mockChallenge = {
+        id: "c1", track: "leetcode", item: i.id, title: i.title, difficulty: i.difficulty, topics: i.topics,
+        url: `https://leetcode.com/problems/${i.id}/`, start: stamp(new Date(Date.now() - 11 * 60000 - 20000)), end: null,
+        limitMins: 30, outcome: "running", verified: false, device: "this-pc", last: null, unlock: null,
+      };
+    }
+  }
+}
+
 function goalLabel(kind: string, cat: string | null, target: number): string {
   const f = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h${s % 3600 ? ` ${Math.round((s % 3600) / 60)}m` : ""}` : `${Math.round(s / 60)}m`);
   if (kind === "max_screen") return `Keep screen time under ${f(target)}`;
