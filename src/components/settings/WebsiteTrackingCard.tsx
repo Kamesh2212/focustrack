@@ -2,7 +2,7 @@ import { api } from "../../lib/api";
 import { Button, Card, Toggle } from "../ui";
 import { InstallSteps, browserLabel, StatusDot, useBrowserStatus } from "../ExtensionStatus";
 import { PairBrowsers } from "../Pairing";
-import { Row, type CardProps } from "./shared";
+import { SettingRow, type CardProps } from "./shared";
 
 function ago(secs: number): string {
   if (secs < 60) return "just now";
@@ -15,10 +15,10 @@ export function WebsiteTrackingCard({ s, run }: CardProps) {
   const browser = useBrowserStatus();
   return (
     <Card title="Website tracking">
-      <Row title="Track websites" desc="Uses the FocusTrack browser extension. Only domains are recorded; private windows never are.">
+      <SettingRow title="Track websites" desc="Uses the FocusTrack browser extension. Only domains are recorded; private windows never are.">
         <Toggle label="Track websites" checked={s.websiteTracking} onChange={(on) => run(() => api.setWebsiteTracking(on))} />
-      </Row>
-      <Row
+      </SettingRow>
+      <SettingRow
         title="Browser extensions"
         desc={
           browser.data && !browser.data.serverRunning
@@ -37,7 +37,7 @@ export function WebsiteTrackingCard({ s, run }: CardProps) {
             </span>
           ))}
         </div>
-      </Row>
+      </SettingRow>
       {!browser.data?.browsers.some((b) => b.connected) && (
         <div className="pb-3">
           <InstallSteps />
@@ -60,7 +60,7 @@ export function WebsiteTrackingCard({ s, run }: CardProps) {
         </div>
       )}
       {browser.data && (
-        <Row
+        <SettingRow
           title="Block websites in every browser"
           desc={
             !browser.data.systemBlocking.elevated
@@ -79,7 +79,7 @@ export function WebsiteTrackingCard({ s, run }: CardProps) {
             checked={browser.data.systemBlocking.enabled}
             onChange={(on) => run(async () => { await api.setSystemSiteBlocking(on); browser.reload(); })}
           />
-        </Row>
+        </SettingRow>
       )}
     </Card>
   );

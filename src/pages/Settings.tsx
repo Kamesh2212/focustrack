@@ -12,7 +12,7 @@ import { NotificationsCard } from "../components/settings/NotificationsCard";
 import { PrivacyCard } from "../components/settings/PrivacyCard";
 import { TrackingCard } from "../components/settings/TrackingCard";
 import { WebsiteTrackingCard } from "../components/settings/WebsiteTrackingCard";
-import { Row, type Run } from "../components/settings/shared";
+import { SettingRow, type Run } from "../components/settings/shared";
 
 export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) => void }) {
   const { data: s, error, reload } = useLoad(() => api.settings(), []);
@@ -56,7 +56,7 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
         <UpdatesCard />
 
         <Card title="Appearance">
-          <Row title="Theme">
+          <SettingRow title="Theme">
             <Segmented<Theme>
               value={s.theme}
               onChange={(t) => {
@@ -69,7 +69,7 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
                 { value: "dark", label: "Dark" },
               ]}
             />
-          </Row>
+          </SettingRow>
         </Card>
 
         <SyncSettings />

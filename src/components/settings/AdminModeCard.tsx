@@ -2,14 +2,14 @@ import { ShieldAlert } from "lucide-react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
 import { Button, Card } from "../ui";
-import { Row, type Run } from "./shared";
+import { SettingRow, type Run } from "./shared";
 
 /** Running as administrator, to block games that do. Windows only. */
 export function AdminModeCard({ run }: { run: Run }) {
   const admin = useLoad(() => api.adminMode(), [], 15000);
   return (
     <Card title="Administrator mode">
-      <Row
+      <SettingRow
         title={
           admin.data?.enabled
             ? admin.data.elevated
@@ -28,7 +28,7 @@ export function AdminModeCard({ run }: { run: Run }) {
             <ShieldAlert size={15} /> Turn on
           </Button>
         )}
-      </Row>
+      </SettingRow>
       {admin.data?.needsRepair && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
           <p className="max-w-xl">
