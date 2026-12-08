@@ -8,17 +8,19 @@
   </head>
   <body class="blocked">
     <main>
-      <img src="icons/128.png" alt="" width="72" height="72" />
-      <h1><span id="domain">This site</span><span id="headline-rest"> is blocked for today</span></h1>
-      <p id="reason">You've reached the daily limit you set in FocusTrack. It unblocks at midnight.</p>
-      <p class="note" id="how">To change this, open FocusTrack → Profile → Settings → Usage limits.</p>
+      <span class="chip" id="chip">Daily limit reached</span>
+      <h1 id="headline">This site is done for today</h1>
+      <p id="reason" hidden></p>
       <p class="note" id="why" hidden><span id="why-text"></span> <a id="allow" href="allow.html" hidden>Allow it on LeetCode</a></p>
-      <figure class="quote" id="quote" hidden>
-        <blockquote id="quote-text"></blockquote>
-        <figcaption id="quote-author"></figcaption>
-      </figure>
+      <p class="quote" id="quote" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" id="extend" hidden></button>
+      </div>
+      <p class="msg" id="msg" role="status"></p>
+      <p class="when" id="when">Opens again at midnight.</p>
     </main>
     <script src="config.js"></script>
+    <script src="blockedText.js"></script>
     <script src="blocked.js"></script>
   </body>
 </html>
