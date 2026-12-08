@@ -1,17 +1,14 @@
-import { useState, type ReactNode } from "react";
-import { CloudOff, Copy, Download, KeyRound, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
-import { api } from "../lib/api";
+import { useEffect, useState, type ReactNode } from "react";
+import { CloudOff, Download, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
+import { api, isTauri } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { since } from "../lib/devices";
 import { openPage } from "../lib/nav";
+import { isPhone, usePlatform } from "../lib/platform";
 import type { SyncStatus } from "../lib/types";
-import { Button, ConfirmButton, ErrorNote, FIELD, Toggle, cx } from "./ui";
+import { Button, ConfirmButton, ErrorNote, Toggle, cx } from "./ui";
+import { AccountForm, RecoveryKey } from "./account/AccountForm";
 import { SELECT, SettingBlock, SettingRow } from "./settings/shared";
-
-/** FocusTrack's hosted sync server (preview, on the project's own cloud server). */
-const DEFAULT_SERVER = "https://sync.140-238-91-202.sslip.io";
-
-const field = cx(FIELD, "w-full mt-1");
 
 
 function StatusLine({ s }: { s: SyncStatus }) {
@@ -28,138 +25,6 @@ function StatusLine({ s }: { s: SyncStatus }) {
       Synced {since(s.lastSync)}
       {s.pending > 0 && ` · ${s.pending} change${s.pending === 1 ? "" : "s"} waiting`}
     </span>
-  );
-}
-
-function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
-  const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="rounded-[14px] border border-distraction/40 bg-distraction-soft p-4">
-      <div className="mb-1 flex items-center gap-2 font-medium text-distraction-ink">
-        <KeyRound size={16} /> Save your recovery key
-      </div>
-      <p className="mb-3 text-sm text-ink">
-        Your data is encrypted with a key only your devices know. If you forget your password, this key is the{" "}
-        <b>only</b> way to read your synced history. FocusTrack can't recover it for you. Write it down or keep it in a
-        password manager.
-      </p>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <code className="select-all break-all rounded-lg bg-canvas px-2 py-1.5 font-mono text-sm text-ink">{value}</code>
-        <Button
-          onClick={() => {
-            navigator.clipboard?.writeText(value).then(() => setCopied(true));
-          }}
-        >
-          <Copy size={14} /> {copied ? "Copied" : "Copy"}
-        </Button>
-      </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I've saved my recovery key
-      </label>
-      <div className="mt-3">
-        <Button variant="primary" disabled={!saved} onClick={onDone}>
-          Done
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function SignInForm({ status, onSignedIn }: { status: SyncStatus; onSignedIn: (recoveryKey: string | null) => void }) {
-  const [mode, setMode] = useState<"in" | "up">("in");
-  const [server, setServer] = useState(status.server ?? DEFAULT_SERVER);
-  const [email, setEmail] = useState(status.email ?? "");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [name, setName] = useState(status.deviceName);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    setError(null);
-    if (mode === "up" && password !== confirm) return setError("The passwords don't match");
-    setBusy(true);
-    try {
-      if (mode === "up") onSignedIn(await api.syncSignUp(server, email, password, name));
-      else {
-        await api.syncSignIn(server, email, password, name);
-        onSignedIn(null);
-      }
-      setPassword("");
-      setConfirm("");
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="min-w-0 max-w-md">
-      <div className="mb-3 inline-flex rounded-[10px] bg-sunken p-0.5 text-sm">
-        {(["in", "up"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setMode(m)}
-            className={cx("rounded-lg px-3 py-1", mode === m ? "bg-surface text-ink shadow-sm" : "text-muted")}
-          >
-            {m === "in" ? "Sign in" : "Create account"}
-          </button>
-        ))}
-      </div>
-      <form
-        className="space-y-2.5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <label className="block text-sm">
-          <span className="text-muted">Email</span>
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={field} required />
-        </label>
-        <label className="block text-sm">
-          <span className="text-muted">Password{mode === "up" && " (at least 10 characters)"}</span>
-          <input
-            type="password"
-            autoComplete={mode === "up" ? "new-password" : "current-password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={field}
-            required
-          />
-        </label>
-        {mode === "up" && (
-          <label className="block text-sm">
-            <span className="text-muted">Confirm password</span>
-            <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={field} required />
-          </label>
-        )}
-        <label className="block text-sm">
-          <span className="text-muted">Name for this device</span>
-          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={field} required />
-        </label>
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted">Server</summary>
-          <input value={server} onChange={(e) => setServer(e.target.value)} className={cx(field, "mt-1.5 font-mono")} />
-          <p className="mt-1 text-xs text-muted">
-            FocusTrack&apos;s sync server is filled in. To use one you run yourself, enter its address: an <code>https://</code>{" "}
-            address, or on your home network e.g. <code>http://192.168.1.20:8787</code>.
-          </p>
-        </details>
-        <ErrorNote error={error} />
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex h-9 items-center gap-2 rounded-xl border border-focus bg-focus px-3.5 text-[13px] font-semibold text-on-focus hover:brightness-110 disabled:opacity-50"
-        >
-          {busy && <Loader2 size={14} className="animate-spin" />}
-          {busy ? (mode === "up" ? "Creating your encryption keys…" : "Signing in…") : mode === "up" ? "Create account and sync" : "Sign in and sync"}
-        </button>
-      </form>
-    </div>
   );
 }
 
@@ -220,12 +85,14 @@ export interface SyncRowsViewProps {
   retentionLoading?: boolean;
   reload: () => void;
   reloadRetention: () => void;
+  /** On a phone the sign-in form is inline; on desktop a button opens the sign-in window (#125). */
+  phone?: boolean;
   /** Starting state (tests and previews). */
   initial?: { renaming?: string; note?: string; error?: string; recoveryKey?: string; password?: string };
 }
 
 /** The Account and sync rows for a status that has loaded. */
-export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRetention, initial = {} }: SyncRowsViewProps) {
+export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRetention, phone = false, initial = {} }: SyncRowsViewProps) {
   const [recoveryKey, setRecoveryKey] = useState<string | null>(initial.recoveryKey ?? null);
   const [renaming, setRenaming] = useState<string | null>(initial.renaming ?? null);
   const [range, setRange] = useState("all");
@@ -295,13 +162,23 @@ export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRet
               </div>
             </div>
           </div>
-          <SignInForm
-            status={s}
-            onSignedIn={(rk) => {
-              setRecoveryKey(rk);
-              reload();
-            }}
-          />
+          {phone ? (
+            <AccountForm
+              variant="inline"
+              status={s}
+              onDone={reload}
+              onRecoveryKey={(rk) => {
+                setRecoveryKey(rk);
+                reload();
+              }}
+            />
+          ) : (
+            <div className="min-w-0">
+              <Button variant="primary" onClick={() => api.showAccountWindow()}>
+                Sign in or create account
+              </Button>
+            </div>
+          )}
         </div>
         </div>
       </SettingBlock>
@@ -474,9 +351,30 @@ export function SyncRows() {
   const { data: s, reload } = useLoad(() => api.syncStatus(), [], 3000);
   const signedIn = !!s?.signedIn;
   const retention = useLoad(() => (signedIn ? api.syncRetention() : Promise.resolve(null)), [signedIn]);
-  if (!s) return null;
+  const platform = usePlatform();
+
+  // The sign-in window says when the account changed (#125).
+  useEffect(() => {
+    if (!isTauri) return;
+    let off: (() => void) | undefined;
+    let gone = false;
+    (async () => {
+      const { listen } = await import("@tauri-apps/api/event");
+      const un = await listen("ft-sync-changed", () => reload());
+      if (gone) un();
+      else off = un;
+    })();
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [reload]);
+
+  // Wait for the platform so a phone never shows the desktop button.
+  if (!s || platform === null) return null;
   return (
     <SyncRowsView
+      phone={isPhone(platform)}
       s={s}
       retention={retention.data ?? null}
       retentionLoading={retention.loading}

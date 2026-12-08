@@ -131,9 +131,21 @@ describe("account and sync, signed out", () => {
   it("shows the sign-in block and no rows", () => {
     const html = render({ s: signedOut });
     expect(html).toContain("End-to-end encrypted.");
-    expect(html).toContain("Sign in and sync");
     expect(html).not.toContain("Signed in as");
     expect(html).toContain("data-setting-block");
+  });
+
+  it("opens the sign-in window from a button on desktop", () => {
+    const html = render({ s: signedOut });
+    expect(html).toContain("Sign in or create account");
+    expect(html).not.toContain('type="password"');
+  });
+
+  it("keeps the form inline on a phone", () => {
+    const html = render({ s: signedOut, phone: true });
+    expect(html).not.toContain("Sign in or create account");
+    expect(html).toContain('type="password"');
+    expect(html).toContain('role="group" aria-label="Account"');
   });
 
   it("uses only design tokens, no legacy colour classes", () => {
