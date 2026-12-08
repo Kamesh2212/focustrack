@@ -9,7 +9,7 @@ import { SettingRow } from "./settings/shared";
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
 const DISMISSED = "ft-update-dismissed";
 
-function read(key: string): string | null {
+export function readLocal(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {
@@ -17,7 +17,7 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string) {
+export function writeLocal(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
   } catch {
@@ -56,7 +56,7 @@ export function UpdateBanner() {
     const check = () =>
       api
         .checkUpdate()
-        .then((u) => setUpdate(u && read(DISMISSED) !== u.version ? u : null))
+        .then((u) => setUpdate(u && readLocal(DISMISSED) !== u.version ? u : null))
         .catch(() => {}); // offline: try again later
     const first = setTimeout(check, 15000); // not while the app is starting
     const again = setInterval(check, CHECK_EVERY_MS);
@@ -76,7 +76,7 @@ export function UpdateBanner() {
       </span>
       <Button
         onClick={() => {
-          write(DISMISSED, update.version);
+          writeLocal(DISMISSED, update.version);
           setUpdate(null);
         }}
         title="Remind me about the next version"

@@ -919,6 +919,10 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return null;
       case "get_focus_events":
         return [
+          // Preview the "was interrupted" notice with ?interrupted
+          ...(new URLSearchParams(window.location.search).has("interrupted")
+            ? [{ at: stamp(new Date(Date.now() - 10 * 60 * 1000)), kind: "quit", label: "Deep work" }]
+            : []),
           { at: "2026-11-29 21:14:00", kind: "quit", label: "Deep work" },
           { at: "2026-11-27 16:02:00", kind: "closed", label: "Pomodoro" },
         ];

@@ -5,6 +5,7 @@ import type { Theme } from "./lib/types";
 import { PLACES, isSubpage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
 import { isPhone, usePlatform } from "./lib/platform";
 import { UpdateBanner } from "./components/Updates";
+import { InterruptionNotice } from "./components/InterruptionNotice";
 import { QuitDialog } from "./components/QuitGuard";
 import { CommandPalette } from "./components/CommandPalette";
 import { BottomNav, Logo, PlaceTabs, Rail } from "./components/Rail";
@@ -148,6 +149,7 @@ export default function App() {
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1352px] px-4 py-5 md:px-10 md:py-6">
           <UpdateBanner />
+          <InterruptionNotice />
           <QuitDialog />
           {!isSubpage(page) && <PlaceTabs place={place} page={page} onPick={go} />}
           {page === "dashboard" && <Today />}

@@ -30,6 +30,19 @@ export function interruptionOf(r: FocusRecord, events: FocusEvent[]): FocusEvent
   return events.find((e) => e.label === r.label && tsMs(e.at) >= start && tsMs(e.at) <= end) ?? null;
 }
 
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The newest interruption to tell the user about: from the last 24 hours and
+ * newer than the one they last saw (`seen`, its `at`), else null.
+ */
+export function latestUnseen(events: FocusEvent[], seen: string | null, now: number): FocusEvent | null {
+  const newest = events.reduce<FocusEvent | null>((best, e) => (!best || e.at > best.at ? e : best), null);
+  if (!newest || now - tsMs(newest.at) > DAY_MS) return null;
+  return seen !== null && newest.at <= seen ? null : newest;
+}
+
 export function resultOf(r: FocusRecord, events: FocusEvent[]): Result {
   if (r.completed) return "completed";
   if (r.paused) return "paused";

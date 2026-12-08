@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSessions, rangeStart, resultOf, sessionStats } from "../src/lib/sessions";
+import { filterSessions, latestUnseen, rangeStart, resultOf, sessionStats } from "../src/lib/sessions";
 import { roundStrip } from "../src/lib/session";
 import type { FocusEvent, FocusRecord } from "../src/lib/types";
 
@@ -63,5 +63,23 @@ describe("round strip", () => {
 
   it("marks a break as the current block", () => {
     expect(roundStrip(plan, "break", 1, 0.5).map((b) => b.done)).toEqual([1, 0.5, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe("latestUnseen", () => {
+  const now = new Date("2026-12-08T12:00:00").getTime();
+  const quit: FocusEvent = { at: "2026-12-08 11:50:00", kind: "quit", label: "Deep work" };
+  const older: FocusEvent = { at: "2026-12-08 09:00:00", kind: "closed", label: "Pomodoro" };
+
+  it("is null with no events", () => expect(latestUnseen([], null, now)).toBeNull());
+  it("is null when the newest is older than a day", () =>
+    expect(latestUnseen([{ ...quit, at: "2026-12-07 11:59:00" }], null, now)).toBeNull());
+  it("is null once the newest was seen", () => {
+    expect(latestUnseen([older, quit], quit.at, now)).toBeNull();
+    expect(latestUnseen([older, quit], "2026-12-08 11:55:00", now)).toBeNull();
+  });
+  it("returns the newest unseen event, whatever the order", () => {
+    expect(latestUnseen([older, quit], null, now)).toBe(quit);
+    expect(latestUnseen([quit, older], older.at, now)).toBe(quit);
   });
 });
