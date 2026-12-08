@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-08
+
+### Changed
+- **New Windows interface**: a redesigned window with one navigation rail and a consistent look. Every page was
+  rebuilt: **Today** (start a session, see today's numbers), **Notes** with to-dos (#116), **Insights** (#117),
+  **Apps & sites** (#118), **Timeline** (#119), **Devices** (#120), **Guardrails** (#121, with one place for focus,
+  limits and automatic rules), **Progress** (#123) and **Settings** in groups with search (#124). Limit and profile
+  editors open in dialogs (#122). The Ctrl+K palette and the update banner match the new design (#111).
+- **Pop-ups match the new design** (#125): the floating mini timer (one timer at a time), pause before distractions,
+  the quit dialog (with "Hide to the tray"), the sign-in window and the interruption notice.
+- **Browser extension blocked page** (#125): restyled, with a working **+15 min** button to extend a limit.
+
+### Fixed
+- **One scroll bar** (#129): only the main area scrolls, not the whole window.
+
 ## [1.4.0] - 2026-12-05
 
 ### Added
@@ -338,6 +353,7 @@ First public release.
 ### Known issues
 - See [docs/AUDIT-1.0.0.md](docs/AUDIT-1.0.0.md) and the issue tracker.
 
+[2.0.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v2.0.0
 [1.4.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.4.0
 [1.3.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.3.0
 [1.2.3]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.2.3
