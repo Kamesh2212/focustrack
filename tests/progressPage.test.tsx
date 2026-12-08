@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { StreakCard } from "../src/components/progress/StreakCard";
 import { AchievementGrid } from "../src/components/progress/AchievementGrid";
 import { WeekCard } from "../src/components/progress/WeekCard";
+import { UrgeView } from "../src/components/progress/UrgeCard";
 import type { Achievement, Streak, WeekReview } from "../src/lib/types";
 
 const noop = () => {};
@@ -103,6 +104,31 @@ describe("week card", () => {
     expect(html).toContain('aria-pressed="true"');
     expect(html).not.toContain("Set a goal");
     expect(html).not.toContain(">Change<");
+  });
+});
+
+describe("urges card", () => {
+  const top = [
+    { name: "youtube.com", kind: "site" as const, count: 6 },
+    { name: "Steam", kind: "app" as const, count: 4 },
+    { name: "reddit.com", kind: "site" as const, count: 2 },
+    { name: "x.com", kind: "site" as const, count: 1 },
+  ];
+  it("shows how urges ended and the top three reached for", () => {
+    const html = renderToStaticMarkup(<UrgeView u={{ blocked: 5, resisted: 7, opened: 0, top, days: [] }} />);
+    expect(html).toContain('aria-label="12 urges: 5 blocked, 7 let go, 0 opened anyway"');
+    expect(html).toMatch(/Blocked <span[^>]*>5</);
+    expect(html).toMatch(/Let go <span[^>]*>7</);
+    expect(html).toMatch(/Opened anyway <span[^>]*>0</);
+    expect(html).toContain("What you reached for most");
+    expect(html).toContain("youtube.com");
+    expect(html).toContain("reddit.com");
+    expect(html).not.toContain("x.com");
+  });
+
+  it("says so in one line when there were none", () => {
+    const html = renderToStaticMarkup(<UrgeView u={{ blocked: 0, resisted: 0, opened: 0, top: [], days: [] }} />);
+    expect(html).toBe('<p class="text-sm text-muted">No urges this week.</p>');
   });
 });
 

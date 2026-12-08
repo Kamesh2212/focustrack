@@ -4,9 +4,10 @@ import { useLoad } from "../lib/hooks";
 import { ErrorNote, PageHeader } from "../components/ui";
 import { AchievementGrid } from "../components/progress/AchievementGrid";
 import { StreakCard } from "../components/progress/StreakCard";
+import { UrgeCard } from "../components/progress/UrgeCard";
 import { WeekCard } from "../components/progress/WeekCard";
 
-/** #34, #123: streaks, the week's review and goal, and achievements. */
+/** #34, #123: streaks, the week's review and goal, urges, and achievements. */
 export default function Progress() {
   const { data: p, error, reload } = useLoad(() => api.progress(), []);
   const [goalError, setGoalError] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export default function Progress() {
             onToggle={() => setShowingLast((x) => !x)}
             onGoal={showingLast ? undefined : setGoal}
           />
+          <UrgeCard from={p.thisWeek.from} to={p.thisWeek.to} />
           <AchievementGrid achievements={p.achievements} />
         </div>
       )}
