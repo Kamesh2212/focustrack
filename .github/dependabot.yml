@@ -7,6 +7,11 @@ updates:
     groups:
       npm-minor:
         update-types: [minor, patch]
+    ignore:
+      # Must stay on the same minor as the Rust `tauri` crate, or `tauri build` refuses to run.
+      # Move both together by hand.
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
