@@ -85,6 +85,7 @@ export function Segmented<T extends string>({
   onChange,
   label,
   disabled,
+  full,
 }: {
   value: T;
   options: { value: T; label: string }[];
@@ -92,9 +93,11 @@ export function Segmented<T extends string>({
   /** What the group picks, for screen readers. */
   label?: string;
   disabled?: boolean;
+  /** One full-width track with equal buttons (the sign-in window's mode switch). */
+  full?: boolean;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex flex-wrap gap-1.5">
+    <div role="group" aria-label={label} className={full ? "flex gap-1 rounded-xl bg-sunken p-1" : "inline-flex flex-wrap gap-1.5"}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -103,10 +106,13 @@ export function Segmented<T extends string>({
           disabled={disabled}
           onClick={() => onChange(o.value)}
           className={cx(
-            "h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+            "whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+            full
+              ? "h-[34px] min-w-0 flex-1 rounded-[9px] text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              : "h-8 rounded-full border px-3 text-xs",
             o.value === value
-              ? "border-transparent bg-focus-soft font-semibold text-focus-ink"
-              : "border-line-strong text-muted hover:text-ink",
+              ? cx("bg-focus-soft font-semibold text-focus-ink", !full && "border-transparent")
+              : cx("text-muted hover:text-ink", !full && "border-line-strong"),
           )}
         >
           {o.label}
