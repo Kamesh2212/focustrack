@@ -52,13 +52,15 @@ export function UpdateBanner() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isTauri) return;
+    // Browser preview: only with ?update (see mock.ts), and at once.
+    const preview = !isTauri;
+    if (preview && !new URLSearchParams(window.location.search).has("update")) return;
     const check = () =>
       api
         .checkUpdate()
         .then((u) => setUpdate(u && readLocal(DISMISSED) !== u.version ? u : null))
         .catch(() => {}); // offline: try again later
-    const first = setTimeout(check, 15000); // not while the app is starting
+    const first = setTimeout(check, preview ? 0 : 15000); // not while the app is starting
     const again = setInterval(check, CHECK_EVERY_MS);
     return () => {
       clearTimeout(first);
@@ -68,24 +70,49 @@ export function UpdateBanner() {
 
   if (!update) return null;
   return (
-    <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] bg-focus-soft px-4 py-3 text-[13px] text-focus-ink">
-      <Download size={16} className="shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <b>FocusTrack {update.version}</b> is ready (you have {update.current}).
+    <UpdateBannerView
+      update={update}
+      busy={busy}
+      error={error}
+      onLater={() => laterUpdate(update, () => setUpdate(null))}
+      onInstall={() => install(update, setBusy, setError)}
+    />
+  );
+}
+
+/** Later: don't show this version again (the next one shows). */
+export function laterUpdate(u: UpdateInfo, hide: () => void) {
+  writeLocal(DISMISSED, u.version);
+  hide();
+}
+
+export function UpdateBannerView({
+  update,
+  busy,
+  error,
+  onLater,
+  onInstall,
+}: {
+  update: UpdateInfo;
+  busy: boolean;
+  error: string | null;
+  onLater: () => void;
+  onInstall: () => void;
+}) {
+  return (
+    <div role="status" className="mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[14px] bg-focus-soft px-4 py-3 text-[13px] text-focus-ink">
+      <span className="min-w-[12rem] flex-1">
+        FocusTrack {update.version} is ready.{!update.downloadUrl && " It restarts in a few seconds."}
         {error && <span className="block text-distraction-ink">{error}</span>}
       </span>
-      <Button
-        onClick={() => {
-          writeLocal(DISMISSED, update.version);
-          setUpdate(null);
-        }}
-        title="Remind me about the next version"
-      >
-        Later
-      </Button>
-      <Button variant="primary" disabled={busy} onClick={() => install(update, setBusy, setError)}>
-        {busy ? "Updating…" : update.downloadUrl ? "Download" : "Install"}
-      </Button>
+      <div className="flex gap-2.5">
+        <Button size="sm" onClick={onLater}>
+          Later
+        </Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={onInstall}>
+          {busy ? "Updating…" : update.downloadUrl ? "Download" : "Install"}
+        </Button>
+      </div>
     </div>
   );
 }
