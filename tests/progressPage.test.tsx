@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StreakCard } from "../src/components/progress/StreakCard";
 import { AchievementGrid } from "../src/components/progress/AchievementGrid";
-import type { Achievement, Streak } from "../src/lib/types";
+import { WeekCard } from "../src/components/progress/WeekCard";
+import type { Achievement, Streak, WeekReview } from "../src/lib/types";
+
+const noop = () => {};
 
 const dots = (p: string) => p.split("").map((c) => c === "1");
 const focus: Streak = { kind: "focus", days: 4, best: 9, available: true, recent: dots("011111111100101001111") };
@@ -35,6 +38,71 @@ describe("streak cards", () => {
     expect(html).toContain("Set a daily limit to start this streak");
     expect(html).toContain("Open Guardrails");
     expect(html).not.toContain("data-dot");
+  });
+});
+
+const week = (over: Partial<WeekReview> = {}): WeekReview => ({
+  from: "2026-11-30",
+  to: "2026-12-06",
+  partial: true,
+  activeSecs: 12 * 3600,
+  prevActiveSecs: 13.6 * 3600,
+  productiveSecs: 5.6 * 3600,
+  prevProductiveSecs: 4.8 * 3600,
+  distractingSecs: 2.4 * 3600,
+  prevDistractingSecs: 3.6 * 3600,
+  focusSecs: 2.4 * 3600,
+  focusSessions: 4,
+  urgesResisted: 7,
+  urges: 12,
+  bestDay: ["2026-12-01", 4 * 3600 + 1200],
+  changes: [
+    { name: "Gaming", secs: 7200, prevSecs: 14400, pct: -50 },
+    { name: "Social Media", secs: 9000, prevSecs: 7200, pct: 25 },
+  ],
+  goalMins: 420,
+  ...over,
+});
+
+describe("week card", () => {
+  it("shows five tiles with deltas, highlights and the goal box for this week", () => {
+    const html = renderToStaticMarkup(<WeekCard r={week()} showingLast={false} onToggle={noop} onGoal={noop} />);
+    expect(html).toContain("This week so far");
+    for (const label of ["On screen", "Productive", "Distracting", "Focused", "Urges let go"]) expect(html).toContain(label);
+    expect(html).toContain("12% less");
+    expect(html).toContain("17% more");
+    expect(html).toContain("7 of 12");
+    expect(html).toContain("4 sessions");
+    expect(html).toContain("Biggest cut: Gaming, down 50% (2h)");
+    expect(html).toContain("Week goal: distracting time under 7h");
+    expect(html).toContain("2h 24m used · 4h 36m left");
+    expect(html).toContain(">Change<");
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).toContain("Last week&#x27;s review");
+  });
+
+  it("says how far over the goal in the distraction colour", () => {
+    const html = renderToStaticMarkup(<WeekCard r={week({ goalMins: 60 })} showingLast={false} onToggle={noop} onGoal={noop} />);
+    expect(html).toContain("1h 24m over");
+    expect(html).toContain("bg-distraction");
+  });
+
+  it("offers to set a goal when there is none, and shows no percent without a previous week", () => {
+    const html = renderToStaticMarkup(
+      <WeekCard r={week({ goalMins: null, prevActiveSecs: 0, bestDay: null, changes: [] })} showingLast={false} onToggle={noop} onGoal={noop} />,
+    );
+    expect(html).toContain("Set a goal for the week");
+    expect(html).toContain("—");
+    expect(html).not.toContain("Best day");
+  });
+
+  it("shows last week without goal editing, and the toggle back", () => {
+    const html = renderToStaticMarkup(<WeekCard r={week({ partial: false, goalMins: null })} showingLast onToggle={noop} />);
+    expect(html).toContain("Last week");
+    expect(html).toContain("Back to this week");
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).not.toContain("Set a goal");
+    expect(html).not.toContain(">Change<");
   });
 });
 
