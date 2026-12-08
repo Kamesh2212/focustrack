@@ -7,6 +7,7 @@ import { ErrorNote, PageHeader, Segmented } from "../components/ui";
 import { SyncSettings } from "../components/SyncSettings";
 import { PhoneAccessCard, PhoneBlockingCard, PhoneSitesCard } from "../components/PhoneAccess";
 import { isPhone, usePlatform } from "../lib/platform";
+import { AdminWarning } from "../components/settings/AdminWarning";
 import { BlockingRows } from "../components/settings/BlockingRows";
 import { BrowserRows } from "../components/settings/BrowserRows";
 import { NotificationRows } from "../components/settings/NotificationRows";
@@ -80,6 +81,7 @@ export function SettingsBody({ s, run, phone, admin, browser, onThemeChange, top
     <div className="flex flex-wrap items-start gap-8">
       <SettingsNav groups={visible} current={current} onPick={pick} query={query} onQuery={setQuery} />
       <div ref={column} className="flex min-w-0 flex-[999_1_560px] flex-col gap-7">
+        {!phone && <AdminWarning admin={admin} run={run} />}
         {top}
         <SettingsSearch.Provider value={query}>
           <SettingsGroup
@@ -167,6 +169,9 @@ export function SettingsBody({ s, run, phone, admin, browser, onThemeChange, top
             <UpdateRows />
           </SettingsGroup>
         </SettingsSearch.Provider>
+        {query.trim() && shown?.length === 0 && (
+          <p className="py-6 text-center text-sm text-muted">No settings match “{query.trim()}”.</p>
+        )}
       </div>
     </div>
   );

@@ -101,6 +101,48 @@ describe("settings page", () => {
   });
 });
 
+describe("settings search", () => {
+  it("keeps only matching rows", () => {
+    const html = render({ initialQuery: "IDLE" });
+    expect(html).toContain("Idle after");
+    expect(html).not.toContain("Theme");
+    expect(html).not.toContain("Start with Windows");
+    expect(html).not.toContain("FocusTrack records only");
+  });
+
+  it("finds Account and sync by its keywords until its rows are split", () => {
+    const html = render({ initialQuery: "recovery" });
+    expect(group(html, "sync")).toContain("data-setting-block");
+    expect(html).not.toContain("Idle after");
+  });
+
+  it("renders no rows when nothing matches", () => {
+    expect(render({ initialQuery: "zzz" })).not.toContain('data-setting-row="true"');
+    expect(render()).toContain('data-setting-row="true"');
+  });
+});
+
+describe("administrator warning", () => {
+  const admin = { elevated: false, enabled: false, needsAdmin: ["Genshin Impact"], needsRepair: false };
+
+  it("names the games and offers Administrator mode, above the groups", () => {
+    const html = render({ admin });
+    expect(html).toContain("FocusTrack couldn&#x27;t close Genshin Impact because it runs as administrator.");
+    expect(html).toContain("Turn on Administrator mode");
+    expect(html.indexOf("Genshin Impact because")).toBeLessThan(html.indexOf('data-settings-group="tracking"'));
+  });
+
+  it("uses the plural for several games", () => {
+    expect(render({ admin: { ...admin, needsAdmin: ["A", "B"] } })).toContain("close A, B because they run as administrator.");
+  });
+
+  it("is hidden when running as administrator, on phones and with nothing to close", () => {
+    expect(render({ admin: { ...admin, elevated: true } })).not.toContain("couldn&#x27;t close");
+    expect(render({ admin: { ...admin, needsAdmin: [] } })).not.toContain("couldn&#x27;t close");
+    expect(render({ admin, phone: true })).not.toContain("couldn&#x27;t close");
+  });
+});
+
 describe("settings nav", () => {
   it("marks the current group and uses buttons, not links", () => {
     const html = renderToStaticMarkup(
