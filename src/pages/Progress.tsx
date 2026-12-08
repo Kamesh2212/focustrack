@@ -1,41 +1,12 @@
 import { useState } from "react";
-import { Award, CalendarCheck, Flame, Lock, ShieldCheck, Target, TrendingDown, TrendingUp } from "lucide-react";
+import { Target, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { dayLabel, fmtDuration, pctChange } from "../lib/format";
-import type { Achievement, Streak, WeekReview } from "../lib/types";
+import type { WeekReview } from "../lib/types";
 import { Button, Card, ErrorNote, PageHeader, cx } from "../components/ui";
-
-const STREAKS: Record<string, { title: string; unit: string; empty: string; icon: typeof Flame }> = {
-  focus: { title: "Focus streak", unit: "days with a finished focus session", empty: "Finish a focus session today to start one.", icon: Flame },
-  limits: { title: "Within your limits", unit: "days without going over a daily limit", empty: "Set a daily limit to start this streak.", icon: ShieldCheck },
-};
-
-function StreakTile({ s }: { s: Streak }) {
-  const meta = STREAKS[s.kind];
-  const Icon = meta.icon;
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex items-center gap-2 text-sm text-slate-500">
-        <Icon size={16} className={s.days > 0 ? "text-orange-500" : "text-slate-400"} /> {meta.title}
-      </div>
-      {s.available ? (
-        <>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="tabular text-3xl font-semibold">{s.days}</span>
-            <span className="text-sm text-slate-500">{s.days === 1 ? "day" : "days"}</span>
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            {s.days === 0 ? meta.empty : meta.unit}
-            {s.best > s.days && ` · best ${s.best}`}
-          </div>
-        </>
-      ) : (
-        <p className="mt-2 text-sm text-slate-500">{meta.empty}</p>
-      )}
-    </div>
-  );
-}
+import { AchievementGrid } from "../components/progress/AchievementGrid";
+import { StreakCard } from "../components/progress/StreakCard";
 
 function Change({ now, before, lowerIsBetter }: { now: number; before: number; lowerIsBetter?: boolean }) {
   const c = pctChange(now, before);
@@ -157,30 +128,6 @@ function GoalPicker({ current, suggested, onGoal }: { current: number | null; su
   );
 }
 
-function AchievementTile({ a }: { a: Achievement }) {
-  return (
-    <div
-      className={cx(
-        "rounded-xl border p-3 text-sm",
-        a.earned
-          ? "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40"
-          : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900",
-      )}
-    >
-      <div className="flex items-center gap-2 font-medium">
-        {a.earned ? <Award size={16} className="text-amber-500" /> : <Lock size={14} className="text-slate-400" />}
-        <span className={cx(!a.earned && "text-slate-600 dark:text-slate-300")}>{a.title}</span>
-      </div>
-      <p className="mt-1 text-xs text-slate-500">{a.detail}</p>
-      {!a.earned && a.progress > 0 && (
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-          <div className="h-full rounded-full bg-amber-400" style={{ width: `${a.progress * 100}%` }} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** #34: streaks, achievements and the weekly review. */
 export default function Progress() {
   const { data: p, error, reload } = useLoad(() => api.progress(), []);
@@ -195,37 +142,23 @@ export default function Progress() {
       setGoalError(String(e));
     }
   };
-  const earned = p?.achievements.filter((a) => a.earned).length ?? 0;
   return (
     <>
-      <PageHeader title="Achievements" subtitle="Streaks, achievements and your week, across all your devices." />
+      <PageHeader title="Progress" subtitle="Streaks, your week and achievements, across all your devices." />
       <ErrorNote error={error ?? goalError} />
       {p && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {p.streaks.map((s) => (
-              <StreakTile key={s.kind} s={s} />
+              <StreakCard key={s.kind} s={s} />
             ))}
           </div>
           <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <ReviewCard r={p.thisWeek} title="This week so far" onGoal={setGoal} />
             <ReviewCard r={p.lastWeek} title="Last week" />
           </div>
-          <div className="mt-4">
-            <Card
-              title="Achievements"
-              action={
-                <span className="flex items-center gap-1 text-xs text-slate-500">
-                  <CalendarCheck size={13} /> {earned} of {p.achievements.length}
-                </span>
-              }
-            >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {p.achievements.map((a) => (
-                  <AchievementTile key={a.id} a={a} />
-                ))}
-              </div>
-            </Card>
+          <div className="mt-5">
+            <AchievementGrid achievements={p.achievements} />
           </div>
         </>
       )}
