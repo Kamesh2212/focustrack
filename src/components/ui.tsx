@@ -170,10 +170,13 @@ export function Button({
   disabled,
   title,
   autoFocus,
+  size = "md",
 }: {
   children: ReactNode;
   onClick?: () => void;
   variant?: "primary" | "secondary" | "danger";
+  /** sm: 32px (banners), md: 36px, lg: 40px (dialogs). */
+  size?: "sm" | "md" | "lg";
   disabled?: boolean;
   title?: string;
   autoFocus?: boolean;
@@ -187,7 +190,8 @@ export function Button({
       title={title}
       aria-label={title}
       className={cx(
-        "inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-50",
+        size === "sm" ? "h-8" : size === "lg" ? "h-10" : "h-9",
         variant === "primary" && "border-focus bg-focus font-semibold text-on-focus hover:brightness-110",
         variant === "secondary" && "border-line-strong text-ink hover:bg-sunken",
         variant === "danger" && "border-distraction/40 text-distraction-ink hover:bg-distraction-soft",

@@ -906,7 +906,16 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "unpair_browser":
         mockPaired = mockPaired.filter((b) => b.id !== a.id);
         return null;
-      case "quit_status":
+      case "quit_status": {
+        // Preview the quit dialog with ?quit[=allow|confirm|strict] (confirm by default)
+        const q = new URLSearchParams(window.location.search).get("quit");
+        if (q === null) return null;
+        const rule = q === "allow" || q === "strict" ? q : "confirm";
+        return { kind: "session", label: "Deep work", rule, waitSecs: null, phrase: "I choose to stop" };
+      }
+      case "request_quit":
+        return 5; // strict: seconds to wait after asking
+      case "confirm_quit":
         return null;
       case "get_focus_events":
         return [
