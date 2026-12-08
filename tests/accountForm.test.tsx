@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountForm, submitAccount, type AccountApi, type AccountFields } from "../src/components/account/AccountForm";
-import { AccountWindowView } from "../src/pages/Account";
+import { AccountWindowView, accountWindow, closeAccount } from "../src/pages/Account";
+import { api } from "../src/lib/api";
 import type { SyncStatus } from "../src/lib/types";
 
 const status: SyncStatus = {
@@ -91,6 +92,16 @@ describe("account form", () => {
 });
 
 describe("sign-in window", () => {
+  it("closing with the X goes through the notifying finish, then closes", async () => {
+    const order: string[] = [];
+    const notify = vi.spyOn(accountWindow, "notifyMain").mockImplementation(async () => void order.push("notify"));
+    const close = vi.spyOn(api, "closeAccountWindow").mockImplementation(async () => void order.push("close"));
+    await closeAccount();
+    expect(order).toEqual(["notify", "close"]);
+    notify.mockRestore();
+    close.mockRestore();
+  });
+
   it("has a draggable bar with Close, the title and the encryption note", () => {
     const html = renderToStaticMarkup(<AccountWindowView status={status} onClose={noop} onDone={noop} />);
     expect(html).toContain("data-tauri-drag-region");

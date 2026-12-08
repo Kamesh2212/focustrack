@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CloudOff, Download, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { useLoad } from "../lib/hooks";
+import { logged } from "../lib/logged";
 import { since } from "../lib/devices";
 import { openPage } from "../lib/nav";
 import { isPhone, usePlatform } from "../lib/platform";
@@ -174,7 +175,7 @@ export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRet
             />
           ) : (
             <div className="min-w-0">
-              <Button variant="primary" onClick={() => api.showAccountWindow()}>
+              <Button variant="primary" onClick={() => api.showAccountWindow().catch(logged("Sync: open sign-in"))}>
                 Sign in or create account
               </Button>
             </div>

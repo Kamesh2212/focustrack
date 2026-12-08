@@ -10,14 +10,22 @@ import { FOCUS_RING } from "../components/insights/shared";
 
 /** Tells the main window the account changed, then closes this window (destroyed by the backend). */
 export async function finishAccount() {
-  if (isTauri) {
-    const { emitTo } = await import("@tauri-apps/api/event");
-    await emitTo("main", "ft-sync-changed").catch(logged("Account: notify"));
-  }
+  await accountWindow.notifyMain();
   await api.closeAccountWindow();
 }
 
-export const closeAccount = () => api.closeAccountWindow().catch(logged("Account: close"));
+/** Kept on an object so tests can watch it. */
+export const accountWindow = {
+  /** Settings in the main window reloads its sync status. */
+  notifyMain: async () => {
+    if (!isTauri) return;
+    const { emitTo } = await import("@tauri-apps/api/event");
+    await emitTo("main", "ft-sync-changed").catch(logged("Account: notify"));
+  },
+};
+
+/** The X: also tells the main window, since an account may exist by now (created, recovery key not yet confirmed). */
+export const closeAccount = () => finishAccount().catch(logged("Account: close"));
 
 /**
  * The sign-in window (#125): sign in to sync or create an account, opened from
@@ -37,7 +45,7 @@ export default function Account() {
       .catch(logged("Account: theme"));
   }, []);
 
-  return <AccountWindowView status={status ?? null} onClose={closeAccount} onDone={() => void finishAccount()} />;
+  return <AccountWindowView status={status ?? null} onClose={closeAccount} onDone={() => void finishAccount().catch(logged("Account: done"))} />;
 }
 
 export function AccountWindowView({
