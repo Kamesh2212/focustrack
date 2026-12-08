@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { Cloud, CloudOff, Copy, Download, KeyRound, Loader2, LockKeyhole, RefreshCw, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { CloudOff, Copy, Download, KeyRound, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { since } from "../lib/devices";
+import { openPage } from "../lib/nav";
 import type { SyncStatus } from "../lib/types";
-import { Button, Card, ConfirmButton, ErrorNote, Toggle, cx } from "./ui";
-import { LinkedDevices } from "./devices/LinkedDevices";
+import { Button, ConfirmButton, ErrorNote, Toggle, cx } from "./ui";
+import { SELECT, SettingBlock, SettingRow } from "./settings/shared";
 
 /** FocusTrack's hosted sync server (preview, on the project's own cloud server). */
 const DEFAULT_SERVER = "https://sync.140-238-91-202.sslip.io";
@@ -13,8 +14,6 @@ const DEFAULT_SERVER = "https://sync.140-238-91-202.sslip.io";
 const field =
   "w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900";
 
-/** Same look as `field`, sized by its own width class. */
-const inline = field.replace("w-full ", "");
 
 function StatusLine({ s }: { s: SyncStatus }) {
   if (s.state === "syncing")
@@ -187,163 +186,98 @@ function daysAgo(n: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Retention, export, deleting history and the account (#67). */
-function CloudData({ onDone }: { onDone: () => void }) {
-  const retention = useLoad(() => api.syncRetention(), []);
+
+/** What a key press in the rename box does. */
+export function renameKey(key: string): "save" | "cancel" | null {
+  if (key === "Enter") return "save";
+  if (key === "Escape") return "cancel";
+  return null;
+}
+
+/** A device name can be saved: not blank. */
+export function canRename(name: string): boolean {
+  return name.trim().length > 0;
+}
+
+/** What an action shows when it ends: its note when it worked, its error when it didn't. */
+export interface Outcome {
+  note: string | null;
+  error: string | null;
+}
+
+/** Runs one sync action and words how it ended. */
+export async function runAction(fn: () => Promise<string | void>): Promise<Outcome> {
+  try {
+    const msg = await fn();
+    return { note: msg || null, error: null };
+  } catch (e) {
+    return { note: null, error: String(e) };
+  }
+}
+
+export interface SyncRowsViewProps {
+  s: SyncStatus;
+  /** Days of synced history the server keeps (null: forever). */
+  retention: number | null;
+  retentionLoading?: boolean;
+  reload: () => void;
+  reloadRetention: () => void;
+  /** Starting state (tests and previews). */
+  initial?: { renaming?: string; note?: string; error?: string; recoveryKey?: string; password?: string };
+}
+
+/** The Account and sync rows for a status that has loaded. */
+export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRetention, initial = {} }: SyncRowsViewProps) {
+  const [recoveryKey, setRecoveryKey] = useState<string | null>(initial.recoveryKey ?? null);
+  const [renaming, setRenaming] = useState<string | null>(initial.renaming ?? null);
   const [range, setRange] = useState("all");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(initial.password ?? "");
   const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(initial.note ?? null);
+  const [error, setError] = useState<string | null>(initial.error ?? null);
 
   const run = async (what: string, fn: () => Promise<string | void>) => {
     setBusy(what);
     setError(null);
     setNote(null);
-    try {
-      const msg = await fn();
-      if (msg) setNote(msg);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <div className="space-y-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
-      <div className="font-medium">Your synced data</div>
-      <ErrorNote error={error} />
-      {note && <div className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{note}</div>}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="max-w-md">
-          <div>Keep synced history</div>
-          <div className="text-xs text-slate-500">
-            Older history is deleted from the server automatically. History already on your devices isn&apos;t affected.
-          </div>
-        </div>
-        <select
-          value={retention.data === null ? "" : String(retention.data)}
-          disabled={!!busy || retention.loading}
-          onChange={(e) => {
-            const days = e.target.value === "" ? null : Number(e.target.value);
-            run("retention", async () => {
-              await api.syncSetRetention(days);
-              retention.reload();
-              return days
-                ? `History older than ${RETENTION.find((r) => r.days === days)?.label} is now deleted from the server.`
-                : "Synced history is kept until you delete it.";
-            });
-          }}
-          className={cx(inline, "w-36")}
-          aria-label="Keep synced history"
-        >
-          {RETENTION.map((r) => (
-            <option key={r.label} value={r.days ?? ""}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="max-w-md">
-          <div>Export</div>
-          <div className="text-xs text-slate-500">Download everything in your account, decrypted, as a JSON file.</div>
-        </div>
-        <Button disabled={!!busy} onClick={() => run("export", async () => `Saved to ${await api.syncExport()}`)}>
-          {busy === "export" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="max-w-md">
-          <div>Delete synced history</div>
-          <div className="text-xs text-slate-500">Removes it from the server and from all your devices. Limits, goals and settings stay.</div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select value={range} onChange={(e) => setRange(e.target.value)} className={cx(inline, "w-44")} aria-label="What to delete">
-            {DELETE_RANGES.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-          <ConfirmButton
-            label="Delete…"
-            confirmLabel="Delete from all devices"
-            onConfirm={() => {
-              const r = DELETE_RANGES.find((x) => x.value === range)!;
-              run("delete", async () => {
-                const n = await api.syncDeleteHistory(r.days === null ? null : daysAgo(r.days), null);
-                onDone();
-                return `Deleted ${n} record${n === 1 ? "" : "s"} from the server. Your other devices remove their copies when they next sync.`;
-              });
-            }}
-          />
-        </div>
-      </div>
-
-      <div className="rounded-lg border border-rose-200 p-3 dark:border-rose-900">
-        <div className="flex items-center gap-2 font-medium text-rose-700 dark:text-rose-300">
-          <Trash2 size={14} /> Delete account
-        </div>
-        <p className="mt-1 text-xs text-slate-500">
-          Deletes your account and everything stored in it, and signs out all your devices. History already on each device
-          stays there until you clear it under Privacy &amp; data.
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
-            autoComplete="current-password"
-            className={cx(inline, "w-48")}
-            aria-label="Password to delete the account"
-          />
-          {password && (
-            <ConfirmButton
-              label="Delete account…"
-              confirmLabel="Delete my account"
-              onConfirm={() =>
-                run("account", async () => {
-                  await api.syncDeleteAccount(password);
-                  setPassword("");
-                  onDone();
-                })
-              }
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Settings → Account & Sync (#59). */
-export function SyncSettings() {
-  const { data: s, reload } = useLoad(() => api.syncStatus(), [], 3000);
-  const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-
-  const act = async (fn: () => Promise<unknown>) => {
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(String(e));
-    }
+    const out = await runAction(fn);
+    setNote(out.note);
+    setError(out.error);
+    setBusy(null);
     reload();
   };
 
-  return (
-    <Card title="Account & Sync" className="xl:col-span-2">
-      {!s ? null : recoveryKey ? (
-        <RecoveryKey value={recoveryKey} onDone={() => setRecoveryKey(null)} />
-      ) : !s.signedIn || s.state === "signed_out" ? (
+  const saveName = () => {
+    if (renaming === null || !canRename(renaming)) return;
+    const name = renaming.trim();
+    run("rename", () => api.syncRenameDevice(name)).then(() => setRenaming(null));
+  };
+
+  // Above the rows, not in one, so the search can't hide it mid-action.
+  const feedback: ReactNode = (error || note) && (
+    <div className="pt-3.5">
+      <ErrorNote error={error} />
+      {note && (
+        <div role="status" className="break-words rounded-[14px] bg-ok-soft px-4 py-2.5 text-sm text-ok-ink">
+          {note}
+        </div>
+      )}
+    </div>
+  );
+
+  if (recoveryKey)
+    return (
+      <SettingBlock title="Save your recovery key" keywords="account recovery key sync">
+        <div className="py-3.5">
+          <RecoveryKey value={recoveryKey} onDone={() => setRecoveryKey(null)} />
+        </div>
+      </SettingBlock>
+    );
+
+  if (!s.signedIn || s.state === "signed_out")
+    return (
+      <SettingBlock title="Sign in" keywords="account sign in create sync encrypted">
+        <div className="py-4">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
             <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
@@ -371,63 +305,185 @@ export function SyncSettings() {
             }}
           />
         </div>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div className="flex items-center gap-2">
-              <Cloud size={18} className="text-indigo-600" />
-              <div>
-                <div className="text-sm font-medium">{s.email}</div>
-                <div className="text-xs">
-                  <StatusLine s={s} />
-                </div>
-              </div>
-            </div>
-            <div className="ml-auto flex items-center gap-3">
-              <span className="text-sm text-slate-500">Sync this device</span>
-              <Toggle checked={s.enabled} label="Sync this device" onChange={(v) => act(() => api.syncSetEnabled(v))} />
-              <Button onClick={() => act(() => api.syncNow())} disabled={!s.enabled}>
-                <RefreshCw size={14} /> Sync now
-              </Button>
-            </div>
-          </div>
-          <ErrorNote error={error} />
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-slate-500">This device is called</span>
-            {renaming === null ? (
-              <>
-                <b>{s.deviceName}</b>
-                <button className="text-indigo-600 hover:underline" onClick={() => setRenaming(s.deviceName)}>
-                  Rename
-                </button>
-              </>
-            ) : (
-              <form
-                className="flex items-center gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  act(() => api.syncRenameDevice(renaming)).then(() => setRenaming(null));
-                }}
-              >
-                <input value={renaming} maxLength={40} onChange={(e) => setRenaming(e.target.value)} className={cx(field, "w-48")} autoFocus />
-                <Button variant="primary" onClick={() => act(() => api.syncRenameDevice(renaming)).then(() => setRenaming(null))}>
-                  Save
-                </Button>
-                <Button onClick={() => setRenaming(null)}>Cancel</Button>
-              </form>
-            )}
-          </div>
-          <LinkedDevices signedIn settingsLink={false} />
-          <CloudData onDone={reload} />
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
-            <span className="max-w-xl text-xs text-slate-500">
-              Signing out keeps this device's own history and tracking. Data from your other devices is removed from this
-              computer (it stays in your account).
-            </span>
-            <ConfirmButton label="Sign out" confirmLabel="Yes, sign out" onConfirm={() => act(() => api.syncSignOut())} />
-          </div>
         </div>
-      )}
-    </Card>
+      </SettingBlock>
+    );
+
+  const deleteRange = DELETE_RANGES.find((x) => x.value === range) ?? DELETE_RANGES[0];
+
+  return (
+    <>
+      {feedback}
+      <SettingRow
+        title="Signed in as"
+        keywords="account email sign out log out"
+        desc={
+          <>
+            <span className="break-all text-ink">{s.email}</span>
+            <br />
+            <StatusLine s={s} />
+            <br />
+            Signing out keeps this device&apos;s own history and tracking. Data from your other devices is removed from this
+            computer (it stays in your account).
+          </>
+        }
+      >
+        <ConfirmButton label="Sign out" confirmLabel="Yes, sign out" onConfirm={() => run("signout", () => api.syncSignOut())} />
+      </SettingRow>
+
+      <SettingRow title="Name for this device" desc="Shown on your other devices." keywords="rename device name">
+        {renaming === null ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="min-w-0 truncate text-sm">{s.deviceName}</span>
+            <Button onClick={() => setRenaming(s.deviceName)}>Rename</Button>
+          </div>
+        ) : (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <input
+              value={renaming}
+              maxLength={40}
+              aria-label="Name for this device"
+              autoFocus
+              onChange={(e) => setRenaming(e.target.value)}
+              onKeyDown={(e) => {
+                const k = renameKey(e.key);
+                if (k) e.preventDefault();
+                if (k === "save") saveName();
+                if (k === "cancel") setRenaming(null);
+              }}
+              className={cx(SELECT, "w-48 min-w-0 max-w-full")}
+            />
+            <Button variant="primary" disabled={!canRename(renaming) || busy === "rename"} onClick={saveName}>
+              Save
+            </Button>
+            <Button onClick={() => setRenaming(null)}>Cancel</Button>
+          </div>
+        )}
+      </SettingRow>
+
+      <SettingRow title="Sync this device" desc="Turn off to keep this device's data on this device only." keywords="pause enable">
+        <Toggle checked={s.enabled} label="Sync this device" onChange={(v) => run("enable", () => api.syncSetEnabled(v))} />
+      </SettingRow>
+
+      <SettingRow title="Last synced" desc={<StatusLine s={s} />} keywords="sync now status">
+        <Button onClick={() => run("now", () => api.syncNow())} disabled={!s.enabled || busy === "now"}>
+          <RefreshCw size={14} className={cx(busy === "now" && "animate-spin")} /> Sync now
+        </Button>
+      </SettingRow>
+
+      <SettingRow
+        title="Keep synced history"
+        desc="Older history is deleted from the server automatically. History already on your devices isn't affected."
+        keywords="retention"
+      >
+        <select
+          value={retention === null ? "" : String(retention)}
+          disabled={!!busy || retentionLoading}
+          onChange={(e) => {
+            const days = e.target.value === "" ? null : Number(e.target.value);
+            run("retention", async () => {
+              await api.syncSetRetention(days);
+              reloadRetention();
+              return days
+                ? `History older than ${RETENTION.find((r) => r.days === days)?.label} is now deleted from the server.`
+                : "Synced history is kept until you delete it.";
+            });
+          }}
+          className={SELECT}
+          aria-label="Keep synced history"
+        >
+          {RETENTION.map((r) => (
+            <option key={r.label} value={r.days ?? ""}>
+              {r.label}
+            </option>
+          ))}
+        </select>
+      </SettingRow>
+
+      <SettingRow title="Export synced data" desc="Download everything in your account, decrypted, as a JSON file." keywords="download backup json">
+        <Button disabled={!!busy} onClick={() => run("export", async () => `Saved to ${await api.syncExport()}`)}>
+          {busy === "export" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export
+        </Button>
+      </SettingRow>
+
+      <SettingRow
+        title="Delete synced history"
+        desc="Removes it from the server and from all your devices. Limits, goals and settings stay."
+        keywords="clear erase"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={range} onChange={(e) => setRange(e.target.value)} className={SELECT} aria-label="What to delete">
+            {DELETE_RANGES.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+          <ConfirmButton
+            tone="danger"
+            label="Delete…"
+            confirmLabel="Delete from all devices"
+            onConfirm={() =>
+              run("delete", async () => {
+                const n = await api.syncDeleteHistory(deleteRange.days === null ? null : daysAgo(deleteRange.days), null);
+                return `Deleted ${n} record${n === 1 ? "" : "s"} from the server. Your other devices remove their copies when they next sync.`;
+              })
+            }
+          />
+        </div>
+      </SettingRow>
+
+      <SettingRow
+        title="Delete account"
+        desc="Deletes your account and everything stored in it, and signs out all your devices. History already on each device stays there until you clear it under Privacy and data."
+        keywords="remove close account"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Password"
+            autoComplete="current-password"
+            className={cx(SELECT, "w-44 min-w-0 max-w-full")}
+            aria-label="Password to delete the account"
+          />
+          {password && (
+            <ConfirmButton
+              tone="danger"
+              label="Delete account…"
+              confirmLabel="Delete my account"
+              onConfirm={() =>
+                run("account", async () => {
+                  await api.syncDeleteAccount(password);
+                  setPassword("");
+                })
+              }
+            />
+          )}
+        </div>
+      </SettingRow>
+
+      <SettingRow title="Linked devices" desc="Rename, pause or remove your devices on the Devices page." keywords="other devices computers phones">
+        <Button onClick={() => openPage("devices")}>Open Devices</Button>
+      </SettingRow>
+    </>
+  );
+}
+
+/** Settings → Account and sync (#59, #124): loads the status and draws its rows. */
+export function SyncRows() {
+  const { data: s, reload } = useLoad(() => api.syncStatus(), [], 3000);
+  const signedIn = !!s?.signedIn;
+  const retention = useLoad(() => (signedIn ? api.syncRetention() : Promise.resolve(null)), [signedIn]);
+  if (!s) return null;
+  return (
+    <SyncRowsView
+      s={s}
+      retention={retention.data ?? null}
+      retentionLoading={retention.loading}
+      reload={reload}
+      reloadRetention={retention.reload}
+    />
   );
 }

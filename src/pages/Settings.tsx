@@ -4,7 +4,7 @@ import { api, isTauri } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import type { AdminMode, BrowserStatus, Settings as SettingsT, Theme } from "../lib/types";
 import { ErrorNote, PageHeader, Segmented } from "../components/ui";
-import { SyncSettings } from "../components/SyncSettings";
+import { SyncRows } from "../components/SyncSettings";
 import { PhoneAccessCard, PhoneBlockingCard, PhoneSitesCard } from "../components/PhoneAccess";
 import { isPhone, usePlatform } from "../lib/platform";
 import { AdminWarning } from "../components/settings/AdminWarning";
@@ -130,18 +130,9 @@ export function SettingsBody({ s, run, phone, admin, browser, onThemeChange, top
             {!phone && <BrowserRows s={s} run={run} browser={browser} />}
           </SettingsGroup>
 
-          <SettingsGroup
-            id="sync"
-            title="Account and sync"
-            before={
-              <SettingBlock
-                title="Account and sync"
-                keywords="account sign in sign out sync device export delete history recovery"
-              >
-                <SyncSettings />
-              </SettingBlock>
-            }
-          />
+          <SettingsGroup id="sync" title="Account and sync">
+            <SyncRows />
+          </SettingsGroup>
 
           <SettingsGroup id="privacy" title="Privacy and data" before={!query && <PrivacyNote />}>
             <PrivacyRows s={s} run={run} />

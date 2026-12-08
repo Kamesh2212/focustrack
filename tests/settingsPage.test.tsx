@@ -110,10 +110,11 @@ describe("settings search", () => {
     expect(html).not.toContain("FocusTrack records only");
   });
 
-  it("finds Account and sync by its keywords until its rows are split", () => {
-    const html = render({ initialQuery: "recovery" });
-    expect(group(html, "sync")).toContain("data-setting-block");
-    expect(html).not.toContain("Idle after");
+  it("draws Account and sync from its own rows, with one heading", () => {
+    const sync = group(render(), "sync");
+    expect(sync).not.toContain("data-setting-block");
+    expect(sync.split("Account and sync").length - 1).toBe(1);
+    expect(sync).not.toContain("Account &amp; Sync");
   });
 
   it("renders no rows when nothing matches", () => {
