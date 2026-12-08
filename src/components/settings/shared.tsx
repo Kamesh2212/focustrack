@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { Settings } from "../../lib/types";
+import type { Loaded } from "../../lib/hooks";
+import type { BrowserStatus, Settings } from "../../lib/types";
 
 /** Selects on the settings page. */
 export const SELECT =
@@ -10,6 +11,9 @@ export const SELECT =
  * when it worked, or how to word it from what the change answered.
  */
 export type Run = <T>(fn: () => Promise<T>, ok?: string | ((result: T) => string)) => Promise<void>;
+
+/** The browser extensions' status, loaded once by the page (null on phones). */
+export type BrowserLoad = Loaded<BrowserStatus | null>;
 
 /** What every group of settings rows gets. */
 export interface CardProps {
@@ -33,23 +37,29 @@ export function SettingRow({
   title,
   desc,
   keywords,
+  below,
   children,
 }: {
   title: string;
   desc?: ReactNode;
   /** More words the search finds this row by. */
   keywords?: string;
+  /** Extra content under the row, full width (notes, set-up steps). */
+  below?: ReactNode;
   children?: ReactNode;
 }) {
   const q = useContext(SettingsSearch);
   if (!rowMatches(q, title, desc, keywords)) return null;
   return (
-    <div data-setting-row className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line py-3.5 last:border-0">
-      <div className="min-w-0 flex-[1_1_240px]">
-        <p className="text-sm">{title}</p>
-        {desc && <div className="mt-[3px] text-xs leading-[1.45] text-muted">{desc}</div>}
+    <div data-setting-row className="border-b border-line py-3.5 last:border-0">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-[1_1_240px]">
+          <p className="text-sm">{title}</p>
+          {desc && <div className="mt-[3px] text-xs leading-[1.45] text-muted">{desc}</div>}
+        </div>
+        {children}
       </div>
-      {children}
+      {below && <div className="mt-3">{below}</div>}
     </div>
   );
 }

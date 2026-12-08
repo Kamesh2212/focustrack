@@ -3,7 +3,8 @@ import { Download, RefreshCw } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { isPhone, usePlatform } from "../lib/platform";
 import type { UpdateInfo } from "../lib/types";
-import { Button, Card, cx } from "./ui";
+import { Button } from "./ui";
+import { SettingRow } from "./settings/shared";
 
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
 const DISMISSED = "ft-update-dismissed";
@@ -90,7 +91,7 @@ export function UpdateBanner() {
 }
 
 /** Settings: the version, and checking for updates by hand. */
-export function UpdatesCard() {
+export function UpdateRows() {
   const phone = isPhone(usePlatform());
   const [state, setState] = useState<"idle" | "checking" | "latest" | "available">("idle");
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -111,34 +112,32 @@ export function UpdatesCard() {
   };
 
   return (
-    <Card title="Updates">
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <div className="min-w-0">
-          <div className="font-medium">
-            FocusTrack {__APP_VERSION__}
-            {state === "latest" && <span className="ml-2 font-normal text-emerald-600 dark:text-emerald-400">Up to date</span>}
-            {state === "available" && update && (
-              <span className="ml-2 font-normal text-indigo-600 dark:text-indigo-400">{update.version} is available</span>
-            )}
-          </div>
-          <div className="mt-0.5 text-xs text-slate-500">
-            {phone || update?.downloadUrl
-              ? "Checked twice a day. A new version downloads in your browser, and Android asks you to confirm the install."
-              : "Checked twice a day. Only updates signed by FocusTrack are installed; FocusTrack closes and opens again."}
-          </div>
-          {error && <div className={cx("mt-1 text-xs text-rose-600 dark:text-rose-400")}>{error}</div>}
-        </div>
-        {state === "available" && update ? (
-          <Button variant="primary" disabled={busy} onClick={() => install(update, setBusy, setError)}>
-            <Download size={15} /> {busy ? "Updating…" : update.downloadUrl ? "Download" : "Update now"}
-          </Button>
-        ) : (
-          <Button disabled={state === "checking" || !isTauri} onClick={check}>
-            <RefreshCw size={15} className={state === "checking" ? "animate-spin" : undefined} />{" "}
-            {state === "checking" ? "Checking…" : "Check for updates"}
-          </Button>
-        )}
-      </div>
-    </Card>
+    <SettingRow
+      title={`FocusTrack ${__APP_VERSION__}`}
+      keywords="update version upgrade"
+      desc={
+        <>
+          {state === "latest" && <span className="mr-1.5 font-medium text-ok-ink">Up to date.</span>}
+          {state === "available" && update && (
+            <span className="mr-1.5 font-medium text-focus-ink">{update.version} is available.</span>
+          )}
+          {phone || update?.downloadUrl
+            ? "Checked twice a day. A new version downloads in your browser, and Android asks you to confirm the install."
+            : "Checked twice a day. Only updates signed by FocusTrack install; FocusTrack closes and opens again."}
+          {error && <span className="mt-1 block text-distraction-ink">{error}</span>}
+        </>
+      }
+    >
+      {state === "available" && update ? (
+        <Button variant="primary" disabled={busy} onClick={() => install(update, setBusy, setError)}>
+          <Download size={15} /> {busy ? "Updating…" : update.downloadUrl ? "Download" : "Update now"}
+        </Button>
+      ) : (
+        <Button disabled={state === "checking" || !isTauri} onClick={check}>
+          <RefreshCw size={15} className={state === "checking" ? "animate-spin" : undefined} />{" "}
+          {state === "checking" ? "Checking…" : "Check now"}
+        </Button>
+      )}
+    </SettingRow>
   );
 }
