@@ -194,6 +194,7 @@ let mockResults: Challenge[] = [
   { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, device: "this-pc", last: "Accepted", unlock: null },
 ];
 let mockGoal: number | null = 420;
+const dots = (pattern: string) => pattern.split("").map((c) => c === "1");
 function mockProgress(): ProgressData {
   const now = new Date();
   const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
@@ -224,8 +225,8 @@ function mockProgress(): ProgressData {
   });
   return {
     streaks: [
-      { kind: "focus", days: 4, best: 9, available: true },
-      { kind: "limits", days: 2, best: 6, available: true },
+      { kind: "focus", days: 4, best: 9, available: true, recent: dots("011111111100101001111") },
+      { kind: "limits", days: 2, best: 6, available: true, recent: dots("110111111000110110011") },
     ],
     achievements: [
       { id: "first_focus", title: "First focus session", detail: "Finish a focus session.", earned: true, progress: 1 },
@@ -683,7 +684,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "pause_answer":
         return null;
       case "get_urges":
-        return { blocked: 5, resisted: 3, opened: 2, top: [{ name: "youtube.com", kind: "site", count: 6 }, { name: "Steam", kind: "app", count: 4 }], days: [] };
+        return { blocked: 5, resisted: 3, opened: 2, top: [{ name: "youtube.com", kind: "site", count: 6 }, { name: "Steam", kind: "app", count: 4 }, { name: "reddit.com", kind: "site", count: 2 }], days: [] };
       case "get_schedules":
         return scheduleStatus();
       case "set_schedules": {

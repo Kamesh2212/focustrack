@@ -515,6 +515,8 @@ export interface Streak {
   days: number;
   best: number;
   available: boolean;
+  /** The last 21 days, oldest first (the last is today): did each qualify? */
+  recent: boolean[];
 }
 
 export interface Achievement {
