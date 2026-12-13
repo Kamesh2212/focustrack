@@ -58,7 +58,7 @@ export function ScreenTimeRow({ granted, onOpen }: { granted: boolean | null; on
 export function AppBlockingRow({ b }: { b: ReturnType<typeof useAppBlocking> }) {
   const { on, stopped, asking, open, ask } = b;
   return (
-    <Card className="!p-4">
+    <Card className="!p-4 text-sm [&_button]:min-h-11">
       <div className="space-y-3">
         <SetupRow title="2 · App blocking" desc="Accessibility service: sees only the name of the app in front.">
           {on !== null && <State ok={on && !stopped}>{stopped ? "Stopped" : on ? "On" : "Off"}</State>}
@@ -82,7 +82,7 @@ export function AppBlockingRow({ b }: { b: ReturnType<typeof useAppBlocking> }) 
 export function SiteBlockingRow({ v }: { v: ReturnType<typeof useSiteBlocking> }) {
   const { s, asking, set, ask } = v;
   return (
-    <Card className="!p-4">
+    <Card className="!p-4 text-sm [&_button]:min-h-11">
       <div className="space-y-3">
         <SetupRow title="3 · Website blocking" desc="A VPN that stays on this phone and only answers site lookups.">
           {s && <State ok={s.enabled && s.running}>{s.enabled ? (s.running ? "On" : "Starting…") : "Off"}</State>}
@@ -105,7 +105,7 @@ export function KeepAliveRow() {
         </SetupRow>
       </button>
       {open && (
-        <div className="text-xs text-muted">
+        <div className="text-xs text-muted [&_button]:min-h-11">
           <XiaomiSteps />
         </div>
       )}
