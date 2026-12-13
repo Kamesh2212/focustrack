@@ -2,12 +2,12 @@ import { Search } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
-import { openPage } from "../lib/nav";
+import { openPage, usePhoneLayout } from "../lib/nav";
 import { openPalette } from "../lib/commands";
 import { greeting } from "../lib/today";
 import { isPhone, usePlatform } from "../lib/platform";
 import type { FocusFirstStatus } from "../lib/types";
-import { Card, ErrorNote } from "../components/ui";
+import { Card, ErrorNote, cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { ActiveSession } from "../components/session/ActiveSession";
 import { FocusFirstBanner } from "../components/FocusFirst";
@@ -20,6 +20,7 @@ import { LimitsWidget } from "../components/limits/LimitsWidget";
 import { DayCard } from "../components/today/DayCard";
 import { DayRing } from "../components/today/DayRing";
 import { QuickStart } from "../components/today/QuickStart";
+import { WeekBars } from "../components/today/WeekBars";
 
 /** "Jump to anything" and how many devices are in sync. */
 function HeaderTools() {
@@ -42,9 +43,9 @@ function HeaderTools() {
         </button>
       )}
       {(devices.data ?? 0) > 1 && (
-        <span className="flex items-center gap-2 text-xs text-muted">
+        <span className={cx("flex items-center gap-2 text-xs text-muted", phone && "whitespace-nowrap rounded-full bg-surface px-2.5 py-1.5")}>
           <span className="h-2 w-2 rounded-full bg-ok" aria-hidden />
-          {devices.data} devices in sync
+          {devices.data} devices{phone ? <span className="sr-only"> in sync</span> : " in sync"}
         </span>
       )}
     </div>
@@ -53,6 +54,7 @@ function HeaderTools() {
 
 /** Today (#112): start or follow a session, and the day at a glance. */
 export default function Today() {
+  const phone = usePhoneLayout();
   const { data, error, reload } = useLoad(() => api.focus(), [], 5000);
   const study = useLoad(() => api.study(), [], 60000);
   const focusOnly = useLoad(() => api.focus("focus"), [], 60000);
@@ -71,14 +73,22 @@ export default function Today() {
   const ffOn = ff.data && ff.data.config.enabled && ff.data.appliesToday && !ff.data.skippedToday ? ff.data : null;
   const focusedSecs = (f?.todaySecs ?? 0) + (st?.todaySecs ?? 0);
   const pattern = insights.data?.slice(0, 1) ?? [];
+  const insightsLink = (
+    <button type="button" onClick={() => openPage("reports")} className={cx("self-start text-xs text-focus-ink hover:underline", phone && "min-h-11")}>
+      See Insights
+    </button>
+  );
+  // One column of tighter cards with finger-sized header links.
+  const phoneCards = phone && "gap-3 [&>section]:p-4 [&_header_button]:min-h-11 [&_header]:mb-2";
+  const date = new Date().toLocaleDateString(undefined, phone ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <>
       <PageHeader
-        eyebrow={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
-        title={greeting(new Date().getHours(), ffOn?.blocking ? ffOn.targetSecs - ffOn.productiveSecs : null, focusedSecs)}
+        eyebrow={date}
+        title={phone ? "Today" : greeting(new Date().getHours(), ffOn?.blocking ? ffOn.targetSecs - ffOn.productiveSecs : null, focusedSecs)}
         actions={<HeaderTools />}
-        className="mb-5"
+        className={phone ? "mb-3" : "mb-5"}
       />
       <PhoneAccessBanner />
       <ErrorNote error={error} />
@@ -89,7 +99,7 @@ export default function Today() {
         </>
       )}
 
-      <section aria-label="Focus" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <section aria-label="Focus" className={cx("grid grid-cols-1 gap-5 lg:grid-cols-12", phoneCards)}>
         {active && data ? (
           <div className="lg:col-span-12">
             <ActiveSession f={active} stopPhrase={data.stopPhrase} onChange={refresh} />
@@ -110,11 +120,11 @@ export default function Today() {
         />
       </section>
 
-      <section aria-label="At a glance" className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
+      <section aria-label="At a glance" className={cx("grid grid-cols-1 items-start gap-5 lg:grid-cols-3", phone ? "mt-3" : "mt-5", phoneCards)}>
         <Card title="Goals">
           <GoalManager />
         </Card>
-        <LimitsWidget limits={limits.data ?? []} title="Limits today" />
+        <LimitsWidget limits={limits.data ?? []} title="Limits today" onChange={limits.reload} />
         <Card
           title="Quick note"
           action={
@@ -124,16 +134,23 @@ export default function Today() {
           }
         >
           <QuickNote />
-          {pattern.length > 0 && (
+          {!phone && pattern.length > 0 && (
             <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3.5">
               <span className="text-xs text-muted">This week&apos;s pattern</span>
               <InsightList insights={pattern} />
-              <button type="button" onClick={() => openPage("reports")} className="self-start text-xs text-focus-ink hover:underline">
-                See Insights
-              </button>
+              {insightsLink}
             </div>
           )}
         </Card>
+        {phone && (
+          <Card title="This week">
+            <div className="flex flex-col gap-2">
+              <WeekBars />
+              <InsightList insights={pattern} />
+              {insightsLink}
+            </div>
+          </Card>
+        )}
       </section>
     </>
   );

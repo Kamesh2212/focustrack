@@ -2,7 +2,7 @@
  * Where everything lives (#111): four places, each with its pages. The page
  * IDs are the ones links, notifications and `#hash` addresses always used.
  */
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 
 export type PageId =
   | "dashboard"
@@ -95,6 +95,9 @@ export function pageFrom(id: string): PageId | null {
 
 /** What App tells page titles and dialogs: the open page, and whether this is a phone. */
 export const PageContext = createContext<{ page: PageId; phone: boolean } | null>(null);
+
+/** Whether to lay the page out for a phone: the platform, not the window's width. */
+export const usePhoneLayout = () => useContext(PageContext)?.phone ?? false;
 
 /** Opens a page from anywhere in the app. */
 export function openPage(id: PageId) {

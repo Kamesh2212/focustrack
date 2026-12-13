@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Lock, ShieldCheck } from "lucide-react";
 import { api } from "../lib/api";
-import { openPage } from "../lib/nav";
+import { openPage, usePhoneLayout } from "../lib/nav";
 import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
@@ -189,6 +189,7 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
 
 /** Dashboard: Focus first's progress while it blocks. */
 export function FocusFirstBanner() {
+  const phone = usePhoneLayout();
   const [s, setS] = useState<FocusFirstStatus | null>(null);
   useEffect(() => {
     const load = () => api.focusFirst().then(setS).catch(logged("Focus first: load"));
@@ -203,7 +204,8 @@ export function FocusFirstBanner() {
       <span className="min-w-0 flex-1">
         <b className="font-semibold">Focus first is on</b> · distracting apps and sites open after {fmtDuration(s.targetSecs - s.productiveSecs)} more productive time
       </span>
-      <span className="w-40 max-w-full">
+      {/* Phones: the bar gets its own row, so the text keeps the width. */}
+      <span className={phone ? "w-full" : "w-40 max-w-full"}>
         <Meter pct={pct} label={`${fmtDuration(s.productiveSecs)} of ${fmtDuration(s.targetSecs)}`} />
       </span>
     </Banner>

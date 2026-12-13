@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { logged } from "../lib/logged";
 import { isPhone, usePlatform } from "../lib/platform";
-import { Button } from "./ui";
+import { Button, cx } from "./ui";
 
 export type SaveState = "saved" | "saving" | "unsaved" | "error";
 
@@ -129,7 +129,7 @@ export function QuickNote() {
         className="w-full resize-none rounded-xl border border-line-strong bg-sunken px-3 py-2.5 text-sm outline-none focus:border-focus"
         aria-label="Quick note (goes to Quick notes)"
       />
-      <div className="mt-2 flex items-center gap-3">
+      <div className={cx("mt-2 flex items-center gap-3", phone && "[&>button]:min-h-11")}>
         <Button onClick={save} disabled={!text.trim()}>
           Save note
         </Button>
