@@ -55,9 +55,11 @@ export function PhoneAccessBanner() {
           Turn on <b>Usage access</b> for FocusTrack in the next screen, then come back.
         </div>
       </div>
-      <Button variant="primary" onClick={open}>
-        Allow
-      </Button>
+      <div className="[&>button]:h-11">
+        <Button variant="primary" onClick={open}>
+          Allow
+        </Button>
+      </div>
     </Banner>
   );
 }

@@ -247,11 +247,12 @@ let mockSchedules: Schedule[] = [
   { id: "s1", name: "Bedtime", start: "22:30", end: "07:00", days: [true, true, true, true, true, true, true], profile: STUDY_UUID, enabled: true },
   { id: "s2", name: "School hours", start: "09:00", end: "15:00", days: [true, true, true, true, true, false, false], profile: "0193f3a0-0000-7000-8000-000000000002", enabled: false },
 ];
-/** A schedule is "on" in the preview when its hours include now. */
+/** A schedule is "on" in the preview when its hours include now, or always with ?schedule. */
 function scheduleStatus(): ScheduleStatus {
   const now = new Date();
   const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const on = mockSchedules.find((s) => s.enabled && (s.start < s.end ? s.start <= hm && hm < s.end : hm >= s.start || hm < s.end));
+  const forced = new URLSearchParams(window.location.search).has("schedule");
+  const on = mockSchedules.find((s) => s.enabled && (forced || (s.start < s.end ? s.start <= hm && hm < s.end : hm >= s.start || hm < s.end)));
   const day = now.toISOString().slice(0, 10);
   return {
     schedules: mockSchedules.map((s) => ({ ...s })),
