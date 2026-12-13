@@ -36,7 +36,7 @@ export function SiteBlockingDetails({ v }: { v: ReturnType<typeof useSiteBlockin
   const { asking, error, set, cancel } = v;
   return (
     <>
-      {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
+      {error && <p className="mt-2 text-xs text-distraction-ink">{error}</p>}
       {asking && (
         <Disclosure title="FocusTrack uses a VPN that stays on your phone" agree="I agree, turn it on" onAgree={() => set(true)} onCancel={cancel}>
           <ul className="ml-4 list-disc space-y-1 text-xs">

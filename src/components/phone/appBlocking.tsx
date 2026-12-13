@@ -85,7 +85,7 @@ export function AppBlockingDetails({ b, xiaomiTips = true }: { b: ReturnType<typ
   return (
     <>
       {stopped && (
-        <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-950 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
+        <div className="mt-3 rounded-lg bg-distraction-soft p-3 text-xs text-ink">
           <div className="mb-1 flex items-center gap-1.5 font-medium">
             <ShieldAlert size={14} /> Apps aren&apos;t being blocked right now
           </div>
@@ -112,13 +112,13 @@ export function AppBlockingDetails({ b, xiaomiTips = true }: { b: ReturnType<typ
         </div>
       )}
       {xiaomiTips && on && st?.xiaomi && (
-        <div className="mt-3 rounded-lg border border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
-          <div className="mb-1 font-medium text-slate-800 dark:text-slate-100">Keep it running on Xiaomi</div>
+        <div className="mt-3 rounded-lg border border-line p-3 text-xs text-muted">
+          <div className="mb-1 font-medium text-ink">Keep it running on Xiaomi</div>
           <XiaomiSteps />
         </div>
       )}
       {!on && !asking && tried && (
-        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+        <div className="mt-3 rounded-lg bg-distraction-soft p-3 text-xs text-ink">
           <div className="mb-1 font-medium">Switch greyed out, or nothing happened?</div>
           <p>
             Android blocks this switch for apps installed outside the Play Store until you allow it. Open <b>App info</b>,

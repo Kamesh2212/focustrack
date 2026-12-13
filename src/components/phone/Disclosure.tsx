@@ -17,7 +17,7 @@ export function Disclosure({
   children: ReactNode;
 }) {
   return (
-    <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-100">
+    <div className="mt-3 rounded-lg bg-focus-soft p-3 text-ink">
       <div className="mb-1 flex items-center gap-1.5 font-medium">
         <ShieldCheck size={15} /> {title}
       </div>

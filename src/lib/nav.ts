@@ -17,7 +17,8 @@ export type PageId =
   | "blocking"
   | "progress"
   | "settings"
-  | "session";
+  | "session"
+  | "setup";
 
 export type PlaceId = "today" | "insights" | "guardrails" | "you";
 
@@ -67,7 +68,7 @@ export const PLACES: Place[] = [
 ];
 
 /** Pages that belong to a place without being one of its tabs. */
-const SUBPAGES = new Map<string, PlaceId>([["session", "today"]]);
+const SUBPAGES = new Map<string, PlaceId>([["session", "today"], ["setup", "today"]]);
 
 /** Old addresses that still open the page that took their place. */
 const ALIASES = new Map<string, PageId>([

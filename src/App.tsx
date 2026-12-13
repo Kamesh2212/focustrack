@@ -25,6 +25,7 @@ import Notes from "./pages/Notes";
 import NewSession from "./pages/NewSession";
 import { useMusicController } from "./components/FocusMusic";
 import Settings from "./pages/Settings";
+import Setup from "./pages/Setup";
 
 function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>("system");
@@ -170,6 +171,7 @@ export default function App() {
             {page === "study" && <Study />}
             {page === "notes" && <Notes />}
             {page === "session" && <NewSession />}
+            {page === "setup" && phone && <Setup />}
             {phone && <p className="mt-8 text-center text-xs text-muted">{note}</p>}
           </div>
         </main>
