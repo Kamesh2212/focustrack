@@ -14,7 +14,7 @@ import { TimerControls, TimerFace, TimerHero } from "./TimerHero";
 export function ActiveSession({ f, stopPhrase, onChange }: { f: FocusStatus; stopPhrase: string; onChange: () => void }) {
   const phone = usePhoneLayout();
   const notes = (
-    <Card title="Notes" action={<span className="min-w-0 break-words text-xs text-muted">{notebookOf(f)}</span>}>
+    <Card compact={phone} title="Notes" action={<span className="min-w-0 break-words text-xs text-muted">{notebookOf(f)}</span>}>
       <SessionNote notebook={notebookOf(f)} title={`${f.label} · ${dayLabel(f.startedAt.slice(0, 10))}`} sessionKey={f.startedAt} />
     </Card>
   );
@@ -22,19 +22,17 @@ export function ActiveSession({ f, stopPhrase, onChange }: { f: FocusStatus; sto
   // Phones: one column, with Pause and End early last.
   if (phone) {
     return (
-      <div className="flex min-w-0 flex-col gap-3 [&_header]:mb-2 [&_section]:p-4">
+      <div className="flex min-w-0 flex-col gap-3">
         <div aria-label="Timer" role="group" className="flex min-w-0 flex-col items-center gap-4 break-words text-center">
           <TimerFace f={f} />
         </div>
         <SessionHeldBack f={f} />
         {f.run && <RunningOn f={f} />}
-        <Card>
-          <div className="[&_button]:size-11 [&_input]:h-11">
-            <MusicPlayer />
-          </div>
+        <Card compact>
+          <MusicPlayer />
         </Card>
         {notes}
-        <div className="flex min-w-0 flex-col items-center gap-3 [&>div]:w-full [&>div:not([role=group])>button]:h-[52px] [&>div:not([role=group])>button]:flex-1 [&_div[role=group]_button]:min-h-11 [&_div[role=group]_input]:h-12">
+        <div className="flex min-w-0 flex-col gap-3">
           <TimerControls f={f} stopPhrase={stopPhrase} onChange={onChange} />
         </div>
       </div>

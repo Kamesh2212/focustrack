@@ -74,6 +74,7 @@ export function useMusicController() {
 export function MusicPlayer() {
   const [prefs, setPrefs] = useState<MusicPrefs>(loadPrefs);
   const playing = useMusicState();
+  const phone = usePhoneLayout();
   const name = SOUNDS.find((s) => s.id === prefs.sound)?.name ?? "Focus music";
   const setVolume = (volume: number) => {
     const next = { ...prefs, volume };
@@ -87,7 +88,7 @@ export function MusicPlayer() {
         type="button"
         aria-label={playing ? "Stop music" : "Play music"}
         onClick={() => (playing ? music.stop() : void music.play(prefs.sound, prefs.volume))}
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-focus-soft text-focus-ink hover:brightness-110"
+        className={cx("flex shrink-0 items-center justify-center rounded-full bg-focus-soft text-focus-ink hover:brightness-110", phone ? "h-11 w-11" : "h-10 w-10")}
       >
         {playing ? <Pause size={14} /> : <Play size={14} />}
       </button>
@@ -97,7 +98,7 @@ export function MusicPlayer() {
       </div>
       <label className="flex items-center gap-1.5 text-xs text-muted">
         Volume
-        <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => setVolume(Number(e.target.value))} className="w-[90px] accent-[var(--ft-focus)]" />
+        <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => setVolume(Number(e.target.value))} className={cx("w-[90px] accent-[var(--ft-focus)]", phone && "h-11")} />
       </label>
     </div>
   );
@@ -116,8 +117,9 @@ export function FocusMusicCard() {
     if (p.sound && playing) void music.play(p.sound, next.volume);
   };
 
+  const toggleRow = cx("flex items-center gap-2", phone && "min-h-11");
   const play = (
-    <Button variant={playing ? "secondary" : "primary"} onClick={() => (playing ? music.stop() : void music.play(prefs.sound, prefs.volume))}>
+    <Button size={phone ? "touch" : "md"} variant={playing ? "secondary" : "primary"} onClick={() => (playing ? music.stop() : void music.play(prefs.sound, prefs.volume))}>
       {playing ? <Pause size={14} /> : <Play size={14} />} {playing ? "Stop" : "Play"}
     </Button>
   );
@@ -132,7 +134,8 @@ export function FocusMusicCard() {
             aria-pressed={prefs.sound === s.id}
             onClick={() => update({ sound: s.id as Sound })}
             className={cx(
-              "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors",
+              "inline-flex items-center gap-1.5 rounded-full border px-3 text-xs transition-colors",
+              phone ? "h-11" : "h-8",
               prefs.sound === s.id ? "border-transparent bg-focus-soft font-semibold text-focus-ink" : "border-line-strong text-muted hover:text-ink",
             )}
           >
@@ -142,15 +145,15 @@ export function FocusMusicCard() {
         ))}
         <label className="ml-auto flex items-center gap-2 text-xs text-muted">
           Volume
-          <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => update({ volume: Number(e.target.value) })} className="w-36 accent-[var(--ft-focus)]" />
+          <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => update({ volume: Number(e.target.value) })} className={cx("w-36 accent-[var(--ft-focus)]", phone && "h-11")} />
         </label>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-        <label className="flex items-center gap-2">
+        <label className={toggleRow}>
           <Toggle label="Play when a session starts" checked={prefs.autoplay} onChange={(v) => update({ autoplay: v })} />
           Play when a session starts
         </label>
-        <label className="flex items-center gap-2">
+        <label className={toggleRow}>
           <Toggle label="Pause during breaks" checked={prefs.pauseOnBreaks} onChange={(v) => update({ pauseOnBreaks: v })} />
           Pause during breaks
         </label>
@@ -160,10 +163,11 @@ export function FocusMusicCard() {
           value={prefs.playlistUrl}
           onChange={(e) => update({ playlistUrl: e.target.value })}
           placeholder="Your own playlist link (Spotify, YouTube Music…)"
-          className={cx(FIELD, "min-w-0 flex-1")}
+          className={cx(FIELD, "min-w-0 flex-1", phone && "min-h-11")}
           aria-label="Playlist link"
         />
         <Button
+          size={phone ? "touch" : "md"}
           disabled={!/^https?:\/\//.test(prefs.playlistUrl)}
           onClick={() => api.openUrl(prefs.playlistUrl).then(() => setError(null), (e) => setError(String(e)))}
         >
@@ -178,12 +182,10 @@ export function FocusMusicCard() {
 
   if (phone) {
     return (
-      <Card>
+      <Card compact>
         <Fold title="Focus music" desc="Built in, no network" value={SOUNDS.find((s) => s.id === prefs.sound)?.name}>
-          <div className="[&_button:not([role=switch])]:min-h-11 [&_input]:min-h-11 [&_label]:min-h-11">
-            <div className="mb-3">{play}</div>
-            {body}
-          </div>
+          <div className="mb-3">{play}</div>
+          {body}
         </Fold>
       </Card>
     );

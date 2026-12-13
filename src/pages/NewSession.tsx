@@ -20,6 +20,7 @@ export default function NewSession() {
   const kind = (
     <Segmented
       label="Kind"
+      touch={phone}
       value={mode}
       onChange={pick}
       options={[
@@ -38,7 +39,7 @@ export default function NewSession() {
         rowClassName="items-center gap-3"
         titleClassName="flex-1"
         actions={phone ? undefined : kind}
-        controls={phone ? <div className="[&_button]:h-11 [&_button]:px-3.5 [&_button]:text-[13px]">{kind}</div> : undefined}
+        controls={phone ? kind : undefined}
       />
       {focus.data?.active ? (
         <Card>

@@ -2,18 +2,33 @@ import { useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { api } from "../../lib/api";
 import { useNow } from "../../lib/hooks";
+import { usePhoneLayout } from "../../lib/nav";
 import { music } from "../../lib/music";
 import type { FocusStatus } from "../../lib/types";
 import { FIELD, cx } from "../ui";
 
-export function HeroButton({ children, onClick, tone, disabled }: { children: ReactNode; onClick: () => void; tone?: "end"; disabled?: boolean }) {
+export function HeroButton({
+  children,
+  onClick,
+  tone,
+  disabled,
+  wide,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  tone?: "end";
+  disabled?: boolean;
+  /** Taller, sharing the row: the phone's Pause and End early. */
+  wide?: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        "inline-flex h-11 items-center justify-center gap-2 rounded-[14px] border px-[18px] text-sm font-medium transition-colors disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-[14px] border px-[18px] text-sm font-medium transition-colors disabled:opacity-50",
+        wide ? "h-[52px] flex-1" : "h-11",
         tone === "end" ? "border-distraction/40 bg-distraction-soft text-distraction-ink hover:brightness-110" : "border-line-strong hover:bg-sunken",
       )}
     >
@@ -36,6 +51,7 @@ export function EndControls({
   onError: (e: string | null) => void;
   children: ReactNode;
 }) {
+  const phone = usePhoneLayout();
   const now = useNow(1000);
   const [ending, setEnding] = useState(false);
   const [phrase, setPhrase] = useState("");
@@ -69,7 +85,7 @@ export function EndControls({
     return (
       <div className="flex flex-wrap justify-center gap-2.5">
         {children}
-        <HeroButton tone="end" onClick={begin}>
+        <HeroButton tone="end" wide={phone} onClick={begin}>
           End early…
         </HeroButton>
       </div>
@@ -85,7 +101,7 @@ export function EndControls({
         <>
           <label className="mb-2 block text-muted">
             Type <b className="text-ink">{stopPhrase}</b> to end now. Unfinished sessions are saved as ended early.
-            <input value={phrase} onChange={(e) => setPhrase(e.target.value)} className={cx(FIELD, "mt-2 w-full")} autoFocus />
+            <input value={phrase} onChange={(e) => setPhrase(e.target.value)} className={cx(FIELD, "mt-2 w-full", phone && "min-h-12")} autoFocus />
           </label>
           <div className="flex gap-2">
             <HeroButton tone="end" onClick={stop} disabled={phrase.trim().toLowerCase() !== stopPhrase.toLowerCase()}>
@@ -96,7 +112,7 @@ export function EndControls({
         </>
       )}
       {f.endEarly === "strict" && waitLeft !== null && waitLeft > 0 && (
-        <button type="button" onClick={() => setEnding(false)} className="mt-2 text-xs text-focus-ink hover:underline">
+        <button type="button" onClick={() => setEnding(false)} className={cx("mt-2 text-xs text-focus-ink hover:underline", phone && "min-h-11")}>
           Keep going
         </button>
       )}

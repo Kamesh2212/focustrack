@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { AppWindow, Ban, Globe } from "lucide-react";
 import type { BlockPreview } from "../../lib/types";
+import { usePhoneLayout } from "../../lib/nav";
 import { cx } from "../ui";
 
 function Chips({ items: raw, tone }: { items: string[]; tone: "block" | "allow" }) {
   const items = [...new Set(raw)];
   const [all, setAll] = useState(false);
+  const phone = usePhoneLayout();
   const shown = all ? items : items.slice(0, 14);
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -21,7 +23,7 @@ function Chips({ items: raw, tone }: { items: string[]; tone: "block" | "allow" 
         </span>
       ))}
       {items.length > 14 && (
-        <button type="button" onClick={() => setAll(!all)} className="text-xs text-focus-ink hover:underline">
+        <button type="button" onClick={() => setAll(!all)} className={cx("text-xs text-focus-ink hover:underline", phone && "min-h-11")}>
           {all ? "Show less" : `+${items.length - 14} more`}
         </button>
       )}

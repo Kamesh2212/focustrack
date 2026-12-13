@@ -28,11 +28,9 @@ export function SessionHeldBack({ f }: { f: FocusStatus }) {
           {f.blocking ? heldBackLabel(p) : note}
           <ChevronDown size={14} className="shrink-0 group-open:rotate-180" aria-hidden />
         </summary>
-        <Card title="Held back" className="mt-2" action={f.profileName && <span className="min-w-0 break-words text-xs text-muted">{f.profileName}</span>}>
+        <Card compact title="Held back" className="mt-2" action={f.profileName && <span className="min-w-0 break-words text-xs text-muted">{f.profileName}</span>}>
           <p className="mb-3 text-xs text-muted">{note}</p>
-          <div className="[&_button]:min-h-11">
-            <BlockList preview={p} />
-          </div>
+          <BlockList preview={p} />
         </Card>
       </details>
     );

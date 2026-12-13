@@ -87,7 +87,7 @@ export function TimerControls({ f, stopPhrase, onChange }: Props) {
       <ErrorNote error={error} />
       <EndControls f={f} stopPhrase={stopPhrase} onChange={onChange} onError={setError}>
         {(f.paused || f.canPause) && (
-          <HeroButton onClick={run(() => (f.paused ? api.unpauseFocus() : api.pauseFocus()))}>
+          <HeroButton wide={phone} onClick={run(() => (f.paused ? api.unpauseFocus() : api.pauseFocus()))}>
             {f.paused ? <Play size={16} /> : <Pause size={16} />} {f.paused ? "Resume" : "Pause"}
           </HeroButton>
         )}

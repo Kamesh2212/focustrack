@@ -1,6 +1,6 @@
 import { usePhoneLayout } from "../../lib/nav";
 import { fallbackName } from "../../lib/session";
-import { Card, FIELD } from "../ui";
+import { Card, FIELD, cx } from "../ui";
 import { LABEL } from "./fields";
 import type { SessionForm } from "./useSessionForm";
 
@@ -8,8 +8,9 @@ import type { SessionForm } from "./useSessionForm";
 export function WorkCard({ form }: { form: SessionForm }) {
   const { mode, subject, setSubject, taskId, setTaskId, name, setName, preset, goalText, setGoalText, subjects, tasks, openGoals } = form;
   const phone = usePhoneLayout();
+  const field = cx(FIELD, phone && "min-h-12");
   return (
-    <Card title={phone ? "What" : "What you'll work on"}>
+    <Card compact={phone} title={phone ? "What" : "What you'll work on"}>
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         {mode === "study" && (
           <label className={LABEL}>
@@ -23,7 +24,7 @@ export function WorkCard({ form }: { form: SessionForm }) {
                 setSubject(e.target.value);
                 setTaskId("");
               }}
-              className={FIELD}
+              className={field}
             />
             <datalist id="ft-subjects">
               {subjects.map((x) => (
@@ -43,7 +44,7 @@ export function WorkCard({ form }: { form: SessionForm }) {
                 const owner = subjects.find((x) => x.id === t?.subjectId);
                 if (owner) setSubject(owner.name);
               }}
-              className={FIELD}
+              className={field}
             >
               <option value="">{tasks.length ? "No task" : "No open tasks"}</option>
               {tasks.map((t) => (
@@ -57,11 +58,11 @@ export function WorkCard({ form }: { form: SessionForm }) {
         )}
         <label className={LABEL}>
           Session name
-          <input value={name} maxLength={80} placeholder={fallbackName(mode, preset, subject)} onChange={(e) => setName(e.target.value)} className={FIELD} />
+          <input value={name} maxLength={80} placeholder={fallbackName(mode, preset, subject)} onChange={(e) => setName(e.target.value)} className={field} />
         </label>
         <label className={LABEL}>
           Goal for this session
-          <input list="ft-goals" value={goalText} maxLength={120} placeholder="e.g. Finish the assignment" onChange={(e) => setGoalText(e.target.value)} className={FIELD} />
+          <input list="ft-goals" value={goalText} maxLength={120} placeholder="e.g. Finish the assignment" onChange={(e) => setGoalText(e.target.value)} className={field} />
           <datalist id="ft-goals">
             {openGoals
               .filter((g) => g.kind === "custom")

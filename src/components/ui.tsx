@@ -13,21 +13,25 @@ export function Card({
   action,
   children,
   className,
+  compact,
 }: {
   title?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** Tighter padding, for phones. */
+  compact?: boolean;
 }) {
   return (
     <section
       className={cx(
-        "min-w-0 rounded-3xl border border-line bg-surface p-[22px]",
+        "min-w-0 rounded-3xl border border-line bg-surface",
+        compact ? "p-4" : "p-[22px]",
         className,
       )}
     >
       {(title || action) && (
-        <header className="mb-4 flex items-center justify-between gap-3">
+        <header className={cx("flex items-center justify-between gap-3", compact ? "mb-2" : "mb-4")}>
           {title && <h2 className="font-display text-base font-semibold">{title}</h2>}
           {action}
         </header>
@@ -75,6 +79,7 @@ export function Segmented<T extends string>({
   label,
   disabled,
   full,
+  touch,
 }: {
   value: T;
   options: { value: T; label: string }[];
@@ -84,6 +89,8 @@ export function Segmented<T extends string>({
   disabled?: boolean;
   /** One full-width track with equal buttons (the sign-in window's mode switch). */
   full?: boolean;
+  /** 44px pills, for phones. */
+  touch?: boolean;
 }) {
   return (
     <div role="group" aria-label={label} className={full ? "flex gap-1 rounded-xl bg-sunken p-1" : "inline-flex flex-wrap gap-1.5"}>
@@ -98,7 +105,7 @@ export function Segmented<T extends string>({
             "whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
             full
               ? "h-[34px] min-w-0 flex-1 rounded-[9px] text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              : "h-8 rounded-full border px-3 text-xs",
+              : cx("rounded-full border", touch ? "h-11 px-3.5 text-[13px]" : "h-8 px-3 text-xs"),
             o.value === value
               ? cx("bg-focus-soft font-semibold text-focus-ink", !full && "border-transparent")
               : cx("text-muted hover:text-ink", !full && "border-line-strong"),
@@ -170,8 +177,8 @@ export function Button({
   children: ReactNode;
   onClick?: () => void;
   variant?: "primary" | "secondary" | "danger";
-  /** sm: 32px (banners), md: 36px, lg: 40px (dialogs). */
-  size?: "sm" | "md" | "lg";
+  /** sm: 32px (banners), md: 36px, lg: 40px (dialogs), touch: 44px (phones). */
+  size?: "sm" | "md" | "lg" | "touch";
   disabled?: boolean;
   title?: string;
   autoFocus?: boolean;
@@ -186,7 +193,7 @@ export function Button({
       aria-label={title}
       className={cx(
         "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-50",
-        size === "sm" ? "h-8" : size === "lg" ? "h-10" : "h-9",
+        size === "sm" ? "h-8" : size === "lg" ? "h-10" : size === "touch" ? "h-11" : "h-9",
         variant === "primary" && "border-focus bg-focus font-semibold text-on-focus hover:brightness-110",
         variant === "secondary" && "border-line-strong text-ink hover:bg-sunken",
         variant === "danger" && "border-distraction/40 text-distraction-ink hover:bg-distraction-soft",
