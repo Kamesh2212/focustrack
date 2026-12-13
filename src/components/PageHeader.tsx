@@ -54,7 +54,7 @@ export function PageHeader({
           <ChevronLeft size={18} />
         </button>
       )}
-      <div className={phone ? "min-w-0 flex-1" : titleClassName}>
+      <div className={phone ? "min-w-0 grow" : titleClassName}>
         {eyebrow && <p className={cx("text-muted", phone ? "text-xs" : "text-[13px]")}>{eyebrow}</p>}
         <h1 className={cx("font-display font-semibold tracking-tight", phone ? "text-2xl" : back ? "text-[26px]" : "text-3xl", !phone && !!eyebrow && "mt-1")}>
           {title}
@@ -101,7 +101,7 @@ export function PlaceTabs({ place, page, onPick, phone }: { place: Place; page: 
             className={cx(
               "whitespace-nowrap transition-colors",
               phone
-                ? cx("h-11 flex-auto rounded-xl px-2 text-[13px]", on ? "bg-focus-soft font-semibold text-focus-ink" : "text-muted")
+                ? cx("h-11 flex-auto rounded-xl px-1.5 text-[13px]", on ? "bg-focus-soft font-semibold text-focus-ink" : "text-muted")
                 : cx("-mb-px border-b-2 px-0.5 py-2 text-sm", on ? "border-focus font-semibold text-ink" : "border-transparent text-muted hover:text-ink"),
             )}
           >
