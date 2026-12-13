@@ -6,7 +6,9 @@ import type { AdminMode, BrowserStatus, Settings as SettingsT, Theme } from "../
 import { ErrorNote, Segmented } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { SyncRows } from "../components/SyncSettings";
-import { PhoneAccessCard, PhoneBlockingCard, PhoneSitesCard } from "../components/PhoneAccess";
+import { PhoneAccessCard } from "../components/phone/usageAccess";
+import { PhoneBlockingCard } from "../components/phone/appBlocking";
+import { PhoneSitesCard } from "../components/phone/siteBlocking";
 import { isPhone, usePlatform } from "../lib/platform";
 import { AdminWarning } from "../components/settings/AdminWarning";
 import { BlockingRows } from "../components/settings/BlockingRows";

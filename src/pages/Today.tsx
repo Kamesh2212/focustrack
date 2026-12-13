@@ -12,7 +12,7 @@ import { PageHeader } from "../components/PageHeader";
 import { ActiveSession } from "../components/session/ActiveSession";
 import { FocusFirstBanner } from "../components/FocusFirst";
 import { GoalManager } from "../components/Goals";
-import { PhoneAccessBanner } from "../components/PhoneAccess";
+import { PhoneAccessBanner } from "../components/phone/PhoneAccessBanner";
 import { ScheduleBanner } from "../components/Schedules";
 import { QuickNote } from "../components/NotesPanel";
 import { InsightList } from "../components/Insights";
