@@ -98,6 +98,15 @@ const focusHistory = [
   { id: 1, label: "Maths", mode: "study" as const, subject: "Maths", goalText: "Problem set 4", goalId: null, day: addDays(today(), -1), start: `${addDays(today(), -1)} 19:00:00`, end: `${addDays(today(), -1)} 19:40:00`, plannedSecs: 5400, actualSecs: 2400, completed: false },
 ];
 
+/** The phone preview's extra history (#139): a paused, an interrupted and a long-named session. */
+const phoneHistory = [
+  { id: 6, label: "Algorithms", mode: "study" as const, subject: "Algorithms", goalText: null, goalId: null, day: today(), start: `${today()} 11:30:00`, end: `${today()} 11:55:00`, plannedSecs: 1500, actualSecs: 900, completed: false, paused: true },
+  { id: 5, label: "Deep work", mode: "focus" as const, subject: null, goalText: null, goalId: null, day: addDays(today(), -2), start: `${addDays(today(), -2)} 20:20:00`, end: `${addDays(today(), -2)} 21:10:00`, plannedSecs: 5400, actualSecs: 2400, completed: false },
+  { id: 4, label: "Comparative literature reading for the seminar on nineteenth century novels", mode: "study" as const, subject: null, goalText: null, goalId: null, day: addDays(today(), -3), start: `${addDays(today(), -3)} 16:00:00`, end: `${addDays(today(), -3)} 16:14:00`, plannedSecs: 1500, actualSecs: 840, completed: false },
+];
+const phoneEvent = { at: `${addDays(today(), -2)} 21:10:00`, kind: "closed", label: "Deep work" };
+const phonePreview = () => new URLSearchParams(window.location.search).get("platform") === "android";
+
 let goals: GoalStatus[] = [
   { id: 1, kind: "max_screen", categoryId: null, category: null, color: "#6366f1", target: 6 * 3600, title: null, enabled: true, current: 4 * 3600 + 1200, state: "on_track", label: "Keep screen time under 6h", byDevice: [] },
   { id: 2, kind: "min_category", categoryId: 2, category: "Education", color: "#0ea5e9", target: 7200, title: null, enabled: true, current: 2700, state: "in_progress", label: "Spend at least 2h on Education", byDevice: [{ id: "d0", name: "This PC", current: 1800 }, { id: "d3", name: "Pixel 8", current: 900 }] },
@@ -817,7 +826,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           const left = Math.max(0, Math.round((new Date(focusActive.endsAt.replace(" ", "T")).getTime() - Date.now()) / 1000));
           focusActive = { ...focusActive, remainingSecs: left };
         }
-        const hist = a.mode ? focusHistory.filter((h) => h.mode === a.mode) : focusHistory;
+        const all = phonePreview() ? [...phoneHistory, ...focusHistory].sort((x, y) => y.start.localeCompare(x.start)) : focusHistory;
+        const hist = a.mode ? all.filter((h) => h.mode === a.mode) : all;
         return { active: focusActive, todaySecs: 3000, todaySessions: 1, weekSecs: 6900, weekSessions: 2, streakDays: 2, history: hist, stopPhrase: "I want to stop" };
       }
       case "start_focus":
@@ -930,6 +940,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           ...(new URLSearchParams(window.location.search).has("interrupted")
             ? [{ at: stamp(new Date(Date.now() - 10 * 60 * 1000)), kind: "quit", label: "Deep work" }]
             : []),
+          ...(phonePreview() ? [phoneEvent] : []),
           { at: "2026-11-29 21:14:00", kind: "quit", label: "Deep work" },
           { at: "2026-11-27 16:02:00", kind: "closed", label: "Pomodoro" },
         ];

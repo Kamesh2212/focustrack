@@ -27,8 +27,8 @@ interface Draft {
   enabled: boolean;
 }
 
-function toDraft(g?: GoalStatus): Draft {
-  if (!g) return { id: null, kind: "min_category", categoryId: null, title: "", hours: 2, minutes: 0, count: 3, enabled: true };
+function toDraft(g: GoalStatus | undefined, newKind: GoalKind): Draft {
+  if (!g) return { id: null, kind: newKind, categoryId: null, title: "", hours: 2, minutes: 0, count: 3, enabled: true };
   return {
     id: g.id,
     kind: g.kind,
@@ -44,8 +44,21 @@ function toDraft(g?: GoalStatus): Draft {
 const clampInt = (v: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number(v)) || 0));
 
 /** The goal editor (#112): kind, category and amount, on/off, a preview, delete. */
-export function GoalDialog({ goal, reminder, onClose, onSaved }: { goal?: GoalStatus; reminder: string; onClose: () => void; onSaved: () => void }) {
-  const [d, setD] = useState(() => toDraft(goal));
+export function GoalDialog({
+  goal,
+  newKind = "min_category",
+  reminder,
+  onClose,
+  onSaved,
+}: {
+  goal?: GoalStatus;
+  /** The kind a new goal starts on. */
+  newKind?: GoalKind;
+  reminder: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [d, setD] = useState(() => toDraft(goal, newKind));
   const phone = usePhoneLayout();
   const field = cx(FIELD, phone && "h-12!");
   const [error, setError] = useState<string | null>(null);

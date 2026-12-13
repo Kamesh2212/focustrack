@@ -1,5 +1,5 @@
-import { tsMs } from "./format";
-import type { FocusEvent, FocusRecord } from "./types";
+import { addDays, dayLabel, tsMs, weekdayShort } from "./format";
+import type { FocusEvent, FocusRecord, GoalStatus } from "./types";
 
 /** The Sessions page's filters (#114). */
 export type KindFilter = "all" | "focus" | "study";
@@ -41,6 +41,19 @@ export function latestUnseen(events: FocusEvent[], seen: string | null, now: num
   const newest = events.reduce<FocusEvent | null>((best, e) => (!best || e.at > best.at ? e : best), null);
   if (!newest || now - tsMs(newest.at) > DAY_MS) return null;
   return seen !== null && newest.at <= seen ? null : newest;
+}
+
+/** "Today", "Yesterday", a weekday within the past week, else "18 Nov". */
+export function whenLabel(day: string, today: string): string {
+  if (day === today) return "Today";
+  if (day === addDays(today, -1)) return "Yesterday";
+  return day >= rangeStart("week", today) ? weekdayShort(day) : dayLabel(day);
+}
+
+/** The daily "Focus sessions" goal: the one that's on, else one that's switched off. */
+export function sessionGoal(goals: GoalStatus[]): GoalStatus | undefined {
+  const all = goals.filter((g) => g.kind === "min_focus_sessions");
+  return all.find((g) => g.enabled) ?? all[0];
 }
 
 export function resultOf(r: FocusRecord, events: FocusEvent[]): Result {
