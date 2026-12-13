@@ -1,212 +1,25 @@
-import { useEffect, useState } from "react";
-import { Play, Search, SlidersHorizontal } from "lucide-react";
+import { Search } from "lucide-react";
 import { api } from "../lib/api";
-import { useLoad, useNow } from "../lib/hooks";
-import { fmtDuration, tsMs } from "../lib/format";
+import { useLoad } from "../lib/hooks";
+import { fmtDuration } from "../lib/format";
 import { openPage } from "../lib/nav";
 import { openPalette } from "../lib/commands";
-import { LENGTHS, newSession, quickPlan, rememberMode, rememberedMode, usualProfile, type SessionMode } from "../lib/session";
-import { greeting, ribbonHours } from "../lib/today";
+import { greeting } from "../lib/today";
 import { isPhone, usePlatform } from "../lib/platform";
-import type { Dashboard, FocusFirstStatus, StudyData } from "../lib/types";
-import { Button, Card, ErrorNote, FIELD, Segmented, cx } from "../components/ui";
+import type { FocusFirstStatus } from "../lib/types";
+import { Card, ErrorNote } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { ActiveSession } from "../components/session/ActiveSession";
 import { FocusFirstBanner } from "../components/FocusFirst";
 import { GoalManager } from "../components/Goals";
 import { PhoneAccessBanner } from "../components/PhoneAccess";
 import { ScheduleBanner } from "../components/Schedules";
-import { startSessionMusic } from "../components/FocusMusic";
 import { QuickNote } from "../components/NotesPanel";
 import { InsightList } from "../components/Insights";
 import { LimitsWidget } from "../components/limits/LimitsWidget";
-
-function remembered(key: string, fallback: string): string {
-  try {
-    return localStorage.getItem(key) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function remember(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* only a convenience */
-  }
-}
-
-/** Productive time today (outer ring) and distracted time (inner ring), against Focus first's target when it's on. */
-function DayRing({ productive, distracting, target }: { productive: number; distracting: number; target: number | null }) {
-  const scale = Math.max(1, target ?? productive + distracting);
-  const arc = (r: number, secs: number) => {
-    const len = 2 * Math.PI * r;
-    return `${Math.min(1, secs / scale) * len} ${len}`;
-  };
-  const label = `${fmtDuration(productive)} productive${target ? ` of ${fmtDuration(target)}` : ""}, ${fmtDuration(distracting)} distracted`;
-  return (
-    <div className="relative h-[180px] w-[180px] shrink-0">
-      <svg width="180" height="180" viewBox="0 0 180 180" role="img" aria-label={label}>
-        <circle cx="90" cy="90" r="80" fill="none" className="stroke-line" strokeWidth="12" />
-        {productive > 0 && <circle cx="90" cy="90" r="80" fill="none" className="stroke-focus" strokeWidth="12" strokeLinecap="round" strokeDasharray={arc(80, productive)} transform="rotate(-90 90 90)" />}
-        <circle cx="90" cy="90" r="62" fill="none" className="stroke-line" strokeWidth="5" />
-        {distracting > 0 && <circle cx="90" cy="90" r="62" fill="none" className="stroke-distraction" strokeWidth="5" strokeLinecap="round" strokeDasharray={arc(62, distracting)} transform="rotate(-90 90 90)" />}
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden>
-        <span className="tabular font-display text-[32px] font-semibold">{fmtDuration(productive)}</span>
-        <span className="text-xs text-muted">{target ? `of ${fmtDuration(target)} focus` : "productive"}</span>
-      </div>
-    </div>
-  );
-}
-
-/** Two taps to a session; everything else is under Customize. */
-function QuickStart({ study, onStarted }: { study: StudyData | null; onStarted: () => void }) {
-  const profiles = useLoad(() => api.profiles(), []);
-  const [mode, setMode] = useState<SessionMode>(rememberedMode);
-  const [length, setLength] = useState(() => remembered("ft-quick-length", "25"));
-  const [subject, setSubject] = useState("");
-  const [profileId, setProfileId] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const plan = LENGTHS.find((l) => l.id === length) ?? LENGTHS[0];
-
-  // Each mode starts with its usual blocking profile.
-  useEffect(() => {
-    const list = profiles.data ?? [];
-    const usual = list.find((p) => p.name === usualProfile(mode)) ?? list[0];
-    setProfileId(usual?.id ?? null);
-  }, [profiles.data, mode]);
-
-  const start = async () => {
-    setError(null);
-    setBusy(true);
-    rememberMode(mode);
-    remember("ft-quick-length", plan.id);
-    try {
-      await api.startFocus(quickPlan(mode, plan, profileId, subject));
-      startSessionMusic();
-      onStarted();
-    } catch (e) {
-      setError(String(e).replace(/^Error: /, ""));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex w-full min-w-0 flex-1 flex-col gap-3">
-      <ErrorNote error={error} />
-      <Segmented<SessionMode>
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: "focus", label: "Focus" },
-          { value: "study", label: "Study" },
-        ]}
-      />
-      <Segmented value={plan.id} onChange={setLength} options={LENGTHS.map((l) => ({ value: l.id, label: l.label }))} />
-      <div className="flex flex-wrap gap-2">
-        {mode === "study" && (
-          <select value={subject} onChange={(e) => setSubject(e.target.value)} className={cx(FIELD, "h-9 min-w-0 max-w-full flex-1 basis-40 truncate")} aria-label="Subject">
-            <option value="">No subject</option>
-            {study?.subjects
-              .filter((s) => !s.archived)
-              .map((s) => (
-                <option key={s.id} value={s.name}>
-                  {s.name}
-                </option>
-              ))}
-          </select>
-        )}
-        <select value={profileId ?? 0} onChange={(e) => setProfileId(Number(e.target.value) || null)} className={cx(FIELD, "h-9 min-w-0 max-w-full flex-1 basis-40 truncate")} aria-label="Blocks">
-          <option value={0}>No blocking</option>
-          {profiles.data?.map((p) => (
-            <option key={p.id!} value={p.id!}>
-              Blocks with {p.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <div className="min-w-[10rem] flex-1 [&>button]:h-10 [&>button]:w-full">
-          <Button variant="primary" onClick={start} disabled={busy || !profiles.data}>
-            <Play size={14} /> Start {mode === "study" ? "studying" : "focusing"}
-          </Button>
-        </div>
-        <div className="flex-1 sm:flex-none [&>button]:h-10 [&>button]:w-full">
-          <Button onClick={() => newSession(mode)} title="Set up a session in full">
-            <SlidersHorizontal size={14} /> Customize
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** What's in use right now, from the tracker. */
-function liveText(d: Dashboard, now: number): string | null {
-  const l = d.live;
-  if (l.state === "paused") return "Tracking paused";
-  if (l.state === "idle" || l.state === "locked") return "Away";
-  const name = l.domain ?? l.appName;
-  if (l.state !== "active" || !name) return null;
-  return l.since ? `Using ${name} · ${fmtDuration((now - tsMs(l.since)) / 1000)}` : `Using ${name}`;
-}
-
-function DayCard({ d, focused, studied, wide }: { d: Dashboard | null; focused: { secs: number; note: string }; studied: { secs: number; note: string }; wide: boolean }) {
-  const now = useNow(30000);
-  const hours = d ? ribbonHours(d.hourly, new Date(now).getHours()) : [];
-  const live = d ? liveText(d, now) : null;
-  const several = (d?.devices.length ?? 0) > 1;
-  const stats = [
-    { label: "Screen time", value: d ? fmtDuration(d.screenSecs) : "–", note: several ? "all devices" : "this device" },
-    { label: "Active", value: d ? fmtDuration(d.uniqueActiveSecs) : "–", note: d ? `${fmtDuration(d.idleSecs)} idle` : "" },
-    { label: "Focused", value: fmtDuration(focused.secs), note: focused.note },
-    { label: "Studied", value: fmtDuration(studied.secs), note: studied.note },
-  ];
-  return (
-    <Card
-      title="Your day, hour by hour"
-      className={wide ? "lg:col-span-12" : "lg:col-span-7"}
-      action={
-        live && (
-          <span className="flex items-center gap-2 text-xs text-muted">
-            <span className={cx("h-2 w-2 rounded-full", live.startsWith("Using") ? "bg-ok" : "bg-line-strong")} aria-hidden />
-            {live}
-          </span>
-        )
-      }
-    >
-      <div role="img" aria-label={`Screen time by hour today: ${hours.filter((h) => h.secs > 0).map((h) => `${h.hour}:00 ${fmtDuration(h.secs)}`).join(", ") || "none yet"}`}>
-        <div className="flex h-[72px] items-end gap-[3px]">
-          {hours.map((h) => (
-            <div
-              key={h.hour}
-              className={cx("flex-1 rounded-[7px]", h.secs > 0 ? "bg-line-strong" : "bg-line")}
-              style={{ height: `${Math.max(14, Math.min(100, (h.secs / 3600) * 100))}%` }}
-              title={`${String(h.hour).padStart(2, "0")}:00 · ${fmtDuration(h.secs)}`}
-            />
-          ))}
-        </div>
-        <div className="mt-2 flex justify-between text-[11px] text-muted" aria-hidden>
-          <span>{String(hours[0]?.hour ?? 6).padStart(2, "0")}</span>
-          <span>now</span>
-        </div>
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-[14px] bg-sunken p-3.5">
-            <p className="text-xs text-muted">{s.label}</p>
-            <p className="tabular mt-1 font-display text-[22px] font-semibold">{s.value}</p>
-            <p className="mt-0.5 text-[11px] text-muted">{s.note}</p>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
-}
+import { DayCard } from "../components/today/DayCard";
+import { DayRing } from "../components/today/DayRing";
+import { QuickStart } from "../components/today/QuickStart";
 
 /** "Jump to anything" and how many devices are in sync. */
 function HeaderTools() {
