@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { X, type LucideIcon } from "lucide-react";
 import { RANGE_LABELS, type RangeKey } from "../lib/format";
+import { PageContext } from "../lib/nav";
 
 export function cx(...c: (string | false | null | undefined)[]): string {
   return c.filter(Boolean).join(" ");
@@ -324,8 +325,9 @@ export function Banner({
   );
 }
 
-/** A modal dialog: Esc or the backdrop closes it, focus returns to where it was. */
+/** A modal dialog, a bottom sheet on phones: Esc or the backdrop closes it, focus returns to where it was. */
 export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { title: string; onClose: () => void; children: ReactNode; width?: string }) {
+  const phone = useContext(PageContext)?.phone ?? false;
   const titleId = useId();
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -335,7 +337,13 @@ export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { 
     return () => back?.focus?.();
   }, []);
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/55 px-4 py-14" onMouseDown={onClose}>
+    <div
+      className={cx(
+        "fixed inset-0 z-40 flex justify-center bg-black/55",
+        phone ? "items-end pt-[calc(var(--ft-inset-top,env(safe-area-inset-top))+1rem)]" : "items-start overflow-y-auto px-4 py-14",
+      )}
+      onMouseDown={onClose}
+    >
       <section
         ref={box}
         role="dialog"
@@ -348,13 +356,26 @@ export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { 
             onClose();
           }
         }}
-        className={cx("flex w-full flex-col gap-[22px] rounded-3xl border border-line-strong bg-surface p-8 shadow-2xl", width)}
+        className={cx(
+          "flex w-full flex-col bg-surface shadow-2xl",
+          phone
+            ? "max-h-full gap-3.5 overflow-y-auto rounded-t-[28px] px-4 pb-[calc(1.5rem+var(--ft-inset-bottom,env(safe-area-inset-bottom)))] pt-3 [&>*]:shrink-0"
+            : "gap-[22px] rounded-3xl border border-line-strong p-8",
+          width,
+        )}
       >
+        {phone && <span aria-hidden className="h-1 w-9 self-center rounded-full bg-line-strong" />}
         <div className="flex items-center justify-between gap-4">
-          <h1 id={titleId} className="font-display text-2xl font-semibold">
+          <h1 id={titleId} className={cx("min-w-0 break-words font-display font-semibold", phone ? "text-xl" : "text-2xl")}>
             {title}
           </h1>
-          <button type="button" data-close onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted hover:text-ink">
+          <button
+            type="button"
+            data-close
+            onClick={onClose}
+            aria-label="Close"
+            className={cx("text-muted hover:text-ink", phone ? "flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-line-strong" : "rounded-lg p-1")}
+          >
             <X size={20} />
           </button>
         </div>
