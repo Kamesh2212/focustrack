@@ -2,16 +2,17 @@ import type { ReactNode } from "react";
 import { Play } from "lucide-react";
 import { useNow } from "../../lib/hooks";
 import { fmtDuration } from "../../lib/format";
+import { usePhoneLayout } from "../../lib/nav";
 import { planBlocks, planMinutes, type Timing } from "../../lib/session";
 import type { BlockPreview, Profile, SyncDevice } from "../../lib/types";
-import { Card, ErrorNote, cx } from "../ui";
+import { Card, ErrorNote, Toggle, cx } from "../ui";
 import { BlockList } from "./BlockList";
 import { END_EARLY_TEXT } from "./profile";
 import type { SessionForm } from "./useSessionForm";
 
 /** What you're about to start, and the button that starts it. */
 export function SummaryCard({ form }: { form: SessionForm }) {
-  const { mode, timing, preset, profile, preview, signedIn, others, alsoOn, setAlsoOn, error, starting, start } = form;
+  const { timing, preset, profile, preview, signedIn, others, alsoOn, setAlsoOn, error } = form;
   return (
     <Card>
       <div className="flex flex-col gap-[18px]">
@@ -25,16 +26,23 @@ export function SummaryCard({ form }: { form: SessionForm }) {
           </Divided>
         )}
         <ErrorNote error={error} />
-        <button
-          type="button"
-          onClick={start}
-          disabled={starting}
-          className="inline-flex h-[52px] items-center justify-center gap-2 rounded-2xl bg-focus text-[15px] font-semibold text-on-focus transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
-          <Play size={16} /> {mode === "study" ? "Start studying" : "Start focusing"}
-        </button>
+        <StartButton form={form} />
       </div>
     </Card>
+  );
+}
+
+export function StartButton({ form }: { form: SessionForm }) {
+  const { mode, starting, start } = form;
+  return (
+    <button
+      type="button"
+      onClick={start}
+      disabled={starting}
+      className="inline-flex h-[52px] w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-focus text-[15px] font-semibold text-on-focus transition-opacity hover:opacity-90 disabled:opacity-50"
+    >
+      <Play size={16} /> {mode === "study" ? "Start studying" : "Start focusing"}
+    </button>
   );
 }
 
@@ -42,11 +50,16 @@ function Divided({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-2.5 border-t border-line pt-4">{children}</div>;
 }
 
+/** The clock time a session of this length would end if started now. */
+export function useEndsAt(mins: number): string {
+  const now = useNow(30_000);
+  return new Date(now + mins * 60_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 /** Name, length, end time and the rounds as a strip. */
 function Summary({ timing, title }: { timing: Timing; title: string }) {
-  const now = useNow(30_000);
   const mins = planMinutes(timing);
-  const ends = new Date(now + mins * 60_000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const ends = useEndsAt(mins);
   return (
     <div>
       <p className="text-xs text-muted">You're about to start</p>
@@ -79,23 +92,32 @@ function HeldBack({ profile, preview }: { profile: Profile | null; preview: Bloc
   );
 }
 
-/** Other devices to run the session on (#71). */
-function AlsoRunOn({ others, picked, onPicked }: { others: SyncDevice[]; picked: string[]; onPicked: (ids: string[]) => void }) {
+/** Other devices to run the session on (#71): checkboxes on desktop, switches on phones. */
+export function AlsoRunOn({ others, picked, onPicked }: { others: SyncDevice[]; picked: string[]; onPicked: (ids: string[]) => void }) {
+  const phone = usePhoneLayout();
+  const toggle = (id: string, on: boolean) => onPicked(on ? [...picked, id] : picked.filter((x) => x !== id));
   return (
-    <fieldset className="flex flex-col gap-2.5">
-      <legend className="mb-2.5 text-xs text-muted">Also run on</legend>
-      {others.map((d) => (
-        <label key={d.id} className="flex items-center gap-2.5 text-[13px]">
-          <input
-            type="checkbox"
-            checked={picked.includes(d.id)}
-            onChange={(e) => onPicked(e.target.checked ? [...picked, d.id] : picked.filter((x) => x !== d.id))}
-            className="h-4 w-4 accent-[var(--ft-focus)]"
-          />
-          {d.name}
-          <span className="ml-auto text-[11px] text-muted">{d.online ? "online" : "offline"}</span>
-        </label>
-      ))}
+    <fieldset className="flex min-w-0 flex-col gap-2.5">
+      <legend className={phone ? "mb-2 text-[13px] font-semibold text-muted" : "mb-2.5 text-xs text-muted"}>Also run on</legend>
+      {others.map((d) =>
+        phone ? (
+          <label key={d.id} className="flex min-h-[52px] items-center gap-3">
+            <span className="min-w-0 flex-1 break-words">
+              <span className="block text-sm">{d.name}</span>
+              <span className="block text-xs text-muted">
+                <span className="capitalize">{d.platform}</span> · {d.online ? "online" : "offline"}
+              </span>
+            </span>
+            <Toggle label={`Also run on ${d.name}`} checked={picked.includes(d.id)} onChange={(on) => toggle(d.id, on)} />
+          </label>
+        ) : (
+          <label key={d.id} className="flex items-center gap-2.5 text-[13px]">
+            <input type="checkbox" checked={picked.includes(d.id)} onChange={(e) => toggle(d.id, e.target.checked)} className="h-4 w-4 accent-[var(--ft-focus)]" />
+            {d.name}
+            <span className="ml-auto text-[11px] text-muted">{d.online ? "online" : "offline"}</span>
+          </label>
+        ),
+      )}
       {picked.length > 0 && (
         <p className="text-xs leading-relaxed text-muted">
           They join at their next sync, usually within a minute, with the same blocking. Ending the session on any of them ends it everywhere.

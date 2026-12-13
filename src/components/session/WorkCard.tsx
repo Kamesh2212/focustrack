@@ -1,3 +1,5 @@
+import { usePhoneLayout } from "../../lib/nav";
+import { fallbackName } from "../../lib/session";
 import { Card, FIELD } from "../ui";
 import { LABEL } from "./fields";
 import type { SessionForm } from "./useSessionForm";
@@ -5,8 +7,9 @@ import type { SessionForm } from "./useSessionForm";
 /** What the session is for: subject and task when studying, its name and goal. */
 export function WorkCard({ form }: { form: SessionForm }) {
   const { mode, subject, setSubject, taskId, setTaskId, name, setName, preset, goalText, setGoalText, subjects, tasks, openGoals } = form;
+  const phone = usePhoneLayout();
   return (
-    <Card title="What you'll work on">
+    <Card title={phone ? "What" : "What you'll work on"}>
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         {mode === "study" && (
           <label className={LABEL}>
@@ -54,7 +57,7 @@ export function WorkCard({ form }: { form: SessionForm }) {
         )}
         <label className={LABEL}>
           Session name
-          <input value={name} maxLength={80} placeholder={mode === "study" ? subject.trim() || "Study" : preset.id === "custom" ? "Focus" : preset.title} onChange={(e) => setName(e.target.value)} className={FIELD} />
+          <input value={name} maxLength={80} placeholder={fallbackName(mode, preset, subject)} onChange={(e) => setName(e.target.value)} className={FIELD} />
         </label>
         <label className={LABEL}>
           Goal for this session

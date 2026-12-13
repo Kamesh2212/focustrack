@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Music, Pause, Play } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { logged } from "../lib/logged";
+import { usePhoneLayout } from "../lib/nav";
 import { loadPrefs, music, savePrefs, SOUNDS, type MusicPrefs, type Sound } from "../lib/music";
 import { Button, Card, FIELD, Toggle, cx } from "./ui";
+import { Fold } from "./session/Fold";
 
 /** Re-renders when the player starts or stops. */
 export function useMusicState() {
@@ -102,6 +104,7 @@ export function MusicPlayer() {
 }
 
 export function FocusMusicCard() {
+  const phone = usePhoneLayout();
   const [prefs, setPrefs] = useState<MusicPrefs>(loadPrefs);
   const playing = useMusicState();
   const [error, setError] = useState<string | null>(null);
@@ -113,19 +116,13 @@ export function FocusMusicCard() {
     if (p.sound && playing) void music.play(p.sound, next.volume);
   };
 
-  return (
-    <Card
-      title={
-        <span className="inline-flex items-center gap-2">
-          <Music size={15} /> Focus music
-        </span>
-      }
-      action={
-        <Button variant={playing ? "secondary" : "primary"} onClick={() => (playing ? music.stop() : void music.play(prefs.sound, prefs.volume))}>
-          {playing ? <Pause size={14} /> : <Play size={14} />} {playing ? "Stop" : "Play"}
-        </Button>
-      }
-    >
+  const play = (
+    <Button variant={playing ? "secondary" : "primary"} onClick={() => (playing ? music.stop() : void music.play(prefs.sound, prefs.volume))}>
+      {playing ? <Pause size={14} /> : <Play size={14} />} {playing ? "Stop" : "Play"}
+    </Button>
+  );
+  const body = (
+    <>
       <div role="group" aria-label="Sound" className="flex flex-wrap items-center gap-2">
         {SOUNDS.map((s) => (
           <button
@@ -176,6 +173,32 @@ export function FocusMusicCard() {
       <p className="mt-2 text-xs text-muted">
         {error ?? "Opens in your browser. If your blocking profile blocks that site, use the built-in sounds instead."}
       </p>
+    </>
+  );
+
+  if (phone) {
+    return (
+      <Card>
+        <Fold title="Focus music" desc="Built in, no network" value={SOUNDS.find((s) => s.id === prefs.sound)?.name}>
+          <div className="[&_button:not([role=switch])]:min-h-11 [&_input]:min-h-11 [&_label]:min-h-11">
+            <div className="mb-3">{play}</div>
+            {body}
+          </div>
+        </Fold>
+      </Card>
+    );
+  }
+
+  return (
+    <Card
+      title={
+        <span className="inline-flex items-center gap-2">
+          <Music size={15} /> Focus music
+        </span>
+      }
+      action={play}
+    >
+      {body}
     </Card>
   );
 }

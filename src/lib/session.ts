@@ -1,5 +1,5 @@
 import { openPage } from "./nav";
-import type { FocusPlan, Profile } from "./types";
+import type { BlockPreview, FocusPlan, GoalStatus, Profile, StudyTask } from "./types";
 
 export type SessionMode = "focus" | "study";
 
@@ -145,4 +145,49 @@ export function quickPlan(mode: SessionMode, length: (typeof LENGTHS)[number], p
     task: null,
     taskTitle: null,
   };
+}
+
+/** What the New session form sends: names fall back to the subject or plan, and a goal or task links up. */
+export function formPlan(form: {
+  mode: SessionMode;
+  timing: Timing;
+  preset: Preset;
+  name: string;
+  subject: string;
+  goalText: string;
+  profileId: number | null;
+  openGoals: Pick<GoalStatus, "id" | "label">[];
+  task: Pick<StudyTask, "id" | "title"> | null;
+}): FocusPlan {
+  const { mode, timing, preset, task } = form;
+  const subject = form.subject.trim();
+  const goalText = form.goalText.trim();
+  return {
+    focusMins: timing.focusMins,
+    breakMins: timing.breakMins,
+    longBreakMins: timing.longBreakMins,
+    rounds: timing.rounds,
+    label: form.name.trim() || fallbackName(mode, preset, subject),
+    profileId: form.profileId,
+    mode,
+    subject: mode === "study" ? subject || null : null,
+    goalText: goalText || null,
+    goalId: form.openGoals.find((g) => g.label === goalText)?.id ?? null,
+    task: task?.id ?? null,
+    taskTitle: task?.title ?? null,
+  };
+}
+
+/** A session's name when none is typed. */
+export function fallbackName(mode: SessionMode, preset: Preset, subject: string): string {
+  if (mode === "study") return subject.trim() || "Study";
+  return preset.id === "custom" ? "Focus" : preset.title;
+}
+
+/** How much a session holds back, or lets through, in a few words. */
+export function heldBackLabel(p: BlockPreview): string {
+  const allow = p.mode === "allow_only";
+  const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+  const what = `${count((allow ? p.allowedApps : p.blockedApps).length, "app")} and ${count((allow ? p.allowedSites : p.blockedSites).length, "site")}`;
+  return allow ? `Only ${what} allowed` : `${what} held back`;
 }

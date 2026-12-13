@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
-import { PRESETS, clearStudyPick, studyPick, usualProfile, type SessionMode, type Timing } from "../../lib/session";
-import type { BlockPreview, FocusPlan } from "../../lib/types";
+import { PRESETS, clearStudyPick, formPlan, studyPick, usualProfile, type SessionMode, type Timing } from "../../lib/session";
+import type { BlockPreview } from "../../lib/types";
 import { startSessionMusic } from "../FocusMusic";
 
 /** Everything the New session form holds, and starting it (#113). One set for both layouts. */
@@ -56,21 +56,7 @@ export function useSessionForm(mode: SessionMode, onStarted: () => void) {
     setError(null);
     setStarting(true);
     try {
-      const fallback = mode === "study" ? subject.trim() || "Study" : preset.id === "custom" ? "Focus" : preset.title;
-      const plan: FocusPlan = {
-        focusMins: timing.focusMins,
-        breakMins: timing.breakMins,
-        longBreakMins: timing.longBreakMins,
-        rounds: timing.rounds,
-        label: name.trim() || fallback,
-        profileId,
-        mode,
-        subject: mode === "study" ? subject.trim() || null : null,
-        goalText: goalText.trim() || null,
-        goalId: openGoals.find((g) => g.label === goalText.trim())?.id ?? null,
-        task: task?.id ?? null,
-        taskTitle: task?.title ?? null,
-      };
+      const plan = formPlan({ mode, timing, preset, name, subject, goalText, profileId, openGoals, task });
       await api.startFocus(plan, alsoOn);
       // Started from a click, so the browser engine lets the music play.
       startSessionMusic();
