@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { api, isTauri } from "./lib/api";
 import { logged } from "./lib/logged";
 import type { Theme } from "./lib/types";
-import { PLACES, PageContext, isSubpage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
+import { PLACES, PageContext, isSubpage, openPage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
 import { isPhone, usePlatform } from "./lib/platform";
+import { markSetupShown, setupShown, shouldOpenSetup } from "./lib/setup";
 import { UpdateBanner } from "./components/Updates";
 import { InterruptionNotice } from "./components/InterruptionNotice";
 import { QuitDialog } from "./components/QuitGuard";
@@ -52,6 +53,26 @@ function initialPage(): PageId {
   return pageFrom(window.location.hash.slice(1)) ?? "dashboard";
 }
 
+/** Setup is for phones: opens it on first run, and leaves it on a computer. */
+function useSetupRoute(platform: string | null, page: PageId) {
+  useEffect(() => {
+    if (platform && !isPhone(platform) && page === "setup") openPage("dashboard");
+  }, [platform, page]);
+
+  useEffect(() => {
+    if (!isPhone(platform) || setupShown()) return;
+    api
+      .phoneUsageAccess()
+      .then((granted) => {
+        // The page as it is now: a notification may have opened another one.
+        if (!shouldOpenSetup({ phone: true, granted, shown: setupShown(), page: initialPage() })) return;
+        markSetupShown();
+        openPage("setup");
+      })
+      .catch(logged("App: first-run setup"));
+  }, [platform]);
+}
+
 /** Whether tracking is paused, and whether data is synced: shown under the rail. */
 function useTrackingStatus() {
   const [paused, setPaused] = useState(false);
@@ -75,7 +96,8 @@ function useTrackingStatus() {
 
 export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
-  const phone = isPhone(usePlatform());
+  const platform = usePlatform();
+  const phone = isPhone(platform);
   useTouchTooltipReset();
   const { paused, synced } = useTrackingStatus();
   useMusicController();
@@ -128,6 +150,8 @@ export default function App() {
     window.addEventListener("ft-navigate", onNav);
     return () => window.removeEventListener("ft-navigate", onNav);
   }, []);
+
+  useSetupRoute(platform, page);
 
   const place = placeOf(page);
   const pick = (p: Place) => go(p.tabs[0].id);
