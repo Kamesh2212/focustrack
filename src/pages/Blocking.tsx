@@ -1,7 +1,8 @@
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { rightNowText, weekBands } from "../lib/guardrails";
-import { PageHeader, cx } from "../components/ui";
+import { cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { SchedulesCard } from "../components/Schedules";
 import { ProfileTiles } from "../components/guardrails/ProfileTiles";
 import { LimitsCard } from "../components/guardrails/LimitsCard";

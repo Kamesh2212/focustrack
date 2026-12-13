@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { ChevronLeft } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { openPage } from "../lib/nav";
 import { rememberMode, rememberedMode, type SessionMode } from "../lib/session";
 import { SessionStarter } from "../components/session/SessionStarter";
 import { Card, Segmented } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 
 /** Set up a focus or study session (#113). Opened from Today, Study and Sessions. */
 export default function NewSession() {
@@ -18,16 +18,13 @@ export default function NewSession() {
 
   return (
     <>
-      <header className="mb-5 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          aria-label="Back to Today"
-          onClick={() => openPage("dashboard")}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line-strong text-ink hover:bg-sunken"
-        >
-          <ChevronLeft size={18} />
-        </button>
-        <h1 className="flex-1 font-display text-[26px] font-semibold tracking-tight">New session</h1>
+      <PageHeader
+        title="New session"
+        back={{ label: "Back to Today", onClick: () => openPage("dashboard") }}
+        className="mb-5"
+        rowClassName="items-center gap-3"
+        titleClassName="flex-1"
+        actions={
         <Segmented
           label="Kind"
           value={mode}
@@ -37,7 +34,8 @@ export default function NewSession() {
             { value: "study", label: "Study" },
           ]}
         />
-      </header>
+        }
+      />
       {focus.data?.active ? (
         <Card>
           <p className="text-sm">

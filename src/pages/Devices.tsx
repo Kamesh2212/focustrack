@@ -4,6 +4,7 @@ import { useLoad } from "../lib/hooks";
 import { rangeFor, type RangeKey } from "../lib/format";
 import { openPage } from "../lib/nav";
 import { ErrorNote, cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { deviceColors, useDeviceFilter } from "../components/Devices";
 import { RangeChips } from "../components/insights/InsightsRange";
 import { DeviceTotals } from "../components/devices/DeviceTotals";
@@ -25,10 +26,13 @@ export default function Devices() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-[200px] flex-1 font-display text-[30px] font-semibold leading-tight tracking-tight">Your devices</h1>
-        <RangeChips range={range} onRange={setRange} keys={RANGES} />
-      </header>
+      <PageHeader
+        title="Your devices"
+        className=""
+        rowClassName="items-center gap-3"
+        titleClassName="min-w-[200px] flex-1"
+        actions={<RangeChips range={range} onRange={setRange} keys={RANGES} />}
+      />
       <ErrorNote error={error} />
       {!r ? (
         !error && <p className="py-10 text-center text-sm text-muted">Loading…</p>

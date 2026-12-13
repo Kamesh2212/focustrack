@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
-import { ErrorNote, PageHeader } from "../components/ui";
+import { ErrorNote } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { AchievementGrid } from "../components/progress/AchievementGrid";
 import { StreakCard } from "../components/progress/StreakCard";
 import { UrgeCard } from "../components/progress/UrgeCard";

@@ -5,6 +5,7 @@ import { rangeFor, type RangeKey } from "../lib/format";
 import { rangeSubtitle, rangeTitle } from "../lib/insights";
 import type { DeviceTotal } from "../lib/types";
 import { ErrorNote, cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { UrgesCard } from "../components/Mindful";
 import { useDeviceFilter } from "../components/Devices";
 import { InsightsRange } from "../components/insights/InsightsRange";
@@ -37,11 +38,13 @@ export default function Insights() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="min-w-[220px] flex-1">
-          <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight">{rangeTitle(range, from, to)}</h1>
-          <p className="mt-1 min-h-[1.25rem] text-[13px] text-muted">{rangeSubtitle(from, to, deviceLabel(device, devices.data ?? undefined))}</p>
-        </div>
+      <PageHeader
+        title={rangeTitle(range, from, to)}
+        subtitle={<span className="block min-h-[1.25rem] text-[13px]">{rangeSubtitle(from, to, deviceLabel(device, devices.data ?? undefined))}</span>}
+        className=""
+        rowClassName="items-center gap-x-4 gap-y-3"
+        titleClassName="min-w-[220px] flex-1"
+        actions={
         <InsightsRange
           range={range}
           onRange={setRange}
@@ -51,7 +54,8 @@ export default function Insights() {
           device={device}
           onDevice={setDevice}
         />
-      </header>
+        }
+      />
       <ErrorNote error={error} />
       {!r ? (
         !error && <p className="py-10 text-center text-sm text-muted">Loading…</p>

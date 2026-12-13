@@ -10,6 +10,7 @@ import { greeting, ribbonHours } from "../lib/today";
 import { isPhone, usePlatform } from "../lib/platform";
 import type { Dashboard, FocusFirstStatus, StudyData } from "../lib/types";
 import { Button, Card, ErrorNote, FIELD, Segmented, cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { ActiveSession } from "../components/session/ActiveSession";
 import { FocusFirstBanner } from "../components/FocusFirst";
 import { GoalManager } from "../components/Goals";
@@ -261,15 +262,12 @@ export default function Today() {
   return (
     <>
       <PhoneAccessBanner />
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[13px] text-muted">{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight">
-            {greeting(new Date().getHours(), ffOn?.blocking ? ffOn.targetSecs - ffOn.productiveSecs : null, focusedSecs)}
-          </h1>
-        </div>
-        <HeaderTools />
-      </div>
+      <PageHeader
+        eyebrow={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
+        title={greeting(new Date().getHours(), ffOn?.blocking ? ffOn.targetSecs - ffOn.productiveSecs : null, focusedSecs)}
+        actions={<HeaderTools />}
+        className="mb-5"
+      />
       <ErrorNote error={error} />
       {!active && (
         <>

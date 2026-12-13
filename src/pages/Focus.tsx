@@ -8,6 +8,7 @@ import { newSession, rememberedMode } from "../lib/session";
 import { filterSessions, interruptionOf, rangeStart, sessionStats, type KindFilter, type Range } from "../lib/sessions";
 import type { FocusEvent, FocusRecord, GoalStatus } from "../lib/types";
 import { Button, Card, ErrorNote, Segmented } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { RunningBanner } from "../components/session/ActiveSession";
 import { SessionTable } from "../components/session/SessionTable";
 
@@ -24,8 +25,13 @@ export default function Sessions() {
 
   return (
     <>
-      <header className="mb-5 flex flex-wrap items-center gap-3">
-        <h1 className="flex-1 basis-48 font-display text-3xl font-semibold tracking-tight">Sessions</h1>
+      <PageHeader
+        title="Sessions"
+        className="mb-5"
+        rowClassName="items-center gap-3"
+        titleClassName="flex-1 basis-48"
+        actions={
+          <>
         <Segmented
           label="Kind"
           value={kind}
@@ -48,7 +54,9 @@ export default function Sessions() {
         <Button variant="primary" onClick={() => newSession(kind === "all" ? rememberedMode() : kind)}>
           <Plus size={15} /> New session
         </Button>
-      </header>
+          </>
+        }
+      />
       <ErrorNote error={error} />
       {data?.active && <RunningBanner f={data.active} />}
 

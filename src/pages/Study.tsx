@@ -7,6 +7,7 @@ import { newSession, studyTask } from "../lib/session";
 import { clock, dayLabel, fmtDuration, today, weekdayShort } from "../lib/format";
 import type { FocusRecord, StudyData, StudyEntry, StudySubject, StudyTask } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, FIELD, cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { RunningBanner } from "../components/session/ActiveSession";
 import { Challenges } from "../components/Challenges";
 import { isPhone, usePlatform } from "../lib/platform";
@@ -581,8 +582,13 @@ export default function Study() {
 
   return (
     <>
-      <header className="mb-5 flex flex-wrap items-center gap-x-8 gap-y-4">
-        <h1 className="flex-1 basis-full font-display sm:basis-48 text-3xl font-semibold tracking-tight">Study</h1>
+      <PageHeader
+        title="Study"
+        className="mb-5"
+        rowClassName="items-center gap-x-8 gap-y-4"
+        titleClassName="flex-1 basis-full sm:basis-48"
+        actions={
+          <>
         <Stat label="Today" value={fmtDuration(d?.todaySecs ?? 0)} />
         <Stat label="This week" value={fmtDuration(d?.weekSecs ?? 0)} />
         <Stat label="Streak" value={`${streak} ${streak === 1 ? "day" : "days"}`} hint={`10 minutes a day · best ${d?.bestStreak ?? 0}`} />
@@ -595,7 +601,9 @@ export default function Study() {
             <Play size={15} /> Start studying
           </button>
         )}
-      </header>
+          </>
+        }
+      />
       <ErrorNote error={error ?? study.error} />
       {data?.active && (
         <div className="mb-5">
