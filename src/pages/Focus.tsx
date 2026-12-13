@@ -30,30 +30,30 @@ export default function Sessions() {
         className="mb-5"
         rowClassName="items-center gap-3"
         titleClassName="flex-1 basis-48"
-        actions={
+        controls={
           <>
-        <Segmented
-          label="Kind"
-          value={kind}
-          onChange={setKind}
-          options={[
-            { value: "all", label: "All" },
-            { value: "focus", label: "Focus" },
-            { value: "study", label: "Study" },
-          ]}
-        />
-        <Segmented
-          label="Range"
-          value={range}
-          onChange={setRange}
-          options={[
-            { value: "week", label: "This week" },
-            { value: "month", label: "30 days" },
-          ]}
-        />
-        <Button variant="primary" onClick={() => newSession(kind === "all" ? rememberedMode() : kind)}>
-          <Plus size={15} /> New session
-        </Button>
+            <Segmented
+              label="Kind"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "all", label: "All" },
+                { value: "focus", label: "Focus" },
+                { value: "study", label: "Study" },
+              ]}
+            />
+            <Segmented
+              label="Range"
+              value={range}
+              onChange={setRange}
+              options={[
+                { value: "week", label: "This week" },
+                { value: "month", label: "30 days" },
+              ]}
+            />
+            <Button variant="primary" onClick={() => newSession(kind === "all" ? rememberedMode() : kind)}>
+              <Plus size={15} /> New session
+            </Button>
           </>
         }
       />

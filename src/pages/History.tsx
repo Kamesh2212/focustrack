@@ -6,6 +6,7 @@ import { rangeFor, type RangeKey } from "../lib/format";
 import { categoriesOf, groupByDay, hourBounds } from "../lib/timeline";
 import type { HistoryKind } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { InsightsRange } from "../components/insights/InsightsRange";
 import { FOCUS_RING } from "../components/insights/shared";
 import { WeekLanes } from "../components/timeline/WeekLanes";
@@ -47,6 +48,7 @@ export default function History() {
 
   return (
     <div className="flex flex-col gap-5">
+      <PageHeader title="Timeline" phoneOnly className="" />
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div role="group" aria-label="Show" className="flex gap-1 rounded-full bg-surface p-1">
           {KINDS.map((o) => (

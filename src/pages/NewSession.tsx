@@ -25,15 +25,15 @@ export default function NewSession() {
         rowClassName="items-center gap-3"
         titleClassName="flex-1"
         actions={
-        <Segmented
-          label="Kind"
-          value={mode}
-          onChange={pick}
-          options={[
-            { value: "focus", label: "Focus" },
-            { value: "study", label: "Study" },
-          ]}
-        />
+          <Segmented
+            label="Kind"
+            value={mode}
+            onChange={pick}
+            options={[
+              { value: "focus", label: "Focus" },
+              { value: "study", label: "Study" },
+            ]}
+          />
         }
       />
       {focus.data?.active ? (

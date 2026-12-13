@@ -31,7 +31,7 @@ export default function Devices() {
         className=""
         rowClassName="items-center gap-3"
         titleClassName="min-w-[200px] flex-1"
-        actions={<RangeChips range={range} onRange={setRange} keys={RANGES} />}
+        controls={<RangeChips range={range} onRange={setRange} keys={RANGES} />}
       />
       <ErrorNote error={error} />
       {!r ? (

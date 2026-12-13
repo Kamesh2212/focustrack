@@ -2,14 +2,16 @@ import { useEffect, useState } from "react";
 import { api, isTauri } from "./lib/api";
 import { logged } from "./lib/logged";
 import type { Theme } from "./lib/types";
-import { PLACES, isSubpage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
+import { PLACES, PageContext, isSubpage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
 import { isPhone, usePlatform } from "./lib/platform";
 import { UpdateBanner } from "./components/Updates";
 import { InterruptionNotice } from "./components/InterruptionNotice";
 import { QuitDialog } from "./components/QuitGuard";
 import { CommandPalette } from "./components/CommandPalette";
-import { BottomNav, Logo, PlaceTabs, Rail } from "./components/Rail";
+import { BottomNav, Logo, Rail } from "./components/Rail";
+import { PlaceTabs } from "./components/PageHeader";
 import { useTouchTooltipReset } from "./components/charts";
+import { cx } from "./components/ui";
 import Insights from "./pages/Insights";
 import Today from "./pages/Today";
 import AppsSites from "./pages/AppsSites";
@@ -139,36 +141,41 @@ export default function App() {
           : "All data stays on this PC"
   }`;
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      <header className="border-b border-line bg-surface px-4 pb-2.5 pt-[max(0.625rem,var(--ft-inset-top,env(safe-area-inset-top)))] md:hidden">
-        <button type="button" onClick={() => pick(PLACES[0])} className="rounded-xl" aria-label="FocusTrack: open Today">
-          <Logo withName />
-        </button>
-      </header>
-      <Rail current={place.id} onPick={pick} paused={paused} note={note} />
-      <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1352px] px-4 py-5 md:px-10 md:py-6">
-          <UpdateBanner />
-          <InterruptionNotice />
-          <QuitDialog />
-          {!isSubpage(page) && <PlaceTabs place={place} page={page} onPick={go} />}
-          {page === "dashboard" && <Today />}
-          {page === "overview" && <Insights />}
-          {page === "applications" && <AppsSites />}
-          {page === "progress" && <Progress />}
-          {page === "blocking" && <Blocking />}
-          {page === "history" && <History />}
-          {page === "devices" && <Devices />}
-          {page === "settings" && <Settings onThemeChange={setTheme} />}
-          {page === "focus" && <Focus />}
-          {page === "study" && <Study />}
-          {page === "notes" && <Notes />}
-          {page === "session" && <NewSession />}
-          {phone && <p className="mt-8 text-center text-xs text-muted">{note}</p>}
-        </div>
-      </main>
-      <BottomNav current={place.id} onPick={pick} />
-      {!phone && <CommandPalette />}
-    </div>
+    <PageContext.Provider value={{ page, phone }}>
+      {/* Phones have no logo header: keep clear of the status bar here. */}
+      <div className={cx("flex h-full flex-col md:flex-row", phone && "pt-[var(--ft-inset-top,env(safe-area-inset-top))]")}>
+        {!phone && (
+          <header className="border-b border-line bg-surface px-4 pb-2.5 pt-[max(0.625rem,var(--ft-inset-top,env(safe-area-inset-top)))] md:hidden">
+            <button type="button" onClick={() => pick(PLACES[0])} className="rounded-xl" aria-label="FocusTrack: open Today">
+              <Logo withName />
+            </button>
+          </header>
+        )}
+        <Rail current={place.id} onPick={pick} paused={paused} note={note} />
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-[1352px] px-4 py-5 md:px-10 md:py-6">
+            <UpdateBanner />
+            <InterruptionNotice />
+            <QuitDialog />
+            {!phone && !isSubpage(page) && <PlaceTabs place={place} page={page} onPick={go} />}
+            {page === "dashboard" && <Today />}
+            {page === "overview" && <Insights />}
+            {page === "applications" && <AppsSites />}
+            {page === "progress" && <Progress />}
+            {page === "blocking" && <Blocking />}
+            {page === "history" && <History />}
+            {page === "devices" && <Devices />}
+            {page === "settings" && <Settings onThemeChange={setTheme} />}
+            {page === "focus" && <Focus />}
+            {page === "study" && <Study />}
+            {page === "notes" && <Notes />}
+            {page === "session" && <NewSession />}
+            {phone && <p className="mt-8 text-center text-xs text-muted">{note}</p>}
+          </div>
+        </main>
+        <BottomNav current={place.id} onPick={pick} phone={phone} />
+        {!phone && <CommandPalette />}
+      </div>
+    </PageContext.Provider>
   );
 }

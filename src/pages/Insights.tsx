@@ -44,16 +44,16 @@ export default function Insights() {
         className=""
         rowClassName="items-center gap-x-4 gap-y-3"
         titleClassName="min-w-[220px] flex-1"
-        actions={
-        <InsightsRange
-          range={range}
-          onRange={setRange}
-          custom={custom}
-          onCustom={setCustom}
-          devices={devices.data ?? undefined}
-          device={device}
-          onDevice={setDevice}
-        />
+        controls={
+          <InsightsRange
+            range={range}
+            onRange={setRange}
+            custom={custom}
+            onCustom={setCustom}
+            devices={devices.data ?? undefined}
+            device={device}
+            onDevice={setDevice}
+          />
         }
       />
       <ErrorNote error={error} />

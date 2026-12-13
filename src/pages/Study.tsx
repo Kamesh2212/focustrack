@@ -587,20 +587,20 @@ export default function Study() {
         className="mb-5"
         rowClassName="items-center gap-x-8 gap-y-4"
         titleClassName="flex-1 basis-full sm:basis-48"
-        actions={
+        controls={
           <>
-        <Stat label="Today" value={fmtDuration(d?.todaySecs ?? 0)} />
-        <Stat label="This week" value={fmtDuration(d?.weekSecs ?? 0)} />
-        <Stat label="Streak" value={`${streak} ${streak === 1 ? "day" : "days"}`} hint={`10 minutes a day · best ${d?.bestStreak ?? 0}`} />
-        {!data?.active && (
-          <button
-            type="button"
-            onClick={() => newSession("study")}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-focus px-5 text-sm font-semibold text-on-focus hover:brightness-110"
-          >
-            <Play size={15} /> Start studying
-          </button>
-        )}
+            <Stat label="Today" value={fmtDuration(d?.todaySecs ?? 0)} />
+            <Stat label="This week" value={fmtDuration(d?.weekSecs ?? 0)} />
+            <Stat label="Streak" value={`${streak} ${streak === 1 ? "day" : "days"}`} hint={`10 minutes a day · best ${d?.bestStreak ?? 0}`} />
+            {!data?.active && (
+              <button
+                type="button"
+                onClick={() => newSession("study")}
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-focus px-5 text-sm font-semibold text-on-focus hover:brightness-110"
+              >
+                <Play size={15} /> Start studying
+              </button>
+            )}
           </>
         }
       />

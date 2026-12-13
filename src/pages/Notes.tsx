@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { ErrorNote, cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { FOCUS_RING, NoteList } from "../components/notes/NoteList";
 import { NoteEditor } from "../components/notes/NoteEditor";
 
@@ -76,6 +77,7 @@ export default function Notes() {
 
   return (
     <>
+      <PageHeader title="Notes" phoneOnly className="mb-3" />
       <ErrorNote error={error} />
       <div className="flex min-h-[760px] flex-wrap overflow-hidden rounded-[20px] border border-line">
         <aside aria-label="Notebooks" className="flex w-full shrink-0 flex-col gap-1 bg-sunken px-3.5 py-5 min-[900px]:w-[220px]">

@@ -261,13 +261,13 @@ export default function Today() {
 
   return (
     <>
-      <PhoneAccessBanner />
       <PageHeader
         eyebrow={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
         title={greeting(new Date().getHours(), ffOn?.blocking ? ffOn.targetSecs - ffOn.productiveSecs : null, focusedSecs)}
         actions={<HeaderTools />}
         className="mb-5"
       />
+      <PhoneAccessBanner />
       <ErrorNote error={error} />
       {!active && (
         <>

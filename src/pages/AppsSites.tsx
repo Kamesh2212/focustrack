@@ -6,6 +6,7 @@ import { addDays, rangeFor, today, type RangeKey } from "../lib/format";
 import { useLoad } from "../lib/hooks";
 import { isPhone, usePlatform } from "../lib/platform";
 import { Card, ErrorNote, cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { UnpairedNotice } from "../components/Pairing";
 import { hasSeveral, useDeviceFilter } from "../components/Devices";
 import { useBrowserStatus } from "../components/ExtensionStatus";
@@ -83,6 +84,7 @@ export default function AppsSites() {
 
   return (
     <div className="flex flex-col gap-5">
+      <PageHeader title="Apps & sites" phoneOnly className="" />
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div role="group" aria-label="Show" className="flex gap-1 rounded-full bg-surface p-1">
           {SHOW.map((o) => (

@@ -2,6 +2,8 @@
  * Where everything lives (#111): four places, each with its pages. The page
  * IDs are the ones links, notifications and `#hash` addresses always used.
  */
+import { createContext } from "react";
+
 export type PageId =
   | "dashboard"
   | "focus"
@@ -90,6 +92,9 @@ export function pageFrom(id: string): PageId | null {
   if (PLACES.some((p) => p.tabs.some((t) => t.id === id)) || SUBPAGES.has(id)) return id as PageId;
   return ALIASES.get(id) ?? null;
 }
+
+/** What App tells page titles and dialogs: the open page, and whether this is a phone. */
+export const PageContext = createContext<{ page: PageId; phone: boolean } | null>(null);
 
 /** Opens a page from anywhere in the app. */
 export function openPage(id: PageId) {

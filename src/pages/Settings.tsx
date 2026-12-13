@@ -193,7 +193,14 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
     }
   };
 
-  if (!s) return <ErrorNote error={error} />;
+  // The title (and the phone's tabs) show while the settings load, and if they can't.
+  if (!s)
+    return (
+      <>
+        <PageHeader title="Settings" />
+        <ErrorNote error={error} />
+      </>
+    );
 
   return (
     <>
