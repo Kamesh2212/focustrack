@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PageContext } from "../src/lib/nav";
 import { PRESETS, formPlan, heldBackLabel } from "../src/lib/session";
 import NewSession from "../src/pages/NewSession";
+import { ActiveSession } from "../src/components/session/ActiveSession";
 import { PhoneStarter } from "../src/components/session/PhoneStarter";
+import type { FocusStatus } from "../src/lib/types";
 import { useSessionForm, type SessionForm } from "../src/components/session/useSessionForm";
 
 vi.stubGlobal("window", { location: { hash: "" } });
@@ -74,5 +76,37 @@ describe("what a new session sends", () => {
     const app = { name: "Steam" } as never;
     expect(heldBackLabel({ mode: "block", blockedApps: [app], blockedSites: ["a.com", "b.com"], allowedApps: [], allowedSites: [] })).toBe("1 app and 2 sites held back");
     expect(heldBackLabel({ mode: "allow_only", blockedApps: [], blockedSites: [], allowedApps: [app], allowedSites: [] })).toBe("Only 1 app and 0 sites allowed");
+  });
+});
+
+const running = {
+  label: "Trees practice", mode: "study", subject: "Algorithms", goalText: null, phase: "focus", round: 2, rounds: 4,
+  startedAt: "2026-12-13 18:00:00", endsAt: "2026-12-13 18:25:00", planEndsAt: "2026-12-13 19:55:00", remainingSecs: 900, totalSecs: 1500,
+  profileName: "Deep Focus", blocking: true, endEarly: "strict", stopWaitSecs: null, paused: true, canPause: true, run: null,
+  preview: { mode: "block", blockedApps: [{ name: "Steam" }], blockedSites: ["x.com"], allowedApps: [], allowedSites: [] },
+  plan: { focusMins: 25, breakMins: 5, longBreakMins: 15, rounds: 4, taskTitle: null },
+} as unknown as FocusStatus;
+
+const session = (phone: boolean) => render(<ActiveSession f={running} stopPhrase="I am done" onChange={() => {}} />, phone);
+
+describe("running session on a phone", () => {
+  const html = session(true);
+
+  it("has the timer, held back, music, note, then Pause and End early", () => {
+    expect(html).not.toContain("mini timer");
+    inOrder(html, ['role="timer"', "Round 2 of 4", "1 app and 1 site held back", 'aria-label="Play music"', ">Notes<", "Resume", "End early…"]);
+  });
+
+  it("keeps the strict rule", () => {
+    expect(html).toContain("Ending early asks you to type “I am done”, after a minute&#x27;s wait.");
+  });
+});
+
+describe("running session on desktop", () => {
+  it("keeps the mini timer and its sidebar", () => {
+    const html = session(false);
+    expect(html).toContain("Shrink to mini timer");
+    inOrder(html, ['aria-label="Timer"', "Shrink to mini timer", 'aria-label="During this session"', ">Held back<", ">Notes<", 'aria-label="Play music"']);
+    expect(html).not.toContain("<details");
   });
 });

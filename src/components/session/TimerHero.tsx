@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Minimize2, Pause, Play } from "lucide-react";
 import { api } from "../../lib/api";
 import { clock, countdown } from "../../lib/format";
-import { isPhone, usePlatform } from "../../lib/platform";
+import { usePhoneLayout } from "../../lib/nav";
 import { roundStrip } from "../../lib/session";
 import type { EndEarly, FocusStatus } from "../../lib/types";
 import { ErrorNote, cx } from "../ui";
@@ -16,36 +16,38 @@ function ruleText(rule: EndEarly, phrase: string): string {
   return rule === "strict" ? `${ask}, after a minute's wait.` : `${ask}.`;
 }
 
-export function TimerHero({ f, stopPhrase, onChange }: { f: FocusStatus; stopPhrase: string; onChange: () => void }) {
-  const left = useLeft(f);
-  const phone = isPhone(usePlatform());
-  const [error, setError] = useState<string | null>(null);
-  const done = f.totalSecs ? 1 - left / f.totalSecs : 0;
-  const meta = [...new Set([f.subject, f.plan.taskTitle ?? f.label].filter(Boolean))].join(" · ");
-  const run = (action: () => Promise<unknown>) => async () => {
-    setError(null);
-    try {
-      await action();
-      onChange();
-    } catch (e) {
-      setError(String(e));
-    }
-  };
+type Props = { f: FocusStatus; stopPhrase: string; onChange: () => void };
 
+/** The desktop hero: the clock with its controls under it. */
+export function TimerHero(props: Props) {
   return (
     <section aria-label="Timer" className="flex min-w-0 flex-col items-center gap-6 py-2 lg:col-span-8 lg:py-6">
+      <TimerFace f={props.f} />
+      <TimerControls {...props} />
+    </section>
+  );
+}
+
+/** What is running and how long is left. */
+export function TimerFace({ f }: { f: FocusStatus }) {
+  const left = useLeft(f);
+  const phone = usePhoneLayout();
+  const done = f.totalSecs ? 1 - left / f.totalSecs : 0;
+  const meta = [...new Set([f.subject, f.plan.taskTitle ?? f.label].filter(Boolean))].join(" · ");
+  return (
+    <>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <span className={cx("rounded-full px-3 py-1.5 text-xs font-semibold", f.phase === "break" && !f.paused ? "bg-ok-soft text-ok-ink" : "bg-focus-soft text-focus-ink")}>{phaseName(f)}</span>
         <span className="text-[13px] text-muted">{meta}</span>
       </div>
 
-      <div className="relative aspect-square w-full max-w-[400px]">
+      <div className={cx("relative aspect-square w-full", phone ? "max-w-[260px]" : "max-w-[400px]")}>
         <Ring done={done} brk={f.phase === "break"} />
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
-          <span role="timer" aria-label={`${countdown(left)} left`} className="tabular font-display text-6xl font-medium tracking-tight sm:text-[88px]">
+          <span role="timer" aria-label={`${countdown(left)} left`} className={cx("tabular font-display font-medium tracking-tight", phone ? "text-[56px]" : "text-6xl sm:text-[88px]")}>
             {countdown(left)}
           </span>
-          <span className="px-6 text-center text-sm text-muted">{subLine(f)}</span>
+          <span className={cx("px-6 text-center text-muted", phone ? "text-[13px]" : "text-sm")}>{subLine(f)}</span>
         </div>
       </div>
 
@@ -63,7 +65,25 @@ export function TimerHero({ f, stopPhrase, onChange }: { f: FocusStatus; stopPhr
           {f.run.joined ? `Started on ${f.run.origin}` : "Running on several devices"} · ending it here ends it everywhere
         </p>
       )}
+    </>
+  );
+}
 
+/** Pause, mini timer and ending early, with what the rule takes. */
+export function TimerControls({ f, stopPhrase, onChange }: Props) {
+  const phone = usePhoneLayout();
+  const [error, setError] = useState<string | null>(null);
+  const run = (action: () => Promise<unknown>) => async () => {
+    setError(null);
+    try {
+      await action();
+      onChange();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  return (
+    <>
       <ErrorNote error={error} />
       <EndControls f={f} stopPhrase={stopPhrase} onChange={onChange} onError={setError}>
         {(f.paused || f.canPause) && (
@@ -78,7 +98,7 @@ export function TimerHero({ f, stopPhrase, onChange }: { f: FocusStatus; stopPhr
         )}
       </EndControls>
       <p className="-mt-2 text-center text-xs text-muted">{ruleText(f.endEarly, stopPhrase)}</p>
-    </section>
+    </>
   );
 }
 
