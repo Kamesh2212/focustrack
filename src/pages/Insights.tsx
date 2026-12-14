@@ -4,12 +4,14 @@ import { useLoad } from "../lib/hooks";
 import { rangeFor, type RangeKey } from "../lib/format";
 import { rangeSubtitle, rangeTitle } from "../lib/insights";
 import type { DeviceTotal } from "../lib/types";
+import { usePhoneLayout } from "../lib/nav";
 import { ErrorNote, cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { UrgesCard } from "../components/Mindful";
 import { useDeviceFilter } from "../components/Devices";
 import { InsightsRange } from "../components/insights/InsightsRange";
 import { Totals } from "../components/insights/Totals";
+import { SplitCard } from "../components/insights/SplitCard";
 import { KindsChart } from "../components/insights/KindsChart";
 import { CategoriesCard } from "../components/insights/CategoriesCard";
 import { HeatmapCard } from "../components/insights/HeatmapCard";
@@ -26,6 +28,7 @@ function deviceLabel(device: string, devices: DeviceTotal[] | undefined): string
 
 /** Insights › Overview: totals, kinds of time, categories, when you are on screen and how days compare. */
 export default function Insights() {
+  const phone = usePhoneLayout();
   const [range, setRange] = useState<RangeKey>("7d");
   const [custom, setCustom] = useState(rangeFor("7d"));
   const { from, to } = rangeFor(range, custom);
@@ -36,13 +39,15 @@ export default function Insights() {
   // Every device, whatever the filter: the report only lists the ones it covers.
   const devices = useLoad(() => api.devices(from, to), [from, to]);
 
+  const gap = phone ? "gap-3" : "gap-5";
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className={cx("flex flex-col", gap)}>
       <PageHeader
-        title={rangeTitle(range, from, to)}
+        title={phone ? "Insights" : rangeTitle(range, from, to)}
         subtitle={<span className="block min-h-[1.25rem] text-[13px]">{rangeSubtitle(from, to, deviceLabel(device, devices.data ?? undefined))}</span>}
         className=""
-        rowClassName="items-center gap-x-4 gap-y-3"
+        rowClassName={phone ? "flex-col gap-3" : "items-center gap-x-4 gap-y-3"}
         titleClassName="min-w-[220px] flex-1"
         controls={
           <InsightsRange
@@ -62,15 +67,16 @@ export default function Insights() {
       ) : (
         <>
           <Totals r={r} />
-          <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-12">
+          {phone && <SplitCard r={r} />}
+          <div className={cx("grid grid-cols-1 min-[900px]:grid-cols-12", gap)}>
             <KindsChart r={r} />
             <CategoriesCard categories={r.categories} />
           </div>
-          <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-12">
+          <div className={cx("grid grid-cols-1 min-[900px]:grid-cols-12", gap)}>
             <HeatmapCard grid={r.heatmap} peakHour={r.peakHour} />
             <ChangesCard insights={insights.data ?? []} />
           </div>
-          <div className={cx("grid grid-cols-1 gap-5", monthly.data?.some((m) => m.activeSecs > 0) && "min-[900px]:grid-cols-2")}>
+          <div className={cx("grid grid-cols-1", gap, monthly.data?.some((m) => m.activeSecs > 0) && "min-[900px]:grid-cols-2")}>
             <WeekdaysCard days={r.days} weekdayAvg={r.weekdayAvgSecs} weekendAvg={r.weekendAvgSecs} />
             <MonthsCard months={monthly.data} />
           </div>

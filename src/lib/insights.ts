@@ -1,4 +1,4 @@
-import type { DayTotal } from "./types";
+import type { DayKinds, DayTotal, DeviceTotal } from "./types";
 import { RANGE_LABELS, dayLabel, pctChange, type RangeKey } from "./format";
 
 /** The page heading for a range: "Last 7 days", or "29 Nov – 5 Dec" for a custom one. */
@@ -39,6 +39,39 @@ export function weekdayAverages(days: DayTotal[]): number[] {
     counts[i] += 1;
   }
   return sums.map((s, i) => (counts[i] ? s / counts[i] : 0));
+}
+
+/** Productive, neutral and distracting time over all the days. */
+export function kindTotals(days: DayKinds[]): { productive: number; neutral: number; distracting: number } {
+  return days.reduce(
+    (t, d) => ({
+      productive: t.productive + d.productiveSecs,
+      neutral: t.neutral + d.neutralSecs,
+      distracting: t.distracting + d.distractingSecs,
+    }),
+    { productive: 0, neutral: 0, distracting: 0 },
+  );
+}
+
+/** A day's 24 hours as 12 two-hour cells, for narrow heatmaps. */
+export function twoHourly(hours: number[]): number[] {
+  return Array.from({ length: 12 }, (_, i) => (hours[2 * i] ?? 0) + (hours[2 * i + 1] ?? 0));
+}
+
+/** Whether bar `i` of `count` gets an axis label when only about `max` fit. */
+export function labelled(i: number, count: number, max: number): boolean {
+  return count <= max || i % Math.ceil(count / max) === 0;
+}
+
+/** The device filter as chips: the groups, then each device; the one in your hand is "This phone". */
+export function deviceChips(devices: DeviceTotal[]): { value: string; label: string }[] {
+  const mobile = (d: DeviceTotal) => d.platform === "android" || d.platform === "ios";
+  return [
+    { value: "all", label: "All devices" },
+    { value: "desktop", label: "Computers" },
+    ...(devices.some(mobile) ? [{ value: "mobile", label: "Phones" }] : []),
+    ...devices.map((d) => ({ value: d.id, label: d.current && mobile(d) ? "This phone" : d.name })),
+  ];
 }
 
 /** "weekends 45% lower", or null when there is nothing to say. */
