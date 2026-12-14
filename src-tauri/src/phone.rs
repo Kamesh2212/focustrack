@@ -8,6 +8,7 @@
 //! while open) and remembers how far it got.
 
 use crate::db;
+use crate::limits::{self, Notice};
 use chrono::{Local, NaiveDateTime, TimeZone};
 use rusqlite::Connection;
 use tauri_plugin_focustrack_usage::{kind, UsageEvent};
@@ -159,14 +160,15 @@ pub fn import_since(conn: &Connection, now_ms: i64) -> rusqlite::Result<i64> {
 /// The app and the background job may import at the same moment, from
 /// separate processes. The write lock is taken first and the starting point
 /// re-read inside it, so the second one only sees what the first left over:
-/// no session is ever recorded twice. Returns (sessions added, next start).
+/// no session is ever recorded twice. Returns (sessions added, next start,
+/// since when the app still in front has been used without a pause).
 pub fn record_events(
     conn: &Connection,
     events: &mut [UsageEvent],
     labels: &std::collections::HashMap<String, String>,
     home: &[String],
     now_ms: i64,
-) -> rusqlite::Result<(usize, i64)> {
+) -> rusqlite::Result<(usize, i64, Option<i64>)> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let result = (|| {
         let since = import_since(conn, now_ms)?;
@@ -191,7 +193,11 @@ pub fn record_events(
         // Next time, start from the app still in front (it isn't recorded yet).
         let next = open.unwrap_or(now_ms).max(since);
         db::set_setting(conn, "phone_usage_since", &next.to_string())?;
-        Ok((n, next))
+        let open_since = open.and_then(|from| {
+            let (start, end) = *crate::pause_log::outside(&pauses, from, now_ms).last()?;
+            (end == now_ms).then_some(start)
+        });
+        Ok((n, next, open_since))
     })();
     match result {
         Ok(v) => {
@@ -219,9 +225,33 @@ pub fn import<R: tauri::Runtime>(
     let now = Local::now().timestamp_millis();
     let since = import_since(conn, now).map_err(|e| e.to_string())?;
     let mut got = usage.events(since, now)?;
-    let (n, _) = record_events(conn, &mut got.events, &got.labels, &got.home, now)
+    let (n, ..) = record_events(conn, &mut got.events, &got.labels, &got.home, now)
         .map_err(|e| e.to_string())?;
     Ok(Some(n))
+}
+
+/// The break reminder (#152), only while an app is in front: a use that
+/// already ended needs no break. Marks it as sent.
+fn break_reminder(
+    conn: &Connection,
+    open_since: Option<i64>,
+    now_ms: i64,
+) -> rusqlite::Result<Option<Notice>> {
+    let (Some(since), Some(now)) = (open_since.and_then(local), local(now_ms)) else {
+        return Ok(None);
+    };
+    let settings = db::load_settings(conn)?;
+    if !settings.notifications_enabled || settings.paused {
+        return Ok(None);
+    }
+    let day = now.date().format("%Y-%m-%d").to_string();
+    let mut spans = crate::analytics::own_active_spans(conn, &day, &day)?;
+    // The app in front isn't recorded yet. Like recorded use, it counts from midnight.
+    spans.push((since.max(now.date().and_time(chrono::NaiveTime::MIN)), now));
+    let Some(n) = limits::break_notice(&spans, now, settings.break_reminder_mins, "phone") else {
+        return Ok(None);
+    };
+    Ok(db::mark_notified(conn, &n.key, &day)?.then_some(n))
 }
 
 /// Input from the background job: events read by Android while the app was closed.
@@ -248,6 +278,8 @@ pub struct BackgroundResult {
     /// Whether a sync ran and finished.
     pub synced: bool,
     pub error: Option<String>,
+    /// A notification for Android to show.
+    pub notice: Option<Notice>,
 }
 
 /// The background job (#68): record events read while the app was closed,
@@ -272,16 +304,18 @@ pub fn background_run(data_dir: &std::path::Path, input_json: &str) -> Backgroun
         }
     };
     let now = Local::now().timestamp_millis();
-    match record_events(&conn, &mut input.events, &input.labels, &input.home, now) {
-        Ok((n, next)) => {
+    let open_since = match record_events(&conn, &mut input.events, &input.labels, &input.home, now)
+    {
+        Ok((n, next, open_since)) => {
             out.imported = n;
             out.next_since = next;
+            open_since
         }
         Err(e) => {
             out.error = Some(format!("import: {e}"));
             return out;
         }
-    }
+    };
     let enabled = db::get_setting(&conn, "sync_enabled")
         .ok()
         .flatten()
@@ -296,6 +330,12 @@ pub fn background_run(data_dir: &std::path::Path, input_json: &str) -> Backgroun
     }
     if let Err(e) = import_urges(&conn, data_dir) {
         out.error.get_or_insert(format!("urges: {e}"));
+    }
+    match break_reminder(&conn, open_since, now) {
+        Ok(n) => out.notice = n,
+        Err(e) => {
+            out.error.get_or_insert(format!("break reminder: {e}"));
+        }
     }
     // The background job runs without the app: respect the quotes setting.
     crate::quotes::set_enabled(
@@ -1040,17 +1080,127 @@ not json
             ev("com.duolingo", kind::ACTIVITY_RESUMED, 400), // still open
         ];
         // The app imports first...
-        let (n, next) = record_events(&conn, &mut batch.clone(), &labels, &[], now).unwrap();
+        let (n, next, _) = record_events(&conn, &mut batch.clone(), &labels, &[], now).unwrap();
         assert_eq!(n, 2);
         assert_eq!(next, base + 400_000, "resumes at the app still in front");
         // ...then the background job, which read the same events and more.
         batch.push(ev("com.duolingo", kind::ACTIVITY_PAUSED, 500));
-        let (n, _) = record_events(&conn, &mut batch, &labels, &[], now + 1000).unwrap();
+        let (n, ..) = record_events(&conn, &mut batch, &labels, &[], now + 1000).unwrap();
         assert_eq!(n, 1, "only Duolingo is new");
         let rows: i64 = conn
             .query_row("SELECT COUNT(*) FROM usage_sessions", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 3);
+    }
+
+    /// Unix ms, `mins` after noon on 14 December 2026.
+    fn noon(mins: i64) -> i64 {
+        let noon = Local.with_ymd_and_hms(2026, 12, 14, 12, 0, 0).unwrap();
+        noon.timestamp_millis() + mins * 60_000
+    }
+
+    fn used(package: &str, from: i64, to: Option<i64>) -> Vec<UsageEvent> {
+        let event = |kind, mins| UsageEvent {
+            package: package.into(),
+            kind,
+            time: noon(mins),
+        };
+        let mut events = vec![event(kind::ACTIVITY_RESUMED, from)];
+        events.extend(to.map(|to| event(kind::ACTIVITY_PAUSED, to)));
+        events
+    }
+
+    /// A database with a 60-minute break reminder, importing since noon.
+    fn reminding() -> Connection {
+        let conn = db::open_in_memory().unwrap();
+        db::set_setting(&conn, "phone_usage_since", &noon(0).to_string()).unwrap();
+        db::set_setting(&conn, "break_reminder_mins", "60").unwrap();
+        conn
+    }
+
+    /// One run of the background job at `now`, without sync.
+    fn reminder(conn: &Connection, mut events: Vec<UsageEvent>, now: i64) -> Option<Notice> {
+        let (.., open) =
+            record_events(conn, &mut events, &Default::default(), &[], noon(now)).unwrap();
+        break_reminder(conn, open, noon(now)).unwrap()
+    }
+
+    #[test]
+    fn break_reminder_counts_the_app_still_in_front_once_per_stretch() {
+        let conn = reminding();
+        let mut events = used("a", 0, Some(30));
+        events.extend(used("b", 31, None));
+        assert_eq!(reminder(&conn, events.clone(), 59), None);
+        let n = reminder(&conn, events.clone(), 61).expect("61 minutes");
+        assert_eq!(n.title, "Time for a break?");
+        assert_eq!(
+            n.body,
+            "You've been using your phone for 1h 1m without a break."
+        );
+        assert_eq!(reminder(&conn, events, 75), None, "already sent");
+    }
+
+    #[test]
+    fn break_reminder_starts_over_after_a_gap() {
+        let conn = reminding();
+        let mut events = used("a", 0, Some(50));
+        events.extend(used("b", 56, None));
+        assert_eq!(reminder(&conn, events.clone(), 80), None);
+        assert!(reminder(&conn, events, 116).is_some());
+    }
+
+    #[test]
+    fn a_late_import_of_ended_use_raises_no_break_reminder() {
+        assert_eq!(reminder(&reminding(), used("a", 0, Some(90)), 90), None);
+        let conn = reminding();
+        let mut events = used("a", 0, None);
+        events.push(UsageEvent {
+            package: "android".into(),
+            kind: kind::SCREEN_NON_INTERACTIVE,
+            time: noon(90),
+        });
+        assert_eq!(reminder(&conn, events, 90), None);
+    }
+
+    #[test]
+    fn no_break_reminder_when_off_or_paused() {
+        for (key, value) in [
+            ("break_reminder_mins", "0"),
+            ("notifications_enabled", "0"),
+            ("paused", "1"),
+        ] {
+            let conn = reminding();
+            db::set_setting(&conn, key, value).unwrap();
+            assert_eq!(reminder(&conn, used("a", 0, None), 90), None, "{key}");
+        }
+        // Resumed with the app still open: only the time since counts.
+        let conn = reminding();
+        crate::pause_log::set_paused(&conn, true, noon(10)).unwrap();
+        crate::pause_log::set_paused(&conn, false, noon(40)).unwrap();
+        assert_eq!(reminder(&conn, used("a", 0, None), 90), None);
+        assert!(reminder(&conn, used("a", 0, None), 101).is_some());
+    }
+
+    #[test]
+    fn background_run_returns_the_break_reminder() {
+        let dir = std::env::temp_dir().join(format!("ft-br-{}", focustrack_sync_proto::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let now = Local::now().timestamp_millis();
+        {
+            let conn = db::open(&dir.join("focustrack.db")).unwrap();
+            db::set_setting(&conn, "break_reminder_mins", "1").unwrap();
+        }
+        // Two minutes in one app; just after midnight only the part since then counts.
+        let input = serde_json::json!({ "events": [
+            { "package": "a", "kind": kind::ACTIVITY_RESUMED, "time": now - 120_000 },
+        ]});
+        let r = background_run(&dir, &input.to_string());
+        assert_eq!(r.error, None);
+        if Local::now().time() > chrono::NaiveTime::from_hms_opt(0, 2, 0).unwrap() {
+            let json = serde_json::to_value(&r).unwrap();
+            assert_eq!(json["notice"]["title"], "Time for a break?");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

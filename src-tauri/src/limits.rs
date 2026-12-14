@@ -544,7 +544,7 @@ pub fn enforcement_times(
     out
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Notice {
     pub key: String,
     pub title: String,
@@ -615,11 +615,12 @@ pub fn limit_notices(limits: &[LimitStatus]) -> Vec<Notice> {
     out
 }
 
-/// "You've been using your computer for 2h" once per continuous session.
+/// "You've been using your phone for 2h" once per continuous session.
 pub fn break_notice(
     spans: &[(NaiveDateTime, NaiveDateTime)],
     now: NaiveDateTime,
     reminder_mins: u64,
+    device: &str,
 ) -> Option<Notice> {
     if reminder_mins == 0 || spans.is_empty() {
         return None;
@@ -641,7 +642,7 @@ pub fn break_notice(
         key: format!("break:{}", db::fmt_time(start)),
         title: "Time for a break?".into(),
         body: format!(
-            "You've been using your computer for {} without a break.",
+            "You've been using your {device} for {} without a break.",
             fmt(length)
         ),
     })
@@ -763,13 +764,17 @@ pub fn check(
             crate::notify::send(app, &n.title, &n.body);
         }
     }
-    // Break reminders are about this computer, not the phone.
-    let spans = analytics::own_active_spans(conn, &day, &day)?;
-    notices.extend(break_notice(
-        &spans,
-        now,
-        shared.break_reminder_mins.load(Ordering::SeqCst),
-    ));
+    // This computer's break reminder. The phone's comes from its background
+    // job (`phone::background_run`), which also sees the app still in front.
+    if cfg!(desktop) {
+        let spans = analytics::own_active_spans(conn, &day, &day)?;
+        notices.extend(break_notice(
+            &spans,
+            now,
+            shared.break_reminder_mins.load(Ordering::SeqCst),
+            "computer",
+        ));
+    }
     for n in notices {
         if db::mark_notified(conn, &n.key, &day)? {
             crate::notify::send(app, &n.title, &n.body);
@@ -1093,13 +1098,13 @@ mod tests {
     #[test]
     fn break_reminder_after_long_continuous_use() {
         let spans = [(at(9, 0), at(10, 0)), (at(10, 2), at(11, 5))];
-        let n = break_notice(&spans, at(11, 5), 120).expect("2h05m continuous");
+        let n = break_notice(&spans, at(11, 5), 120, "computer").expect("2h05m continuous");
         assert_eq!(n.key, "break:2026-11-18 09:00:00");
-        assert!(break_notice(&spans, at(11, 5), 180).is_none());
-        assert!(break_notice(&spans, at(12, 0), 120).is_none());
+        assert!(break_notice(&spans, at(11, 5), 180, "computer").is_none());
+        assert!(break_notice(&spans, at(12, 0), 120, "computer").is_none());
         let with_gap = [(at(9, 0), at(10, 0)), (at(10, 30), at(11, 5))];
-        assert!(break_notice(&with_gap, at(11, 5), 60).is_none());
-        assert!(break_notice(&spans, at(11, 5), 0).is_none());
+        assert!(break_notice(&with_gap, at(11, 5), 60, "computer").is_none());
+        assert!(break_notice(&spans, at(11, 5), 0, "computer").is_none());
     }
 
     #[test]
