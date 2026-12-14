@@ -1,20 +1,13 @@
 import { useId, useState } from "react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
-import { addDays, fmtDuration, today } from "../../lib/format";
-import type { InstalledApp, LimitReach, LimitStatus } from "../../lib/types";
+import { addDays, today } from "../../lib/format";
+import type { LimitReach, LimitStatus } from "../../lib/types";
 import { Button, ErrorNote, FormSection, OptionCard, Segmented, cx } from "../ui";
 import { AmountPicker } from "./AmountPicker";
 import { GroupEditor } from "./GroupEditor";
+import { TargetPicker, type Known } from "./TargetPicker";
 import { ACTIONS, FIELD, draftError, forOf, limitPayload, type Draft, type LimitFor, type TargetType } from "./limit";
-
-/** An app or site FocusTrack has seen, with its average use over the last 30 days. */
-interface Known {
-  id: number;
-  label: string;
-  secs: number;
-  exe: string;
-}
 
 const TARGET_OPTIONS: { value: TargetType; label: string }[] = [
   { value: "website", label: "Website" },
@@ -185,78 +178,6 @@ export function LimitEditor({
         </Button>
         <Button onClick={onCancel}>Cancel</Button>
       </div>
-    </div>
-  );
-}
-
-function KnownOption({ o }: { o: Known }) {
-  return (
-    <option value={`id:${o.id}`}>
-      {o.label} {o.secs > 0 ? `· ${fmtDuration(o.secs / 30)}/day avg` : ""}
-    </option>
-  );
-}
-
-/** Which app or website the limit is for. */
-function TargetPicker({
-  targetType,
-  editing,
-  pick,
-  onPick,
-  available,
-  installedOnly,
-  lookingForInstalled,
-}: {
-  targetType: TargetType;
-  editing: boolean;
-  pick: string;
-  onPick: (pick: string) => void;
-  available: Known[];
-  installedOnly: InstalledApp[];
-  lookingForInstalled: boolean;
-}) {
-  return (
-    <div>
-      <select
-        value={pick}
-        disabled={editing}
-        onChange={(e) => onPick(e.target.value)}
-        className={cx(FIELD, "w-full disabled:opacity-70")}
-        aria-label={targetType === "app" ? "App" : "Website"}
-      >
-        <option value="">Choose…</option>
-        {targetType === "app" ? (
-          <>
-            {available.length > 0 && (
-              <optgroup label="Used on this PC">
-                {available.map((o) => (
-                  <KnownOption key={o.id} o={o} />
-                ))}
-              </optgroup>
-            )}
-            {installedOnly.length > 0 && (
-              <optgroup label="Installed">
-                {installedOnly.map((a) => (
-                  <option key={a.exeName} value={`exe:${a.exeName}`}>
-                    {a.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </>
-        ) : (
-          available.map((o) => <KnownOption key={o.id} o={o} />)
-        )}
-      </select>
-      {targetType === "app" && (
-        <p className="mt-2 text-xs text-muted">
-          Apps list what you&apos;ve used on this PC first, then everything installed.
-          {lookingForInstalled && " Looking for installed applications…"}
-        </p>
-      )}
-      {!editing && targetType === "website" && available.length === 0 && (
-        <p className="mt-2 text-xs text-muted">Websites appear here once the browser extension has recorded them.</p>
-      )}
     </div>
   );
 }
