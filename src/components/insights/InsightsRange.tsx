@@ -13,6 +13,7 @@ const FIELD = cx("h-8 rounded-full border border-line-strong bg-surface px-3 tex
 
 /** The range chips on their own, for pages that offer only some ranges. */
 export function RangeChips({ range, onRange, keys = KEYS }: { range: RangeKey; onRange: (k: RangeKey) => void; keys?: RangeKey[] }) {
+  if (usePhoneLayout()) return <Segmented touch label="Range" value={range} onChange={onRange} options={keys.map((k) => ({ value: k, label: CHIP[k] }))} />;
   return (
     <div role="group" aria-label="Range" className="flex flex-wrap gap-1.5">
       {keys.map((k) => (
@@ -57,11 +58,7 @@ export function InsightsRange({
   const chips = phone && devices && hasSeveral(devices) ? deviceChips(devices) : null;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      {phone ? (
-        <Segmented touch label="Range" value={range} onChange={onRange} options={KEYS.map((k) => ({ value: k, label: CHIP[k] }))} />
-      ) : (
-        <RangeChips range={range} onRange={onRange} />
-      )}
+      <RangeChips range={range} onRange={onRange} />
       {range === "custom" && (
         <div className={cx("flex items-center gap-1.5 text-xs text-muted", phone && "w-full")}>
           <input

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { rangeFor, type RangeKey } from "../lib/format";
-import { openPage } from "../lib/nav";
+import { openPage, usePhoneLayout } from "../lib/nav";
+import { combinedSecs, sharePct } from "../lib/devices";
 import { ErrorNote, cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { deviceColors, useDeviceFilter } from "../components/Devices";
@@ -15,6 +16,8 @@ const RANGES: RangeKey[] = ["today", "7d", "30d"];
 
 /** Insights › Devices (#120): combined and unique time, each device's numbers, and managing synced devices. */
 export default function Devices() {
+  const phone = usePhoneLayout();
+  const gap = phone ? "gap-3" : "gap-5";
   const [range, setRange] = useState<RangeKey>("7d");
   const { from, to } = rangeFor(range);
   const [, setDevice] = useDeviceFilter();
@@ -25,9 +28,9 @@ export default function Devices() {
   const colorOf = deviceColors([{ devices: r?.devices ?? [] }]);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className={cx("flex flex-col", gap)}>
       <PageHeader
-        title="Your devices"
+        title={phone ? "Devices" : "Your devices"}
         className=""
         rowClassName="items-center gap-3"
         titleClassName="min-w-[200px] flex-1"
@@ -37,7 +40,7 @@ export default function Devices() {
       {!r ? (
         !error && <p className="py-10 text-center text-sm text-muted">Loading…</p>
       ) : (
-        <section aria-label="Time per device" className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-12">
+        <section aria-label="Time per device" className={cx("grid grid-cols-1 min-[900px]:grid-cols-12", gap)}>
           <DeviceTotals
             devices={r.devices}
             uniqueSecs={r.devicesUniqueSecs}
@@ -52,6 +55,7 @@ export default function Devices() {
                     key={d.id}
                     d={d}
                     color={colorOf(d.id)}
+                    share={sharePct(d.activeSecs, combinedSecs(r.devices))}
                     onReport={() => {
                       setDevice(d.id);
                       openPage("overview");

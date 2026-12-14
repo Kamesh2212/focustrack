@@ -12,6 +12,11 @@ export function combinedSecs(devices: { activeSecs: number }[]): number {
   return devices.reduce((s, d) => s + d.activeSecs, 0);
 }
 
+/** A device's part of the combined time, in whole percent. */
+export function sharePct(secs: number, combined: number): number {
+  return combined > 0 ? Math.round((secs / combined) * 100) : 0;
+}
+
 /** Time on computers and on phones. */
 export function splitByKind(devices: { platform: string; activeSecs: number }[]): { computers: number; phones: number } {
   let computers = 0;

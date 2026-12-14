@@ -1016,12 +1016,16 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "sync_set_enabled":
         Object.assign(sync, { enabled: a.enabled, state: a.enabled ? "idle" : "off" });
         return null;
-      case "sync_devices":
-        return [
+      case "sync_devices": {
+        const linked = [
           { id: sync.deviceId, name: sync.deviceName, platform: "windows", appVersion: "1.2.0", lastSeen: new Date().toISOString(), online: true, lastActivity: null, paused: false, syncError: null, syncDisabled: false, current: true },
           { id: "d2", name: "Study laptop", platform: "windows", appVersion: "1.2.0", lastSeen: new Date(Date.now() - 3600_000).toISOString(), online: false, lastActivity: "2026-11-23 09:41:00", paused: mockPaused.d2 ?? false, syncError: null, syncDisabled: mockSyncOff.d2 ?? false, current: false },
           { id: "d3", name: "Pixel 8", platform: "android", appVersion: "1.2.0", lastSeen: new Date(Date.now() - 60_000).toISOString(), online: true, lastActivity: "2026-11-23 10:12:00", paused: mockPaused.d3 ?? false, syncError: "can't reach the sync server: timed out", syncDisabled: mockSyncOff.d3 ?? false, current: false },
         ];
+        if (!phonePreview()) return linked;
+        // On the phone preview this phone is the current device, and one name is long (#144).
+        return linked.map((d) => ({ ...d, current: d.id === "d3", name: d.id === "d2" ? "Study laptop in the upstairs bedroom" : d.name }));
+      }
       case "sync_device_control":
         if (a.pauseTracking !== null) mockPaused[String(a.id)] = Boolean(a.pauseTracking);
         if (a.syncEnabled !== null) mockSyncOff[String(a.id)] = !a.syncEnabled;

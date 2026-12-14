@@ -2,7 +2,7 @@ import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
-import { openPage } from "../../lib/nav";
+import { openPage, usePhoneLayout } from "../../lib/nav";
 import { Card, ErrorNote, cx } from "../ui";
 import { FOCUS_RING } from "../insights/shared";
 import { LinkedDeviceRow } from "./LinkedDeviceRow";
@@ -10,8 +10,9 @@ import { LinkedDeviceRow } from "./LinkedDeviceRow";
 const LINK = cx("rounded text-xs text-focus-ink hover:underline", FOCUS_RING);
 
 function SettingsLink() {
+  const phone = usePhoneLayout();
   return (
-    <button type="button" className={LINK} onClick={() => openPage("settings")}>
+    <button type="button" className={cx(LINK, phone && "h-11")} onClick={() => openPage("settings")}>
       Account &amp; sync
     </button>
   );
@@ -21,6 +22,7 @@ function SettingsLink() {
 export function LinkedDevices({ signedIn, settingsLink = true }: { signedIn: boolean; settingsLink?: boolean }) {
   const { data, error: loadError, reload, loading } = useLoad(() => (signedIn ? api.syncDevices() : Promise.resolve([])), [signedIn]);
   const [error, setError] = useState<string | null>(null);
+  const phone = usePhoneLayout();
   const act = (fn: () => Promise<unknown>) => {
     setError(null);
     fn()
@@ -31,14 +33,14 @@ export function LinkedDevices({ signedIn, settingsLink = true }: { signedIn: boo
     <div className="flex items-center gap-3">
       {settingsLink && <SettingsLink />}
       {signedIn && (
-        <button type="button" onClick={reload} aria-label="Refresh devices" className={cx("rounded p-1 text-muted hover:bg-sunken", FOCUS_RING)}>
+        <button type="button" onClick={reload} aria-label="Refresh devices" className={cx("rounded text-muted hover:bg-sunken", phone ? "flex h-11 w-11 items-center justify-center" : "p-1", FOCUS_RING)}>
           <RefreshCw size={14} className={cx(loading && "animate-spin")} />
         </button>
       )}
     </div>
   );
   return (
-    <Card title="Linked devices" action={action}>
+    <Card compact={phone} title="Linked devices" action={action}>
       {!signedIn ? (
         <p className="text-sm text-muted">Sync is off, so only this device is shown.</p>
       ) : (
