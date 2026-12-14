@@ -193,7 +193,7 @@ export default function Settings({ onThemeChange }: { onThemeChange: (t: Theme) 
           <>
             <ErrorNote error={error ?? actionError} />
             {notice && (
-              <div role="status" className="rounded-[14px] bg-ok-soft px-4 py-2.5 text-sm text-ok-ink">
+              <div role="status" className="break-words rounded-[14px] bg-ok-soft px-4 py-2.5 text-sm text-ok-ink">
                 {notice}
               </div>
             )}

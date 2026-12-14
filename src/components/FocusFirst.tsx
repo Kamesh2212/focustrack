@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Lock, ShieldCheck } from "lucide-react";
 import { api } from "../lib/api";
-import { openPage, usePhoneLayout } from "../lib/nav";
+import { openGuardrailRules, usePhoneLayout } from "../lib/nav";
 import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import { fmtDuration } from "../lib/format";
@@ -205,7 +205,7 @@ export function FocusFirstBanner() {
   if (!s?.blocking) return null;
   const pct = s.targetSecs ? Math.min(100, (s.productiveSecs / s.targetSecs) * 100) : 0;
   return (
-    <Banner icon={ShieldCheck} onClick={() => openPage("blocking")} label="Open Focus first">
+    <Banner icon={ShieldCheck} onClick={openGuardrailRules} label="Open Focus first">
       <span className="min-w-0 flex-1">
         <b className="font-semibold">Focus first is on</b> · distracting apps and sites open after {fmtDuration(s.targetSecs - s.productiveSecs)} more productive time
       </span>

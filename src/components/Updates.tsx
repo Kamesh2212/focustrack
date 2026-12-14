@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { api, isTauri } from "../lib/api";
+import { usePhoneLayout } from "../lib/nav";
 import { isPhone, usePlatform } from "../lib/platform";
 import type { UpdateInfo } from "../lib/types";
-import { Button } from "./ui";
+import { Banner, Button } from "./ui";
 import { SettingRow } from "./settings/shared";
 
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
@@ -99,20 +100,37 @@ export function UpdateBannerView({
   onLater: () => void;
   onInstall: () => void;
 }) {
+  const phone = usePhoneLayout();
+  const size = phone ? "touch" : "sm";
+  const text = (
+    <span className={phone ? "min-w-[10rem] flex-1" : "min-w-[12rem] flex-1"}>
+      FocusTrack {update.version} is ready.{!update.downloadUrl && " It restarts in a few seconds."}
+      {error && <span className="block text-distraction-ink">{error}</span>}
+    </span>
+  );
+  const actions = (
+    <div className={phone ? "ml-auto flex gap-2.5" : "flex gap-2.5"}>
+      <Button size={size} onClick={onLater}>
+        Later
+      </Button>
+      <Button size={size} variant="primary" disabled={busy} onClick={onInstall}>
+        {busy ? "Updating…" : !update.downloadUrl ? "Install" : phone ? "Download APK" : "Download"}
+      </Button>
+    </div>
+  );
+  if (phone)
+    return (
+      <div role="status">
+        <Banner icon={Download}>
+          {text}
+          {actions}
+        </Banner>
+      </div>
+    );
   return (
     <div role="status" className="mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[14px] bg-focus-soft px-4 py-3 text-[13px] text-focus-ink">
-      <span className="min-w-[12rem] flex-1">
-        FocusTrack {update.version} is ready.{!update.downloadUrl && " It restarts in a few seconds."}
-        {error && <span className="block text-distraction-ink">{error}</span>}
-      </span>
-      <div className="flex gap-2.5">
-        <Button size="sm" onClick={onLater}>
-          Later
-        </Button>
-        <Button size="sm" variant="primary" disabled={busy} onClick={onInstall}>
-          {busy ? "Updating…" : update.downloadUrl ? "Download" : "Install"}
-        </Button>
-      </div>
+      {text}
+      {actions}
     </div>
   );
 }

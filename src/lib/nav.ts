@@ -104,3 +104,18 @@ export const usePhoneLayout = () => useContext(PageContext)?.phone ?? false;
 export function openPage(id: PageId) {
   window.dispatchEvent(new CustomEvent("ft-navigate", { detail: id }));
 }
+
+let rulesWanted = false;
+
+/** Opens Guardrails; phones show its Rules screen. */
+export function openGuardrailRules() {
+  rulesWanted = true;
+  openPage("blocking");
+}
+
+/** True once after openGuardrailRules. */
+export function takeRulesRequest(): boolean {
+  const wanted = rulesWanted;
+  rulesWanted = false;
+  return wanted;
+}

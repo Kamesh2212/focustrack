@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Moon, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
-import { openPage, usePhoneLayout } from "../lib/nav";
+import { openGuardrailRules, usePhoneLayout } from "../lib/nav";
 import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import type { Schedule, ScheduleStatus } from "../lib/types";
@@ -177,7 +177,7 @@ export function ScheduleBanner() {
   }, []);
   if (!s?.active) return null;
   return (
-    <Banner icon={Moon} onClick={() => openPage("blocking")} label="Open schedules">
+    <Banner icon={Moon} onClick={openGuardrailRules} label="Open schedules">
       <span className="min-w-0 flex-1">
         <b className="font-semibold">{s.active.name} is on</b> · {s.active.profileName} blocks distracting apps and sites
       </span>

@@ -949,7 +949,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "check_update":
         // Preview the update banner with ?update=1
         return new URLSearchParams(window.location.search).has("update")
-          ? { current: "1.3.0", version: "1.3.1", notes: null, downloadUrl: null }
+          ? { current: "1.3.0", version: "1.3.1", notes: null, downloadUrl: phonePreview() ? "https://example.com/FocusTrack.apk" : null }
           : null;
       case "install_update":
         return null;

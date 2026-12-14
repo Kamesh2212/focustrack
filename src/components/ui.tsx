@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useContext, useEffect, useId, useRef } from "react";
 import { ChevronLeft, X, type LucideIcon } from "lucide-react";
 import { cx } from "../lib/cx";
-import { PageContext } from "../lib/nav";
+import { PageContext, usePhoneLayout } from "../lib/nav";
 
 export { cx };
 export * from "./controls";
@@ -99,7 +99,7 @@ export function Empty({ children }: { children: ReactNode }) {
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <div role="alert" className="mb-4 rounded-2xl bg-distraction-soft px-4 py-3 text-sm text-distraction-ink">
+    <div role="alert" className="mb-4 break-words rounded-2xl bg-distraction-soft px-4 py-3 text-sm text-distraction-ink">
       {error}
     </div>
   );
@@ -146,7 +146,7 @@ export function Banner({
   label?: string;
   children: ReactNode;
 }) {
-  const cls = cx("mb-4 flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] px-4 py-3 text-left text-[13px]", BANNER_TONE[tone]);
+  const cls = cx("mb-4 flex w-full flex-wrap items-center gap-x-3 gap-y-2 py-3 text-left text-[13px]", usePhoneLayout() ? "min-h-11 rounded-[18px] px-3.5 [overflow-wrap:anywhere]" : "rounded-[14px] px-4", BANNER_TONE[tone]);
   const body = (
     <>
       <Icon size={16} className="shrink-0" aria-hidden />

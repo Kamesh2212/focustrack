@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useBackToClose, useLoad } from "../lib/hooks";
-import { usePhoneLayout } from "../lib/nav";
+import { takeRulesRequest, usePhoneLayout } from "../lib/nav";
 import { rightNowText, weekBands } from "../lib/guardrails";
 import { cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
@@ -33,6 +33,14 @@ export default function Blocking() {
     setRules(true);
     document.querySelector("main")?.scrollTo({ top: 0 });
   };
+
+  // A banner on Today asked for Rules. Deferred, so a remount (StrictMode) asks only once.
+  useEffect(() => {
+    const t = setTimeout(() => takeRulesRequest() && phone && openRules());
+    return () => clearTimeout(t);
+    // Once, when the page opens.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const rightNow = (
     <span
