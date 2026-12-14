@@ -5,10 +5,10 @@ import { AppBlockingDetails, XiaomiSteps, useAppBlocking } from "../phone/appBlo
 import { SiteBlockingDetails, useSiteBlocking } from "../phone/siteBlocking";
 import { usePhoneAccess } from "../phone/usageAccess";
 import { Button, Toggle } from "../ui";
-import { SettingRow, type Run } from "./shared";
+import { SettingRow, type CardProps } from "./shared";
 
-/** Usage access, and reading screen time now. */
-export function PhoneTrackingRows({ run }: { run: Run }) {
+/** Usage access, pausing, and reading screen time now. */
+export function PhoneTrackingRows({ s, run }: CardProps) {
   const { phone, granted, open } = usePhoneAccess();
   if (!phone) return null;
   return (
@@ -25,6 +25,13 @@ export function PhoneTrackingRows({ run }: { run: Run }) {
         <Button size="touch" onClick={open}>
           {granted ? "Manage" : "Turn on"}
         </Button>
+      </SettingRow>
+      <SettingRow
+        title="Track this phone"
+        desc="When paused, nothing is recorded. Limits and focus sessions still block."
+        keywords="pause tracking"
+      >
+        <Toggle touch label="Track this phone" checked={!s.paused} onChange={(on) => run(() => api.setPaused(!on))} />
       </SettingRow>
       {granted && (
         <SettingRow title="Import screen time" desc="Also happens each time you open FocusTrack." keywords="refresh sync usage">

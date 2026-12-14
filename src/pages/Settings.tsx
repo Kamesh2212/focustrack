@@ -86,7 +86,7 @@ export function SettingsBody({ s, run, phone, admin, browser, onThemeChange, top
         {top}
         <SettingsSearch.Provider value={query}>
           <SettingsGroup id="tracking" title="Tracking">
-            {phone ? <PhoneTrackingRows run={run} /> : <TrackingRows s={s} run={run} />}
+            {phone ? <PhoneTrackingRows s={s} run={run} /> : <TrackingRows s={s} run={run} />}
           </SettingsGroup>
 
           <SettingsGroup id="blocking" title="Blocking">

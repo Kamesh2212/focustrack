@@ -53,7 +53,8 @@ pub(super) fn apply_control(
         params![target, env.id, pause, sync, env.hlc, env.version],
     )?;
     if target == device::id(conn)? {
-        db::set_setting(conn, "paused", if pause { "1" } else { "0" })?;
+        let now = chrono::Utc::now().timestamp_millis();
+        crate::pause_log::set_paused(conn, pause, now)?;
         if !sync {
             db::set_setting(conn, "sync_enabled", "0")?;
         }

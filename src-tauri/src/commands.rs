@@ -520,7 +520,8 @@ pub fn apply_paused(app: &AppHandle, paused: bool) -> CmdResult<()> {
     state.shared.paused.store(paused, Ordering::SeqCst);
     {
         let conn = conn!(state);
-        db::set_setting(&conn, "paused", if paused { "1" } else { "0" }).map_err(err)?;
+        let now = chrono::Utc::now().timestamp_millis();
+        crate::pause_log::set_paused(&conn, paused, now).map_err(err)?;
     }
     #[cfg(desktop)]
     if let Some(item) = app.try_state::<TrayPause>() {

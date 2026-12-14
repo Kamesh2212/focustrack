@@ -38,6 +38,7 @@ mod notes;
 mod notify;
 mod pairing;
 mod pause;
+mod pause_log;
 mod phone;
 mod platform;
 mod popup;

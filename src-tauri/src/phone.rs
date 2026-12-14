@@ -173,6 +173,20 @@ pub fn record_events(
         events.sort_by_key(|e| e.time);
         let fresh: Vec<UsageEvent> = events.iter().filter(|e| e.time >= since).cloned().collect();
         let (spans, open) = spans(&fresh, home);
+        // #151: paused time never reaches the database.
+        let pauses = crate::pause_log::load(conn)?;
+        let spans: Vec<Span> = spans
+            .into_iter()
+            .flat_map(|s| {
+                crate::pause_log::outside(&pauses, s.start, s.end)
+                    .into_iter()
+                    .map(move |(start, end)| Span {
+                        start,
+                        end,
+                        ..s.clone()
+                    })
+            })
+            .collect();
         let n = record(conn, &spans, labels)?;
         // Next time, start from the app still in front (it isn't recorded yet).
         let next = open.unwrap_or(now_ms).max(since);
@@ -308,6 +322,10 @@ pub struct BlockPlan {
     /// `used_secs` counts this phone's usage up to here (Unix ms); the blocker
     /// adds what Android recorded since.
     pub counted_until: i64,
+    /// Today's paused times before `counted_until` (Unix ms, from and to):
+    /// nothing was recorded for them, so the blocker adds Android's count
+    /// and pausing never gets round a limit (#151).
+    pub uncounted: Vec<(i64, i64)>,
     /// Start of today (Unix ms): earlier usage doesn't count toward limits.
     pub day_start: i64,
     pub focus: Option<FocusBlock>,
@@ -532,8 +550,11 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     } else {
         None
     };
+    let uncounted =
+        crate::pause_log::within(&crate::pause_log::load(conn)?, day_start, counted_until);
     Ok(BlockPlan {
         counted_until,
+        uncounted,
         day_start,
         focus,
         limits,

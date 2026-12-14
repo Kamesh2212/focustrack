@@ -59,6 +59,8 @@ object Blocker {
         /** Websites blocked right now (for the DNS filter, #84). */
         val sites: Set<String>,
         val pause: PauseRule? = null,
+        /** Paused times not counted in `usedSecs`, as (from, to) (#151). */
+        val uncounted: List<Pair<Long, Long>> = emptyList(),
     )
 
     sealed class Decision {
@@ -162,7 +164,9 @@ object Blocker {
         }
         val p = o.optJSONObject("pause")
         val pause = p?.let { PauseRule(strings(it, "packages"), it.optInt("secs", 10), it.optInt("allowMins", 15)) }
-        return Plan(o.optLong("countedUntil"), o.optLong("dayStart"), focus, limits, o.optLong("extensionsLeft"), strings(o, "sites"), pause)
+        val u = o.optJSONArray("uncounted")
+        val uncounted = (0 until (u?.length() ?: 0)).map { u!!.getJSONArray(it).let { p -> p.getLong(0) to p.getLong(1) } }
+        return Plan(o.optLong("countedUntil"), o.optLong("dayStart"), focus, limits, o.optLong("extensionsLeft"), strings(o, "sites"), pause, uncounted)
     }
 
     /**
@@ -277,7 +281,11 @@ object Blocker {
         val from = if (fresh) maxOf(plan.countedUntil, plan.dayStart) else today
         for (l in plan.limits) {
             if (app !in l.packages) continue
-            val used = (if (fresh) l.usedSecs * 1000 else 0) + foregroundMs(ctx, from, now, l.packages)
+            // Limits count paused time too: Android has it, the database doesn't.
+            val counted = if (fresh) {
+                l.usedSecs * 1000 + plan.uncounted.sumOf { (a, b) -> foregroundMs(ctx, a, b, l.packages) }
+            } else 0L
+            val used = counted + foregroundMs(ctx, from, now, l.packages)
             val left = l.allowedSecs * 1000 - used
             if (left <= 0) {
                 return Decision.Block(

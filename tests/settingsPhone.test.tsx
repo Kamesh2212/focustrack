@@ -109,6 +109,7 @@ describe("Settings on a phone", () => {
     const html = page();
     for (const row of [
       "Phone screen time",
+      "Track this phone",
       "Import screen time",
       "App blocking on this phone",
       "+15 min extensions a day",
@@ -131,7 +132,7 @@ describe("Settings on a phone", () => {
 
   it("has no computer-only setting, and none that would do nothing yet", () => {
     const html = page();
-    for (const row of ["Start with Windows", "Idle after", "Administrator mode", "Track websites", "Windows media card", "Break reminder</p>", "Track this phone", "/data/user/0"])
+    for (const row of ["Start with Windows", "Idle after", "Administrator mode", "Track websites", "Windows media card", "Break reminder</p>", "/data/user/0"])
       expect(html).not.toContain(row);
   });
 
