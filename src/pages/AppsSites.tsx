@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { api } from "../lib/api";
-import { daySecs, filterItems, limitFor, mergeItems, type Show } from "../lib/appsSites";
+import { daySecs, filterItems, limitFor, mergeItems, type Item, type Show } from "../lib/appsSites";
 import { addDays, rangeFor, today, type RangeKey } from "../lib/format";
 import { useLoad } from "../lib/hooks";
+import { usePhoneLayout } from "../lib/nav";
 import { isPhone, usePlatform } from "../lib/platform";
-import { Card, ErrorNote, cx } from "../components/ui";
+import { Card, Dialog, ErrorNote, Segmented, cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { UnpairedNotice } from "../components/Pairing";
 import { hasSeveral, useDeviceFilter } from "../components/Devices";
@@ -22,6 +23,11 @@ const SHOW: { value: Show; label: string }[] = [
   { value: "all", label: "Everything" },
   { value: "app", label: "Apps" },
   { value: "website", label: "Websites" },
+];
+const PHONE_SHOW: typeof SHOW = [
+  { value: "all", label: "All" },
+  { value: "app", label: "Apps" },
+  { value: "website", label: "Sites" },
 ];
 
 /** Insights › Apps & sites: one list of apps and websites with a details panel for the selected one. */
@@ -47,7 +53,9 @@ export default function AppsSites() {
   const limits = useLoad(() => api.limits(), [], 15000);
   const appSites = useLoad(() => api.appSites(), []);
   const browser = useBrowserStatus();
-  const phone = isPhone(usePlatform());
+  const phone = usePhoneLayout();
+  // No browser extension on a phone, so no website tracking of its own.
+  const noExtension = isPhone(usePlatform());
 
   const items = useMemo(
     () => mergeItems(apps.data ?? [], sites.data ?? [], appSites.data ?? []),
@@ -55,9 +63,12 @@ export default function AppsSites() {
   );
   const list = useMemo(() => filterItems(items, show, query), [items, show, query]);
   const total = list.reduce((s, i) => s + i.secs, 0);
-  const selected = list.find((i) => `${i.kind}:${i.id}` === picked) ?? list[0] ?? null;
+  // Desktop always shows one item's details; the phone's sheet only the tapped one, even once a
+  // rename or new category takes it out of the search.
+  const isPicked = (i: Item) => `${i.kind}:${i.id}` === picked;
+  const selected = phone ? (items.find(isPicked) ?? null) : (list.find(isPicked) ?? list[0] ?? null);
   const selectedKey = selected ? `${selected.kind}:${selected.id}` : null;
-  const order = (devices.data ?? []).map((d) => ({ id: d.id, name: d.name }));
+  const order = (devices.data ?? []).map((d) => ({ id: d.id, name: d.name, current: d.current }));
 
   // The last seven single days of the selection.
   const week = useLoad<{ key: string; week: Week } | null>(async () => {
@@ -82,37 +93,85 @@ export default function AppsSites() {
     sites.reload();
   };
 
+  const details = selected && (
+    <DetailsPanel
+      key={selectedKey}
+      item={selected}
+      categories={cats.data}
+      week={week.data && week.data.key === selectedKey ? week.data.week : null}
+      limit={limit}
+      order={order}
+      several={several}
+      onChanged={reload}
+      onEditLimit={() => limit && setEditor({ key: Date.now(), draft: draftFrom(limit) })}
+      onAddLimit={() => setEditor({ key: Date.now(), draft: { ...emptyDraft(selected.kind), targetId: selected.id } })}
+    />
+  );
+  const editorTitle =
+    editor && (limits.data ?? []).some((l) => l.targetType === editor.draft.targetType && l.targetId === editor.draft.targetId)
+      ? "Edit limit"
+      : "New limit";
+  const limitEditor = editor && (
+    <LimitEditor
+      key={editor.key}
+      initial={editor.draft}
+      existing={limits.data ?? []}
+      onCancel={() => setEditor(null)}
+      onDone={() => {
+        setEditor(null);
+        limits.reload();
+      }}
+    />
+  );
+  const search = (
+    <label
+      className={cx(
+        "flex items-center gap-2 rounded-xl border border-line-strong bg-surface px-3.5 text-sm",
+        phone ? "h-12" : "h-9 min-w-[200px] flex-1",
+      )}
+    >
+      <Search size={15} className="shrink-0 text-muted" aria-hidden />
+      <input
+        aria-label="Search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search apps and sites"
+        className={cx("min-w-0 flex-1 self-stretch rounded bg-transparent text-ink outline-none placeholder:text-muted", FOCUS_RING)}
+      />
+    </label>
+  );
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className={cx("flex flex-col", phone ? "gap-3" : "gap-5")}>
       <PageHeader title="Apps & sites" phoneOnly className="" />
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div role="group" aria-label="Show" className="flex gap-1 rounded-full bg-surface p-1">
-          {SHOW.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              aria-pressed={o.value === show}
-              onClick={() => setShow(o.value)}
-              className={cx(
-                "h-8 whitespace-nowrap rounded-full px-3 text-xs transition-colors",
-                FOCUS_RING,
-                o.value === show ? "bg-focus-soft font-semibold text-focus-ink" : "text-muted hover:text-ink",
-              )}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        <label className="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-line-strong bg-surface px-3.5 text-sm">
-          <Search size={15} className="shrink-0 text-muted" aria-hidden />
-          <input
-            aria-label="Search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search apps and sites"
-            className={cx("min-w-0 flex-1 rounded bg-transparent text-ink outline-none placeholder:text-muted", FOCUS_RING)}
-          />
-        </label>
+      <header className={phone ? "flex flex-col gap-3" : "flex flex-wrap items-center gap-x-4 gap-y-3"}>
+        {phone ? (
+          <>
+            {search}
+            <Segmented touch label="Show" value={show} onChange={setShow} options={PHONE_SHOW} />
+          </>
+        ) : (
+          <>
+            <div role="group" aria-label="Show" className="flex gap-1 rounded-full bg-surface p-1">
+              {SHOW.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  aria-pressed={o.value === show}
+                  onClick={() => setShow(o.value)}
+                  className={cx(
+                    "h-8 whitespace-nowrap rounded-full px-3 text-xs transition-colors",
+                    FOCUS_RING,
+                    o.value === show ? "bg-focus-soft font-semibold text-focus-ink" : "text-muted hover:text-ink",
+                  )}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            {search}
+          </>
+        )}
         <InsightsRange
           range={range}
           onRange={setRange}
@@ -125,12 +184,7 @@ export default function AppsSites() {
       </header>
       <ErrorNote error={apps.error ?? sites.error ?? cats.error ?? limits.error ?? appSites.error} />
 
-      {phone ? (
-        <p className="text-sm text-muted">
-          Phones don&apos;t tell apps which websites you visit, so website time comes from your computers (with the FocusTrack
-          browser extension). This phone can still block websites: Settings → Website blocking on this phone.
-        </p>
-      ) : (
+      {!noExtension && (
         <div>
           <UnpairedNotice />
           <ExtensionStrip status={browser.data} />
@@ -151,45 +205,27 @@ export default function AppsSites() {
             empty={empty}
           />
         </div>
-        {selected && (
-          <div className="min-w-0 min-[1100px]:col-span-4">
-            <DetailsPanel
-              key={selectedKey}
-              item={selected}
-              categories={cats.data}
-              week={week.data && week.data.key === selectedKey ? week.data.week : null}
-              limit={limit}
-              order={order}
-              several={several}
-              onChanged={reload}
-              onEditLimit={() => limit && setEditor({ key: Date.now(), draft: draftFrom(limit) })}
-              onAddLimit={() => setEditor({ key: Date.now(), draft: { ...emptyDraft(selected.kind), targetId: selected.id } })}
-            />
-          </div>
-        )}
-        {editor && (
+        {!phone && details && <div className="min-w-0 min-[1100px]:col-span-4">{details}</div>}
+        {!phone && editor && (
           <div ref={editorRef} className="min-w-0 min-[1100px]:col-span-12">
-            <Card
-              title={
-                (limits.data ?? []).some((l) => l.targetType === editor.draft.targetType && l.targetId === editor.draft.targetId)
-                  ? "Edit limit"
-                  : "New limit"
-              }
-            >
-              <LimitEditor
-                key={editor.key}
-                initial={editor.draft}
-                existing={limits.data ?? []}
-                onCancel={() => setEditor(null)}
-                onDone={() => {
-                  setEditor(null);
-                  limits.reload();
-                }}
-              />
-            </Card>
+            <Card title={editorTitle}>{limitEditor}</Card>
           </div>
         )}
       </div>
+
+      {noExtension && (
+        <p className="rounded-[18px] bg-sunken px-3.5 py-3 text-[13px] text-muted">
+          Phones don&apos;t tell apps which websites you visit, so website time comes from your computers (with the FocusTrack
+          browser extension). This phone can still block websites: Settings → Website blocking on this phone.
+        </p>
+      )}
+
+      {/* One sheet: the details, or the limit editor over them. */}
+      {phone && (editor || selected) && (
+        <Dialog title={editor ? editorTitle : selected!.name} onClose={() => (editor ? setEditor(null) : setPicked(null))}>
+          {editor ? limitEditor : details}
+        </Dialog>
+      )}
     </div>
   );
 }

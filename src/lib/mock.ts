@@ -503,6 +503,7 @@ function withDevices<T extends { activeSecs: number; idleSecs: number; screenSec
   const total = x.activeSecs;
   const devices = DEVICE_SHARES.map(([d, share], i) => ({
     ...d,
+    current: phonePreview() ? d.platform === "android" : d.current,
     activeSecs: Math.round(total * share),
     idleSecs: Math.round(x.idleSecs * share),
     lastActivity: d.current ? null : new Date(Date.now() - (i * 4 + 2) * 60_000).toISOString().slice(0, 19).replace("T", " "),
