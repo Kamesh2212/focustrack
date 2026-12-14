@@ -1,9 +1,11 @@
 import { dayLabel, fmtDuration, weekdayShort } from "../../lib/format";
+import { usePhoneLayout } from "../../lib/nav";
 import type { StudyData } from "../../lib/types";
 import { Card, cx } from "../ui";
 
 /** The last two weeks: tracked time, and time added by hand on top. */
 export function TwoWeeks({ d }: { d: StudyData }) {
+  const phone = usePhoneLayout();
   const max = Math.max(1800, ...d.days.map((x) => x.trackedSecs + x.manualSecs));
   const key = (cls: string, label: string) => (
     <span className="flex items-center gap-1.5">
@@ -13,6 +15,7 @@ export function TwoWeeks({ d }: { d: StudyData }) {
   );
   return (
     <Card
+      compact={phone}
       title="Last 14 days"
       action={
         <span className="flex gap-2.5 text-[11px] text-muted">
@@ -21,7 +24,7 @@ export function TwoWeeks({ d }: { d: StudyData }) {
         </span>
       }
     >
-      <ul className="flex h-32 items-end gap-1.5" aria-label="Study time per day, last 14 days">
+      <ul className={cx("flex h-32 items-end", phone ? "gap-1" : "gap-1.5")} aria-label="Study time per day, last 14 days">
         {d.days.map((x) => (
           <li
             key={x.day}

@@ -200,7 +200,7 @@ const MOCK_ITEMS = [
 let mockUnlock: UnlockStatus = { config: { enabled: false, difficulties: ["easy"], topic: "", perDay: 3 }, extension: true, checker: false, left: null, reason: "Solve to unlock is off" };
 let mockChallenge: Challenge | null = null;
 let mockResults: Challenge[] = [
-  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, device: "this-pc", last: "Accepted", unlock: null },
+  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, device: "d2", last: "Accepted", unlock: null },
 ];
 let mockGoal: number | null = 420;
 const dots = (pattern: string) => pattern.split("").map((c) => c === "1");

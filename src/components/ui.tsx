@@ -213,17 +213,21 @@ export function ConfirmButton({
   confirmLabel,
   onConfirm,
   tone = "secondary",
+  size,
 }: {
   label: string;
   confirmLabel: string;
   onConfirm: () => void;
   tone?: "secondary" | "danger";
+  /** "touch" for phones. */
+  size?: "touch";
 }) {
   const [armed, setArmed] = useState(false);
   return armed ? (
     <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
       <Button
         variant="danger"
+        size={size}
         autoFocus
         onClick={() => {
           setArmed(false);
@@ -232,10 +236,12 @@ export function ConfirmButton({
       >
         {confirmLabel}
       </Button>
-      <Button onClick={() => setArmed(false)}>Cancel</Button>
+      <Button size={size} onClick={() => setArmed(false)}>
+        Cancel
+      </Button>
     </div>
   ) : (
-    <Button variant={tone} onClick={() => setArmed(true)}>
+    <Button variant={tone} size={size} onClick={() => setArmed(true)}>
       {label}
     </Button>
   );

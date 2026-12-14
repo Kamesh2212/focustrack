@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
+import { usePhoneLayout } from "../../lib/nav";
 import type { StudyData, StudySubject } from "../../lib/types";
-import { Button, FIELD, cx } from "../ui";
+import { Button, ConfirmButton, FIELD, cx } from "../ui";
 
 /** Rows shown before "Show all". */
 export const RECENT = 3;
@@ -21,8 +22,9 @@ export function SubjectTag({ s }: { s: StudySubject | undefined }) {
 }
 
 export function SubjectSelect({ d, value, onChange }: { d: StudyData; value: string | null; onChange: (id: string | null) => void }) {
+  const phone = usePhoneLayout();
   return (
-    <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className={cx(FIELD, "min-w-[120px] flex-1")} aria-label="Subject">
+    <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className={cx(FIELD, "min-w-[120px] flex-1", phone && "min-h-11 w-full")} aria-label="Subject">
       <option value="">No subject</option>
       {d.subjects
         .filter((s) => !s.archived || s.id === value)
@@ -61,9 +63,10 @@ export function RowButtons({ name, onEdit, onDelete }: { name: string; onEdit: (
 }
 
 export function ShowMore({ open, total, onToggle, what }: { open: boolean; total: number; onToggle: () => void; what: string }) {
+  const phone = usePhoneLayout();
   if (total <= RECENT) return null;
   return (
-    <button type="button" onClick={onToggle} className="self-start text-xs text-focus-ink hover:underline">
+    <button type="button" onClick={onToggle} className={cx("self-start text-xs text-focus-ink hover:underline", phone && "min-h-11")}>
       {open ? "Show fewer" : `Show all ${total} ${what}`}
     </button>
   );
@@ -83,4 +86,58 @@ export function useSave(reload: () => void) {
     }
   };
   return { error, run };
+}
+
+/** Save and Cancel under a form; on phones, also Delete, since rows have no buttons of their own. */
+export function FormActions({ onSave, onCancel, onDelete }: { onSave: () => void; onCancel: () => void; onDelete?: () => void }) {
+  const phone = usePhoneLayout();
+  const size = phone ? "touch" : "md";
+  return (
+    <div className={cx("flex gap-2", phone && "flex-wrap")}>
+      <Button variant="primary" size={size} onClick={onSave}>
+        Save
+      </Button>
+      <Button size={size} onClick={onCancel}>
+        Cancel
+      </Button>
+      {phone && onDelete && <ConfirmButton size="touch" tone="danger" label="Delete" confirmLabel="Really delete" onConfirm={onDelete} />}
+    </div>
+  );
+}
+
+/** A tappable phone row: what it is, a line under it, and where it leads. */
+export function PhoneRow({ title, sub, lead, open, onClick }: { title: ReactNode; sub?: ReactNode; lead?: ReactNode; open?: boolean; onClick: () => void }) {
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <button type="button" onClick={onClick} aria-expanded={open} className="flex min-h-[52px] w-full min-w-0 items-center gap-3 text-left">
+      {lead}
+      <span className="min-w-0 flex-1 break-words">
+        <span className="block text-sm">{title}</span>
+        {sub && <span className="block text-xs text-muted">{sub}</span>}
+      </span>
+      <Chevron size={18} className="shrink-0 text-muted" aria-hidden />
+    </button>
+  );
+}
+
+/** A phone row that shows its section under it when tapped. */
+export function Disclosure({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <PhoneRow title={title} sub={sub} open={open} onClick={() => setOpen(!open)} />
+      {open && <div className="pb-2 pt-1">{children}</div>}
+    </div>
+  );
+}
+
+/** The full-width button under a phone list. */
+export function AddButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <div className="mt-3 flex flex-col">
+      <Button size="touch" onClick={onClick}>
+        {children}
+      </Button>
+    </div>
+  );
 }
