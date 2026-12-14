@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useContext, useEffect, useId, useRef } from "react";
-import { X, type LucideIcon } from "lucide-react";
+import { ChevronLeft, X, type LucideIcon } from "lucide-react";
 import { cx } from "../lib/cx";
 import { PageContext } from "../lib/nav";
 
@@ -163,10 +163,24 @@ export function Banner({
 }
 
 /** A modal dialog, a bottom sheet on phones: Esc or the backdrop closes it, focus returns to where it was. */
-export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { title: string; onClose: () => void; children: ReactNode; width?: string }) {
+export function Dialog({
+  title,
+  onClose,
+  children,
+  width = "max-w-[640px]",
+  full,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  width?: string;
+  /** Phones: a full-height form. A tap outside doesn't close it, so typed input isn't lost. */
+  full?: boolean;
+}) {
   const phone = useContext(PageContext)?.phone ?? false;
   const titleId = useId();
   const box = useRef<HTMLElement>(null);
+  const tall = phone && full;
   useEffect(() => {
     const back = document.activeElement as HTMLElement | null;
     const first = box.current?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])");
@@ -179,7 +193,7 @@ export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { 
         "fixed inset-0 z-40 flex justify-center bg-black/55",
         phone ? "items-end pt-[calc(var(--ft-inset-top,env(safe-area-inset-top))+1rem)]" : "items-start overflow-y-auto px-4 py-14",
       )}
-      onMouseDown={onClose}
+      onMouseDown={tall ? undefined : onClose}
     >
       <section
         ref={box}
@@ -194,28 +208,48 @@ export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { 
           }
         }}
         className={cx(
-          "flex w-full flex-col bg-surface shadow-2xl",
+          "flex w-full flex-col shadow-2xl",
+          tall ? "h-full bg-canvas" : "bg-surface",
           phone
             ? "max-h-full gap-3.5 overflow-y-auto rounded-t-[28px] px-4 pb-[calc(1.5rem+var(--ft-inset-bottom,env(safe-area-inset-bottom)))] pt-3 [&>*]:shrink-0"
             : "gap-[22px] rounded-3xl border border-line-strong p-8",
           width,
         )}
       >
-        {phone && <span aria-hidden className="h-1 w-9 self-center rounded-full bg-line-strong" />}
-        <div className="flex items-center justify-between gap-4">
-          <h1 id={titleId} className={cx("min-w-0 break-words font-display font-semibold", phone ? "text-xl" : "text-2xl")}>
-            {title}
-          </h1>
-          <button
-            type="button"
-            data-close
-            onClick={onClose}
-            aria-label="Close"
-            className={cx("text-muted hover:text-ink", phone ? "flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-line-strong" : "rounded-lg p-1")}
-          >
-            <X size={20} />
-          </button>
-        </div>
+        {tall ? (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              data-close
+              onClick={onClose}
+              aria-label="Back"
+              className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] text-muted hover:text-ink"
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <h1 id={titleId} className="min-w-0 flex-1 break-words font-display text-xl font-semibold">
+              {title}
+            </h1>
+          </div>
+        ) : (
+          <>
+            {phone && <span aria-hidden className="h-1 w-9 self-center rounded-full bg-line-strong" />}
+            <div className="flex items-center justify-between gap-4">
+              <h1 id={titleId} className={cx("min-w-0 break-words font-display font-semibold", phone ? "text-xl" : "text-2xl")}>
+                {title}
+              </h1>
+              <button
+                type="button"
+                data-close
+                onClick={onClose}
+                aria-label="Close"
+                className={cx("text-muted hover:text-ink", phone ? "flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-line-strong" : "rounded-lg p-1")}
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </>
+        )}
         {children}
       </section>
     </div>
@@ -252,11 +286,11 @@ export function OptionCard({
   );
 }
 
-/** A part of a form: a small muted label over its controls. */
-export function FormSection({ label, children }: { label: string; children: ReactNode }) {
+/** A part of a form: a small muted label over its controls. `card` boxes it in, for phones. */
+export function FormSection({ label, card, children }: { label: string; card?: boolean; children: ReactNode }) {
   return (
-    <div className="min-w-0">
-      <p className="mb-2 text-xs text-muted">{label}</p>
+    <div className={cx("min-w-0", card && "rounded-3xl bg-surface p-4")}>
+      <p className={cx("text-muted", card ? "mb-3 text-[13px] font-semibold" : "mb-2 text-xs")}>{label}</p>
       {children}
     </div>
   );

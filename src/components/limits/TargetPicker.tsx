@@ -1,4 +1,5 @@
 import { fmtDuration } from "../../lib/format";
+import { usePhoneLayout } from "../../lib/nav";
 import type { InstalledApp } from "../../lib/types";
 import { cx } from "../ui";
 import { FIELD, type TargetType } from "./limit";
@@ -37,20 +38,22 @@ export function TargetPicker({
   installedOnly: InstalledApp[];
   lookingForInstalled: boolean;
 }) {
+  const phone = usePhoneLayout();
+  const here = phone ? "this phone" : "this PC";
   return (
     <div>
       <select
         value={pick}
         disabled={editing}
         onChange={(e) => onPick(e.target.value)}
-        className={cx(FIELD, "w-full disabled:opacity-70")}
+        className={cx(FIELD, "w-full disabled:opacity-70", phone && "min-h-12")}
         aria-label={targetType === "app" ? "App" : "Website"}
       >
         <option value="">Choose…</option>
         {targetType === "app" ? (
           <>
             {available.length > 0 && (
-              <optgroup label="Used on this PC">
+              <optgroup label={`Used on ${here}`}>
                 {available.map((o) => (
                   <KnownOption key={o.id} o={o} />
                 ))}
@@ -72,7 +75,7 @@ export function TargetPicker({
       </select>
       {targetType === "app" && (
         <p className="mt-2 text-xs text-muted">
-          Apps list what you&apos;ve used on this PC first, then everything installed.
+          Apps list what you&apos;ve used on {here} first, then everything installed.
           {lookingForInstalled && " Looking for installed applications…"}
         </p>
       )}

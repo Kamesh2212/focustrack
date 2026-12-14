@@ -1,8 +1,9 @@
 import { useId, useState } from "react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
+import { usePhoneLayout } from "../../lib/nav";
 import { addDays, today } from "../../lib/format";
-import type { LimitReach, LimitStatus } from "../../lib/types";
+import type { LimitAction, LimitReach, LimitStatus } from "../../lib/types";
 import { Button, ErrorNote, FormSection, OptionCard, Segmented, cx } from "../ui";
 import { AmountPicker } from "./AmountPicker";
 import { GroupEditor } from "./GroupEditor";
@@ -30,6 +31,7 @@ export function LimitEditor({
   const [kind, setKind] = useState<LimitFor>(forOf(initial));
   const [error, setError] = useState<string | null>(null);
   const radios = useId();
+  const phone = usePhoneLayout();
   const editing = initial.targetId !== null;
   const group = kind === "group";
   const from = addDays(today(), -29);
@@ -78,6 +80,8 @@ export function LimitEditor({
     }
   };
 
+  const action = ACTIONS.find((a) => a.value === d.action) ?? ACTIONS[0];
+
   const picker = (
     <TargetPicker
       targetType={d.targetType}
@@ -91,10 +95,11 @@ export function LimitEditor({
   );
 
   return (
-    <div className="@container flex min-w-0 flex-col gap-[22px] text-sm">
-      {error && <ErrorNote error={error} />}
+    <div className={cx("@container flex min-w-0 flex-col text-sm", phone ? "gap-3" : "gap-[22px]")}>
+      {!phone && <ErrorNote error={error} />}
       <FormSection label="For">
         <Segmented<LimitFor>
+          touch={phone}
           label="For"
           value={kind}
           disabled={editing}
@@ -108,26 +113,26 @@ export function LimitEditor({
 
       {group ? (
         <>
-          <FormSection label="Group name">
+          <FormSection card={phone} label="Group name">
             <input
               value={d.label}
               onChange={(e) => setD({ ...d, label: e.target.value })}
               placeholder="e.g. Social media"
               maxLength={60}
               required
-              className={cx(FIELD, "w-full")}
+              className={cx(FIELD, "w-full", phone && "min-h-12")}
               aria-label="Group name"
             />
           </FormSection>
-          <FormSection label="First app or website">
+          <FormSection card={phone} label="First app or website">
             {!editing && (
               <div className="mb-2">
-                <Segmented<TargetType> label="First member is a" value={d.targetType} onChange={setTarget} options={TARGET_OPTIONS} />
+                <Segmented<TargetType> touch={phone} label="First member is a" value={d.targetType} onChange={setTarget} options={TARGET_OPTIONS} />
               </div>
             )}
             {picker}
           </FormSection>
-          <FormSection label="Also in the group">
+          <FormSection card={phone} label="Also in the group">
             <GroupEditor
               members={d.members}
               options={[
@@ -139,24 +144,37 @@ export function LimitEditor({
           </FormSection>
         </>
       ) : (
-        <FormSection label={d.targetType === "app" ? "App" : "Website"}>{picker}</FormSection>
+        <FormSection card={phone} label={d.targetType === "app" ? "App" : "Website"}>{picker}</FormSection>
       )}
 
-      <FormSection label="How much">
+      <FormSection card={phone} label="How much">
         <AmountPicker d={d} onChange={setD} />
       </FormSection>
 
-      <FormSection label="When it's reached">
-        <div role="radiogroup" aria-label="When it's reached" className="flex flex-col gap-2">
-          {ACTIONS.map((a) => (
-            <OptionCard key={a.value} name={`${radios}-action`} checked={d.action === a.value} onChange={() => setD({ ...d, action: a.value })} title={a.label}>
-              {d.targetType === "app" ? a.appDesc : a.siteDesc}
-            </OptionCard>
-          ))}
-        </div>
-        <label className="mt-3 flex items-center gap-2 text-[13px] text-muted">
+      <FormSection card={phone} label="When it's reached">
+        {phone ? (
+          <>
+            <Segmented<LimitAction>
+              touch
+              label="When it's reached"
+              value={d.action}
+              onChange={(action) => setD({ ...d, action })}
+              options={ACTIONS}
+            />
+            <p className="mt-2 text-xs leading-relaxed text-muted">{d.targetType === "app" ? action.appDesc : action.siteDesc}</p>
+          </>
+        ) : (
+          <div role="radiogroup" aria-label="When it's reached" className="flex flex-col gap-2">
+            {ACTIONS.map((a) => (
+              <OptionCard key={a.value} name={`${radios}-action`} checked={d.action === a.value} onChange={() => setD({ ...d, action: a.value })} title={a.label}>
+                {d.targetType === "app" ? a.appDesc : a.siteDesc}
+              </OptionCard>
+            ))}
+          </div>
+        )}
+        <label className={cx("mt-3 flex items-center gap-2 text-[13px] text-muted", phone && "justify-between")}>
           Warn me at
-          <select value={d.warnPct} onChange={(e) => setD({ ...d, warnPct: Number(e.target.value) })} className={cx(FIELD, "h-[34px] w-auto")}>
+          <select value={d.warnPct} onChange={(e) => setD({ ...d, warnPct: Number(e.target.value) })} className={cx(FIELD, "w-auto", phone ? "min-h-12" : "h-[34px]")}>
             {[50, 75, 80, 90].map((p) => (
               <option key={p} value={p}>
                 {p}%
@@ -167,16 +185,20 @@ export function LimitEditor({
       </FormSection>
 
       {canReach && (
-        <FormSection label="Counts usage on">
+        <FormSection card={phone} label="Counts usage on">
           <ReachPicker d={d} onChange={setD} />
         </FormSection>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={save}>
+      {/* Phones: the error sits by Save, which is where the person is looking. */}
+      {phone && <ErrorNote error={error} />}
+      <div className={cx("flex gap-2", phone ? "flex-col" : "flex-wrap")}>
+        <Button size={phone ? "touch" : "md"} variant="primary" onClick={save}>
           {editing ? "Save changes" : "Add limit"}
         </Button>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button size={phone ? "touch" : "md"} onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
     </div>
   );
@@ -184,9 +206,11 @@ export function LimitEditor({
 
 /** Whether time on this device only, or on all synced devices, counts. */
 function ReachPicker({ d, onChange }: { d: Draft; onChange: (d: Draft) => void }) {
+  const phone = usePhoneLayout();
   return (
     <>
       <Segmented<LimitReach>
+        touch={phone}
         label="Counts usage on"
         value={d.reach}
         onChange={(reach) => onChange({ ...d, reach })}

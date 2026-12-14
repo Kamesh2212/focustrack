@@ -1,4 +1,5 @@
 import { fmtDuration } from "../../lib/format";
+import { usePhoneLayout } from "../../lib/nav";
 import type { LimitPeriod } from "../../lib/types";
 import { Segmented, cx } from "../ui";
 import { FIELD, PRESETS, WEEKDAYS, type Draft } from "./limit";
@@ -22,10 +23,13 @@ function switchPeriod(d: Draft, period: LimitPeriod): Draft {
 export function AmountPicker({ d, onChange }: { d: Draft; onChange: (d: Draft) => void }) {
   const limitSecs = d.hours * 3600 + d.minutes * 60;
   const maxHours = d.period === "week" ? 167 : 23;
+  const phone = usePhoneLayout();
+  const field = cx(FIELD, phone ? "min-h-12 w-full min-w-0" : "w-16");
   return (
     <div className="text-sm">
       <div className="flex flex-wrap items-center gap-3">
         <Segmented<LimitPeriod>
+          touch={phone}
           label="Period"
           value={d.period}
           onChange={(period) => onChange(switchPeriod(d, period))}
@@ -34,20 +38,20 @@ export function AmountPicker({ d, onChange }: { d: Draft; onChange: (d: Draft) =
             { value: "week", label: "Per week" },
           ]}
         />
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-1.5 text-[13px] text-muted">
+        <div className={cx("flex items-center gap-3", phone && "w-full")}>
+          <label className={cx("flex items-center gap-1.5 text-[13px] text-muted", phone && "flex-1")}>
             <input
               type="number"
               min={0}
               max={maxHours}
               value={d.hours}
               onChange={(e) => onChange({ ...d, hours: Math.max(0, Math.min(maxHours, Number(e.target.value) || 0)) })}
-              className={cx(FIELD, "w-16")}
+              className={field}
               aria-label="Hours"
             />
             h
           </label>
-          <label className="flex items-center gap-1.5 text-[13px] text-muted">
+          <label className={cx("flex items-center gap-1.5 text-[13px] text-muted", phone && "flex-1")}>
             <input
               type="number"
               min={0}
@@ -55,7 +59,7 @@ export function AmountPicker({ d, onChange }: { d: Draft; onChange: (d: Draft) =
               step={5}
               value={d.minutes}
               onChange={(e) => onChange({ ...d, minutes: Math.max(0, Math.min(59, Number(e.target.value) || 0)) })}
-              className={cx(FIELD, "w-16")}
+              className={field}
               aria-label="Minutes"
             />
             m
@@ -71,7 +75,8 @@ export function AmountPicker({ d, onChange }: { d: Draft; onChange: (d: Draft) =
             aria-pressed={limitSecs === m * 60}
             onClick={() => onChange({ ...d, hours: Math.floor(m / 60), minutes: m % 60 })}
             className={cx(
-              "h-8 rounded-full border px-3 text-xs transition-colors",
+              "rounded-full border transition-colors",
+              phone ? "h-11 px-3.5 text-[13px]" : "h-8 px-3 text-xs",
               limitSecs === m * 60
                 ? "border-transparent bg-focus-soft font-semibold text-focus-ink"
                 : "border-line-strong text-muted hover:text-ink",
@@ -89,9 +94,11 @@ export function AmountPicker({ d, onChange }: { d: Draft; onChange: (d: Draft) =
 /** #31: some weekdays can have their own limit (none at all on school days, more at the weekend). */
 function DayPlan({ d, usual, onChange }: { d: Draft; usual: number; onChange: (dayMins: (number | null)[]) => void }) {
   const anySet = d.dayMins.some((m) => m !== null);
+  const phone = usePhoneLayout();
   return (
     <div className="mt-3">
-      <div className="grid grid-cols-7 gap-1 @md:gap-1.5">
+      {/* Phones: two rows, so each box is wide enough to tap. */}
+      <div className={cx("grid", phone ? "grid-cols-4 gap-2" : "grid-cols-7 gap-1 @md:gap-1.5")}>
         {WEEKDAYS.map((name, i) => (
           <label key={name} className="flex min-w-0 flex-col items-center gap-1 text-[11px] text-muted">
             {name}
@@ -109,7 +116,8 @@ function DayPlan({ d, usual, onChange }: { d: Draft; usual: number; onChange: (d
                 onChange(next);
               }}
               className={cx(
-                "tabular h-[38px] w-full min-w-0 rounded-[10px] border bg-sunken px-0.5 text-center text-sm text-ink [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+                "tabular w-full min-w-0 rounded-[10px] border bg-sunken px-0.5 text-center text-sm text-ink [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+                phone ? "h-11" : "h-[38px]",
                 d.dayMins[i] !== null && d.dayMins[i] !== undefined ? "border-focus" : "border-line-strong",
               )}
               aria-label={`${name} limit in minutes`}
@@ -120,7 +128,7 @@ function DayPlan({ d, usual, onChange }: { d: Draft; usual: number; onChange: (d
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
         <span>Leave a day blank to use the usual limit. 0 blocks it all day.</span>
         {anySet && (
-          <button type="button" onClick={() => onChange(Array(7).fill(null))} className="text-focus-ink hover:underline">
+          <button type="button" onClick={() => onChange(Array(7).fill(null))} className={cx("text-focus-ink hover:underline", phone && "min-h-11")}>
             Clear days
           </button>
         )}

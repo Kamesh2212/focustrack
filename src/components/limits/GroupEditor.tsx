@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AppWindow, Globe, X } from "lucide-react";
+import { usePhoneLayout } from "../../lib/nav";
 import type { LimitMember } from "../../lib/types";
 import { Button, cx } from "../ui";
 import { FIELD, memberFromText, memberLabel } from "./limit";
@@ -20,6 +21,7 @@ export function GroupEditor({
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const phone = usePhoneLayout();
   const has = (m: LimitMember) => members.some((x) => x.kind === m.kind && x.key === m.key);
   const add = (m: LimitMember | null) => {
     setError(null);
@@ -33,18 +35,24 @@ export function GroupEditor({
   return (
     <div className="text-sm">
       {members.length > 0 && (
-        <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="In this group">
+        <ul className={cx("mb-2 flex", phone ? "flex-col" : "flex-wrap gap-1.5")} aria-label="In this group">
           {members.map((m) => (
-            <li key={`${m.kind}:${m.key}`} className="flex h-[30px] min-w-0 items-center gap-1.5 rounded-full bg-line pl-3 pr-1.5 text-[13px]">
+            <li
+              key={`${m.kind}:${m.key}`}
+              className={cx("flex min-w-0 items-center", phone ? "min-h-[52px] gap-3" : "h-[30px] gap-1.5 rounded-full bg-line pl-3 pr-1.5 text-[13px]")}
+            >
               {m.kind === "app" ? <AppWindow size={12} className="shrink-0 text-muted" /> : <Globe size={12} className="shrink-0 text-muted" />}
-              <span className="truncate">{memberLabel(m)}</span>
+              <span className={phone ? "min-w-0 flex-1 break-all" : "truncate"}>{memberLabel(m)}</span>
               <button
                 type="button"
                 onClick={() => onChange(members.filter((x) => x !== m))}
-                className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-muted hover:bg-line-strong hover:text-ink"
+                className={cx(
+                  "grid shrink-0 place-items-center text-muted hover:bg-line-strong hover:text-ink",
+                  phone ? "h-11 w-11 rounded-[14px] border border-line-strong" : "h-[22px] w-[22px] rounded-full",
+                )}
                 aria-label={`Remove ${memberLabel(m)} from the group`}
               >
-                <X size={12} />
+                <X size={phone ? 20 : 12} />
               </button>
             </li>
           ))}
@@ -58,7 +66,7 @@ export function GroupEditor({
               const o = choices.find((c) => `${c.kind}:${c.key}` === e.target.value);
               if (o) add({ kind: o.kind, key: o.key });
             }}
-            className={cx(FIELD, "w-full")}
+            className={cx(FIELD, "w-full", phone && "min-h-12")}
             aria-label="Add an app or website you've used"
           >
             <option value="">Add one you&apos;ve used…</option>
@@ -89,10 +97,10 @@ export function GroupEditor({
               }
             }}
             placeholder="or type: tiktok.com, discord.exe"
-            className={cx(FIELD, "min-w-0 flex-1")}
+            className={cx(FIELD, "min-w-0 flex-1", phone && "min-h-12")}
             aria-label="Add an app or website by name"
           />
-          <Button onClick={() => add(memberFromText(text))} disabled={!text.trim()}>
+          <Button size={phone ? "touch" : "md"} onClick={() => add(memberFromText(text))} disabled={!text.trim()}>
             Add
           </Button>
         </div>

@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { api } from "../../lib/api";
 import { isPhone, usePlatform } from "../../lib/platform";
 import { usePhoneLayout } from "../../lib/nav";
-import { useLoad } from "../../lib/hooks";
+import { useBackToClose, useLoad } from "../../lib/hooks";
 import type { LimitStatus } from "../../lib/types";
 import { Button, Card, Dialog, Empty, ErrorNote } from "../ui";
 import { LimitEditor } from "../limits/LimitEditor";
@@ -31,10 +31,17 @@ export function LimitsCard() {
   const limits = data ?? [];
 
   const phone = isPhone(usePlatform());
-  // Phones can't see websites (only block them): apps first.
-  const openNew = () => setEditor({ draft: emptyDraft(phone ? "app" : "website"), key: Date.now() });
-  const openEdit = (l: LimitStatus) => setEditor({ key: Date.now(), draft: draftFrom(l) });
   const layout = usePhoneLayout();
+  // Phones: Back closes the editor, not the page.
+  const back = useBackToClose(() => setEditor(null));
+  const open = (draft: Draft) => {
+    if (layout) back.show();
+    setEditor({ draft, key: Date.now() });
+  };
+  const close = () => (layout ? back.back() : setEditor(null));
+  // Phones can't see websites (only block them): apps first.
+  const openNew = () => open(emptyDraft(phone ? "app" : "website"));
+  const openEdit = (l: LimitStatus) => open(draftFrom(l));
 
   return (
     <Card
@@ -76,14 +83,14 @@ export function LimitsCard() {
         </div>
       )}
       {editor && (
-        <Dialog title={editor.draft.targetId === null ? "New limit" : "Edit limit"} onClose={() => setEditor(null)}>
+        <Dialog title={editor.draft.targetId === null ? "New limit" : "Edit limit"} full onClose={close}>
           <LimitEditor
             key={editor.key}
             initial={editor.draft}
             existing={limits}
-            onCancel={() => setEditor(null)}
+            onCancel={close}
             onDone={() => {
-              setEditor(null);
+              close();
               reload();
             }}
           />

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { api } from "../../lib/api";
-import { useLoad } from "../../lib/hooks";
+import { useBackToClose, useLoad } from "../../lib/hooks";
 import { usePhoneLayout } from "../../lib/nav";
 import type { EndEarly, Profile } from "../../lib/types";
 import { Button, Card, Dialog, ErrorNote, cx } from "../ui";
@@ -57,7 +57,7 @@ export function ProfileLine({ p, onOpen }: { p: Profile; onOpen: () => void }) {
 /** The profile editor in a dialog, titled with the profile's name, or "New profile". */
 export function ProfileDialog({ profile, onClose, onDone }: { profile: Profile; onClose: () => void; onDone: () => void }) {
   return (
-    <Dialog title={profile.id === null ? "New profile" : profile.name} onClose={onClose}>
+    <Dialog title={profile.id === null ? "New profile" : profile.name} full onClose={onClose}>
       <ProfileEditor initial={profile} onCancel={onClose} onDone={onDone} />
     </Dialog>
   );
@@ -67,8 +67,14 @@ export function ProfileDialog({ profile, onClose, onDone }: { profile: Profile; 
 export function ProfileTiles() {
   const { data, error, reload } = useLoad(() => api.profiles(), []);
   const [edit, setEdit] = useState<{ profile: Profile; key: number } | null>(null);
-  const open = (profile: Profile) => setEdit({ profile, key: Date.now() });
   const phone = usePhoneLayout();
+  // Phones: Back closes the editor, not the page.
+  const back = useBackToClose(() => setEdit(null));
+  const open = (profile: Profile) => {
+    if (phone) back.show();
+    setEdit({ profile, key: Date.now() });
+  };
+  const close = () => (phone ? back.back() : setEdit(null));
   const add = (
     <Button size={phone ? "touch" : undefined} onClick={() => open(newProfile())}>
       <Plus size={15} /> New profile
@@ -92,9 +98,9 @@ export function ProfileTiles() {
         <ProfileDialog
           key={edit.key}
           profile={edit.profile}
-          onClose={() => setEdit(null)}
+          onClose={close}
           onDone={() => {
-            setEdit(null);
+            close();
             reload();
           }}
         />

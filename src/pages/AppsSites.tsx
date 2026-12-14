@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import { api } from "../lib/api";
 import { daySecs, filterItems, limitFor, mergeItems, type Item, type Show } from "../lib/appsSites";
 import { addDays, rangeFor, today, type RangeKey } from "../lib/format";
-import { useLoad } from "../lib/hooks";
+import { useBackToClose, useLoad } from "../lib/hooks";
 import { usePhoneLayout } from "../lib/nav";
 import { isPhone, usePlatform } from "../lib/platform";
 import { Card, Dialog, ErrorNote, Segmented, cx } from "../components/ui";
@@ -56,6 +56,13 @@ export default function AppsSites() {
   const phone = usePhoneLayout();
   // No browser extension on a phone, so no website tracking of its own.
   const noExtension = isPhone(usePlatform());
+  // Phones: Back closes the limit editor and returns to the details.
+  const back = useBackToClose(() => setEditor(null));
+  const openEditor = (draft: Draft) => {
+    if (phone) back.show();
+    setEditor({ draft, key: Date.now() });
+  };
+  const closeEditor = () => (phone ? back.back() : setEditor(null));
 
   const items = useMemo(
     () => mergeItems(apps.data ?? [], sites.data ?? [], appSites.data ?? []),
@@ -103,8 +110,8 @@ export default function AppsSites() {
       order={order}
       several={several}
       onChanged={reload}
-      onEditLimit={() => limit && setEditor({ key: Date.now(), draft: draftFrom(limit) })}
-      onAddLimit={() => setEditor({ key: Date.now(), draft: { ...emptyDraft(selected.kind), targetId: selected.id } })}
+      onEditLimit={() => limit && openEditor(draftFrom(limit))}
+      onAddLimit={() => openEditor({ ...emptyDraft(selected.kind), targetId: selected.id })}
     />
   );
   const editorTitle =
@@ -116,9 +123,9 @@ export default function AppsSites() {
       key={editor.key}
       initial={editor.draft}
       existing={limits.data ?? []}
-      onCancel={() => setEditor(null)}
+      onCancel={closeEditor}
       onDone={() => {
-        setEditor(null);
+        closeEditor();
         limits.reload();
       }}
     />
@@ -222,7 +229,12 @@ export default function AppsSites() {
 
       {/* One sheet: the details, or the limit editor over them. */}
       {phone && (editor || selected) && (
-        <Dialog title={editor ? editorTitle : selected!.name} onClose={() => (editor ? setEditor(null) : setPicked(null))}>
+        <Dialog
+          key={editor ? "editor" : "details"}
+          full={!!editor}
+          title={editor ? editorTitle : selected!.name}
+          onClose={() => (editor ? closeEditor() : setPicked(null))}
+        >
           {editor ? limitEditor : details}
         </Dialog>
       )}
