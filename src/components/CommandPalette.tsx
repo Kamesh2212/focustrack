@@ -1,51 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Search } from "lucide-react";
-import { api } from "../lib/api";
-import { addDays, today } from "../lib/format";
 import { logged } from "../lib/logged";
-import { PLACES, openPage } from "../lib/nav";
-import { matchCommands, onPaletteRequest, type Command } from "../lib/commands";
-import { LENGTHS, quickPlan, usualProfile } from "../lib/session";
+import { PAGES, loadCommands, matchCommands, onPaletteRequest, type Command } from "../lib/commands";
 import { startSessionMusic } from "./FocusMusic";
 import { cx } from "./ui";
-
-const PAGES: Command[] = PLACES.flatMap((place) =>
-  place.tabs.map((t) => ({
-    id: `page:${t.id}`,
-    label: t.label,
-    hint: t.label === place.label ? place.label : `${place.label} page`,
-    run: () => openPage(t.id),
-  })),
-);
-
-/** Everything the palette offers: pages and actions now, apps, sites and limits once loaded. */
-async function loadCommands(): Promise<Command[]> {
-  const from = addDays(today(), -29);
-  const [apps, sites, limits, profiles] = await Promise.all([
-    api.apps(from, today()).catch(() => []),
-    api.websites(from, today()).catch(() => []),
-    api.limits().catch(() => []),
-    api.profiles().catch(() => []),
-  ]);
-  const work = profiles.find((p) => p.name === usualProfile("focus")) ?? profiles[0];
-  const starts: Command[] = LENGTHS.filter((l) => l.id === "25" || l.id === "50").map((l) => ({
-    id: `start:${l.id}`,
-    label: `Start a ${l.focusMins} min focus session`,
-    hint: "action",
-    run: async () => {
-      await api.startFocus(quickPlan("focus", l, work?.id ?? null));
-      startSessionMusic();
-      openPage("dashboard");
-    },
-  }));
-  return [
-    ...PAGES,
-    ...starts,
-    ...limits.map((l) => ({ id: `limit:${l.id}`, label: `Edit ${l.label ?? l.name} limit`, hint: "Guardrails", run: () => openPage("blocking") })),
-    ...apps.map((a) => ({ id: `app:${a.id}`, label: a.name, hint: "App · Insights", searchOnly: true, run: () => openPage("applications") })),
-    ...sites.map((w) => ({ id: `site:${w.id}`, label: w.domain, hint: "Website · Insights", searchOnly: true, run: () => openPage("applications") })),
-  ];
-}
 
 /** Ctrl K (#111): jump to any page, app or site, or run an action. */
 export function CommandPalette() {
@@ -91,7 +49,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const listId = useId();
 
   useEffect(() => {
-    loadCommands().then(setAll).catch(logged("Ctrl K: commands"));
+    loadCommands(startSessionMusic).then(setAll).catch(logged("Ctrl K: commands"));
   }, []);
 
   const shown = matchCommands(all, query);
