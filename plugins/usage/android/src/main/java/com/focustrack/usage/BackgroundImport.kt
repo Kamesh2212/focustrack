@@ -1,6 +1,13 @@
 package com.focustrack.usage
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -22,6 +29,8 @@ class BackgroundImport(ctx: Context, params: WorkerParameters) : Worker(ctx, par
         private const val PREFS = "focustrack_background"
         private const val WORK = "focustrack-usage-import"
         private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+        private const val BREAK_CHANNEL = "focustrack_break"
+        private const val BREAK_ID = 4203
 
         /** Implemented in Rust: `phone.rs`, `Java_com_focustrack_usage_BackgroundImport_run`. */
         @JvmStatic
@@ -50,10 +59,45 @@ class BackgroundImport(ctx: Context, params: WorkerParameters) : Worker(ctx, par
                 val out = JSONObject(run(dir, UsageReader.read(ctx, since, now).toString()))
                 if (out.optLong("nextSince", 0) > 0) prefs.edit().putLong("since", out.getLong("nextSince")).apply()
                 Log.i(TAG, "background import: $out")
+                out.optJSONObject("notice")?.let { notifyBreak(ctx, it.getString("title"), it.getString("body")) }
                 true
             } catch (e: Throwable) {
                 Log.w(TAG, "background import failed", e)
                 false
+            }
+        }
+
+        /** The break reminder (#152). Rust decides when; tapping it opens FocusTrack. */
+        private fun notifyBreak(ctx: Context, title: String, text: String) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(BREAK_CHANNEL) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(BREAK_CHANNEL, "Break reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        description = "When you've used your phone for a long time without a break"
+                    },
+                )
+            }
+            val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+                PendingIntent.getActivity(ctx, BREAK_ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            }
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, BREAK_CHANNEL) else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(ctx)
+            }
+            val n = b.setSmallIcon(R.drawable.focustrack_notify)
+                .setColor(ctx.getColor(R.color.focustrack_focus))
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            try {
+                nm.notify(BREAK_ID, n)
+            } catch (e: SecurityException) {
             }
         }
     }
