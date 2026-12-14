@@ -64,3 +64,39 @@ export function useNow(ms = 1000): number {
   }, [ms]);
   return now;
 }
+
+/**
+ * A full-screen view over a page that the phone's Back button closes. `show`
+ * adds a history entry and `back` returns through it; leaving the page some
+ * other way removes the entry, so Back never does nothing.
+ */
+export function useBackToClose(onClose: () => void) {
+  const open = useRef(false);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  useEffect(() => {
+    const onPop = () => {
+      if (!open.current) return;
+      open.current = false;
+      close.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      if (!open.current) return;
+      open.current = false;
+      const address = window.location.hash;
+      window.addEventListener("popstate", () => window.history.replaceState(null, "", address), { once: true });
+      window.history.back();
+    };
+  }, []);
+
+  return {
+    show() {
+      if (!open.current) window.history.pushState({ overlay: true }, "");
+      open.current = true;
+    },
+    back: () => window.history.back(),
+  };
+}

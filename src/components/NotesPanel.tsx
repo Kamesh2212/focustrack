@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { logged } from "../lib/logged";
 import { isPhone, usePlatform } from "../lib/platform";
+import type { SaveState } from "../lib/notes";
 import { Button, cx } from "./ui";
-
-export type SaveState = "saved" | "saving" | "unsaved" | "error";
 
 /** The note a running session writes to, kept so leaving Today and coming back finds it. */
 function sessionNoteId(key: string): number | null {
