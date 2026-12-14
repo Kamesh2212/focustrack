@@ -30,6 +30,7 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
   // An action that needs the stop phrase, waiting for it.
   const [pending, setPending] = useState<((phrase: string) => Promise<FocusFirstStatus>) | null>(null);
   const [phrase, setPhrase] = useState("");
+  const phone = usePhoneLayout();
 
   const run = async (action: (phrase?: string) => Promise<FocusFirstStatus>) => {
     setError(null);
@@ -52,7 +53,10 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
 
   if (!s) return null;
   const pct = s.targetSecs ? Math.min(100, (s.productiveSecs / s.targetSecs) * 100) : 0;
-  const field = cx(FIELD, "max-w-full");
+  const field = cx(FIELD, "max-w-full", phone && "min-h-11");
+  // Phones: every tick box and its label is a 44px target.
+  const tap = phone && "min-h-11";
+  const size = phone ? "touch" : undefined;
 
   return (
     <div className="flex flex-col gap-2">
@@ -95,7 +99,7 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
                 ))}
               </select>
             </label>
-            <label className="flex items-center gap-2">
+            <label className={cx("flex items-center gap-2", tap)}>
               <input type="checkbox" checked={s.config.weekdaysOnly} onChange={(e) => save({ weekdaysOnly: e.target.checked })} />
               Weekdays only
             </label>
@@ -105,11 +109,11 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
             <div className="text-sm">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="text-muted">Applies on</span>
-                <label className="flex items-center gap-1.5">
+                <label className={cx("flex items-center gap-1.5", tap)}>
                   <input type="radio" name="ff-devices" checked={s.config.devices.length === 0} onChange={() => save({ devices: [] })} />
                   All my devices
                 </label>
-                <label className="flex items-center gap-1.5">
+                <label className={cx("flex items-center gap-1.5", tap)}>
                   <input
                     type="radio"
                     name="ff-devices"
@@ -124,7 +128,7 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
                   {devices.data!.map((d) => {
                     const on = s.config.devices.includes(d.id);
                     return (
-                      <label key={d.id} className="flex items-center gap-1.5">
+                      <label key={d.id} className={cx("flex items-center gap-1.5", tap)}>
                         <input
                           type="checkbox"
                           checked={on}
@@ -149,7 +153,7 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
 
           {s.blocking && !pending && (
             <div>
-              <Button onClick={() => run((p) => api.skipFocusFirst(p ?? ""))}>Skip today</Button>
+              <Button size={size} onClick={() => run((p) => api.skipFocusFirst(p ?? ""))}>Skip today</Button>
             </div>
           )}
         </>
@@ -163,6 +167,7 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
           <input value={phrase} onChange={(e) => setPhrase(e.target.value)} className={cx(field, "mb-2 w-full")} aria-label="Confirmation phrase" autoFocus />
           <div className="flex gap-2">
             <Button
+              size={size}
               variant="danger"
               disabled={phrase.trim().toLowerCase() !== "i want to give up"}
               onClick={async () => {
@@ -179,7 +184,7 @@ export function FocusFirstRule({ onChange }: { onChange?: () => void }) {
             >
               Confirm
             </Button>
-            <Button onClick={() => setPending(null)}>Keep going</Button>
+            <Button size={size} onClick={() => setPending(null)}>Keep going</Button>
           </div>
         </div>
       )}

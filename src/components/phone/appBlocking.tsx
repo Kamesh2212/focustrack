@@ -73,18 +73,27 @@ export function XiaomiSteps() {
         </li>
       </ul>
       <div className="mt-2">
-        <Button onClick={() => api.openAppInfo().catch(logged("Phone: open app info"))}>Open App info</Button>
+        <Button size="touch" onClick={() => api.openAppInfo().catch(logged("Phone: open app info"))}>Open App info</Button>
       </div>
     </>
   );
 }
 
 /** Under the app blocking heading: a stopped blocker, help, and the disclosure. */
-export function AppBlockingDetails({ b, xiaomiTips = true }: { b: ReturnType<typeof useAppBlocking>; xiaomiTips?: boolean }) {
+export function AppBlockingDetails({
+  b,
+  xiaomiTips = true,
+  stoppedNote = true,
+}: {
+  b: ReturnType<typeof useAppBlocking>;
+  xiaomiTips?: boolean;
+  /** Off where the page already warns about a stopped blocker. */
+  stoppedNote?: boolean;
+}) {
   const { st, on, stopped, repairing, asking, tried, open, agree, cancel, repair } = b;
   return (
     <>
-      {stopped && (
+      {stoppedNote && stopped && (
         <div className="mt-3 rounded-lg bg-distraction-soft p-3 text-xs text-ink">
           <div className="mb-1 flex items-center gap-1.5 font-medium">
             <ShieldAlert size={14} /> Apps aren&apos;t being blocked right now
@@ -102,6 +111,7 @@ export function AppBlockingDetails({ b, xiaomiTips = true }: { b: ReturnType<typ
           </p>
           <div className="mt-2">
             <Button
+              size="touch"
               variant="primary"
               disabled={repairing}
               onClick={st?.canRepair ? repair : open}
@@ -129,7 +139,7 @@ export function AppBlockingDetails({ b, xiaomiTips = true }: { b: ReturnType<typ
             and turn on <b>Autostart</b> in App info, or the phone may switch the blocker off in the background.
           </p>
           <div className="mt-2">
-            <Button onClick={() => api.openAppInfo().catch(logged("Phone: open app info"))}>Open App info</Button>
+            <Button size="touch" onClick={() => api.openAppInfo().catch(logged("Phone: open app info"))}>Open App info</Button>
           </div>
         </div>
       )}

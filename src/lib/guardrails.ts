@@ -1,4 +1,5 @@
-import type { FocusFirstStatus, Schedule, ScheduleStatus } from "./types";
+import { fmtDuration } from "./format";
+import type { FocusFirstStatus, PauseConfig, Schedule, ScheduleStatus } from "./types";
 
 /** One stretch of blocking on the week strip, in hours of the day (0–24). */
 export interface Band {
@@ -100,4 +101,23 @@ export function rightNowText(focusFirst: FocusFirstStatus | null, schedules: Sch
   if (focusFirst?.blocking) return `Right now: Focus first is blocking ${focusFirst.profileName ?? "distractions"}`;
   if (schedules?.active) return `Right now: ${schedules.active.name} until ${schedules.active.until.slice(11, 16)}`;
   return "Right now: nothing is blocked";
+}
+
+/** The Rules rows on phones: each rule in a few words, empty while it loads. */
+export function focusFirstSummary(s: FocusFirstStatus | null): string {
+  if (!s) return "";
+  if (!s.config.enabled) return "Off";
+  return `${fmtDuration(s.targetSecs)} productive first · ${s.config.weekdaysOnly ? "weekdays" : "every day"}`;
+}
+
+export function schedulesSummary(s: ScheduleStatus | null): string {
+  if (!s) return "";
+  if (s.schedules.length === 0) return "None yet";
+  const on = s.schedules.filter((x) => x.enabled);
+  return on.length ? on.map((x) => `${x.name} ${x.start}–${x.end}`).join(", ") : "All off";
+}
+
+export function pauseSummary(c: PauseConfig | null): string {
+  if (!c) return "";
+  return c.enabled ? `${c.secs} s pause, then ${c.allowMins} min without` : "Off";
 }

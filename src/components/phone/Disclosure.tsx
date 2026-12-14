@@ -23,10 +23,10 @@ export function Disclosure({
       </div>
       {children}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button variant="primary" onClick={onAgree}>
+        <Button size="touch" variant="primary" onClick={onAgree}>
           {agree}
         </Button>
-        <Button onClick={onCancel}>Not now</Button>
+        <Button size="touch" onClick={onCancel}>Not now</Button>
       </div>
     </div>
   );

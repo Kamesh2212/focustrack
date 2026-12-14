@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Moon, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
-import { openPage } from "../lib/nav";
+import { openPage, usePhoneLayout } from "../lib/nav";
 import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import type { Schedule, ScheduleStatus } from "../lib/types";
@@ -35,6 +35,7 @@ export function SchedulesCard({ onChange }: { onChange?: () => void }) {
   const [editing, setEditing] = useState<{ index: number; draft: Schedule } | null>(null);
   // A change that needs the stop phrase, waiting for it.
   const [pending, setPending] = useState<Schedule[] | null>(null);
+  const phone = usePhoneLayout();
 
   const save = async (list: Schedule[], withPhrase?: string) => {
     setError(null);
@@ -57,22 +58,19 @@ export function SchedulesCard({ onChange }: { onChange?: () => void }) {
   if (!s) return null;
   const profileName = (uuid: string | null) => s.profiles.find((p) => p.uuid === uuid)?.name ?? "—";
 
+  const add = (
+    <div className={cx("flex gap-1.5", phone && "flex-wrap")}>
+      <Button size={phone ? "touch" : undefined} onClick={() => setEditing({ index: -1, draft: blank(s.profiles, "bedtime") })}>
+        <Moon size={15} /> Bedtime
+      </Button>
+      <Button size={phone ? "touch" : undefined} onClick={() => setEditing({ index: -1, draft: blank(s.profiles, "work") })}>
+        <Plus size={15} /> Schedule
+      </Button>
+    </div>
+  );
+
   return (
-    <Card
-      title="Schedules"
-      action={
-        !editing && (
-          <div className="flex gap-1.5">
-            <Button onClick={() => setEditing({ index: -1, draft: blank(s.profiles, "bedtime") })}>
-              <Moon size={15} /> Bedtime
-            </Button>
-            <Button onClick={() => setEditing({ index: -1, draft: blank(s.profiles, "work") })}>
-              <Plus size={15} /> Schedule
-            </Button>
-          </div>
-        )
-      }
-    >
+    <Card compact={phone} title="Schedules" action={!phone && !editing && add}>
       <ErrorNote error={error} />
 
       {s.schedules.length === 0 && !editing && <p className="text-sm text-muted">No schedules yet, such as bedtime or school hours.</p>}
@@ -113,6 +111,7 @@ export function SchedulesCard({ onChange }: { onChange?: () => void }) {
           }}
         />
       )}
+      {phone && !editing && <div className="mt-3">{add}</div>}
       <p className="mt-4 text-xs text-muted">Changing a schedule while it blocks takes the stop phrase.</p>
     </Card>
   );
@@ -134,11 +133,13 @@ function ScheduleRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const phone = usePhoneLayout();
+  const icon = cx("rounded-lg text-muted", phone ? "flex h-11 w-11 shrink-0 items-center justify-center" : "p-1.5");
   return (
     <li className={cx("flex items-center gap-2", !x.enabled && "opacity-50")}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm">{x.name}</span>
+          <span className={cx("text-sm", phone && "min-w-0 break-words")}>{x.name}</span>
           {activeUntil && (
             <span className="whitespace-nowrap rounded-full bg-distraction-soft px-2 py-0.5 text-[11px] text-distraction-ink">
               on until {activeUntil.slice(11, 16)}
@@ -149,14 +150,14 @@ function ScheduleRow({
           {x.start}–{x.end} · {daysText(x.days)} · {profileName}
         </div>
       </div>
-      <Toggle label={`${x.name} on`} checked={x.enabled} onChange={onToggle} />
-      <button type="button" onClick={onEdit} className="rounded-lg p-1.5 text-muted hover:bg-sunken hover:text-ink" aria-label={`Edit ${x.name}`}>
+      <Toggle touch={phone} label={`${x.name} on`} checked={x.enabled} onChange={onToggle} />
+      <button type="button" onClick={onEdit} className={cx(icon, "hover:bg-sunken hover:text-ink")} aria-label={`Edit ${x.name}`}>
         <Pencil size={14} />
       </button>
       <button
         type="button"
         onClick={onDelete}
-        className="rounded-lg p-1.5 text-muted hover:bg-distraction-soft hover:text-distraction-ink"
+        className={cx(icon, "hover:bg-distraction-soft hover:text-distraction-ink")}
         aria-label={`Delete ${x.name}`}
       >
         <Trash2 size={14} />

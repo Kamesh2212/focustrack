@@ -13,7 +13,7 @@ const LEVELS = [
   ["hard", "Hard"],
 ] as const;
 
-/** Solve a LeetCode problem to open something Focus first blocks. Computers only. */
+/** Solve a LeetCode problem to open something Focus first blocks. Set up on computers; phones only say so. */
 export function SolveToUnlockRule() {
   const platform = usePlatform();
   const { data: s, reload } = useLoad(() => api.unlock(), [], 15000);
@@ -22,7 +22,15 @@ export function SolveToUnlockRule() {
   const [pending, setPending] = useState<UnlockConfig | null>(null);
   const [phrase, setPhrase] = useState("");
   const field = cx(FIELD, "max-w-full");
-  if (!s || platform === null || isPhone(platform)) return null;
+  if (platform === null) return null;
+  if (isPhone(platform))
+    return (
+      <div>
+        <h3 className="text-sm font-medium">Solve to unlock</h3>
+        <p className="mt-1 text-xs text-muted">Set on your computer</p>
+      </div>
+    );
+  if (!s) return null;
   const c = s.config;
   const save = async (config: UnlockConfig, said?: string) => {
     setError(null);

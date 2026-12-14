@@ -74,7 +74,17 @@ export function DateInput({ value, onChange, max }: { value: string; onChange: (
   );
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ checked, onChange, label, touch }: { checked: boolean; onChange: (v: boolean) => void; label: string; touch?: boolean }) {
+  const track = cx("relative inline-flex shrink-0 items-center rounded-full transition-colors", touch ? "h-8 w-[52px]" : "h-6 w-10", checked ? "bg-focus" : "bg-line-strong");
+  const knob = (
+    <span
+      className={cx(
+        "inline-block rounded-full bg-white shadow-sm transition-transform",
+        touch ? "h-6 w-6" : "h-[18px] w-[18px]",
+        checked ? (touch ? "translate-x-6" : "translate-x-[19px]") : touch ? "translate-x-1" : "translate-x-[3px]",
+      )}
+    />
+  );
   return (
     <button
       type="button"
@@ -82,17 +92,10 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={cx(
-        "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors",
-        checked ? "bg-focus" : "bg-line-strong",
-      )}
+      // Phones: a 44px target around the 32px switch.
+      className={touch ? "inline-flex h-11 shrink-0 items-center" : track}
     >
-      <span
-        className={cx(
-          "inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform",
-          checked ? "translate-x-[19px]" : "translate-x-[3px]",
-        )}
-      />
+      {touch ? <span className={track}>{knob}</span> : knob}
     </button>
   );
 }

@@ -12,6 +12,7 @@ import { RuleHead } from "./guardrails/RuleHead";
  * The setting syncs to your other devices.
  */
 export function PauseRule() {
+  const phone = usePhoneLayout();
   const { data: c, reload } = useLoad(() => api.pauseConfig(), []);
   const [error, setError] = useState<string | null>(null);
   if (!c) return null;
@@ -24,7 +25,7 @@ export function PauseRule() {
       setError(String(e));
     }
   };
-  const field = cx(FIELD, "max-w-full");
+  const field = cx(FIELD, "max-w-full", phone && "min-h-11");
   return (
     <div className="flex flex-col gap-2">
       <RuleHead title="Pause before distractions" checked={c.enabled} onChange={(enabled) => save({ enabled })}>

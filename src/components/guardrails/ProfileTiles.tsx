@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
+import { usePhoneLayout } from "../../lib/nav";
 import type { EndEarly, Profile } from "../../lib/types";
 import { Button, Card, Dialog, ErrorNote, cx } from "../ui";
 import { ProfileEditor } from "../session/ProfileEditor";
@@ -35,6 +36,24 @@ export function ProfileTile({ p, onOpen }: { p: Profile; onOpen: () => void }) {
   );
 }
 
+/** Phones: one profile as a row. */
+export function ProfileLine({ p, onOpen }: { p: Profile; onOpen: () => void }) {
+  const what = [...p.categories, ...p.apps, ...p.sites].join(", ");
+  const ending = ENDING[p.endEarly];
+  return (
+    <button type="button" onClick={onOpen} className="flex min-h-[52px] w-full items-center gap-3 py-2.5 text-left">
+      <span className="min-w-0 flex-1">
+        <span className="block break-words text-sm">{p.name}</span>
+        <span className="line-clamp-2 break-words text-xs text-muted">
+          {p.mode === "allow_only" ? "Allow only" : "Blocks"}: {what || "Nothing yet"}
+        </span>
+        <span className={cx("block text-xs", ending.className)}>{ending.text}</span>
+      </span>
+      <ChevronRight size={18} aria-hidden className="shrink-0 text-muted" />
+    </button>
+  );
+}
+
 /** The profile editor in a dialog, titled with the profile's name, or "New profile". */
 export function ProfileDialog({ profile, onClose, onDone }: { profile: Profile; onClose: () => void; onDone: () => void }) {
   return (
@@ -49,20 +68,26 @@ export function ProfileTiles() {
   const { data, error, reload } = useLoad(() => api.profiles(), []);
   const [edit, setEdit] = useState<{ profile: Profile; key: number } | null>(null);
   const open = (profile: Profile) => setEdit({ profile, key: Date.now() });
+  const phone = usePhoneLayout();
+  const add = (
+    <Button size={phone ? "touch" : undefined} onClick={() => open(newProfile())}>
+      <Plus size={15} /> New profile
+    </Button>
+  );
 
   return (
-    <Card
-      title="Blocking profiles"
-      action={
-        <Button onClick={() => open(newProfile())}>
-          <Plus size={15} /> New profile
-        </Button>
-      }
-    >
+    <Card compact={phone} title="Blocking profiles" action={!phone && add}>
       <ErrorNote error={error} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {data?.map((p) => <ProfileTile key={p.id!} p={p} onOpen={() => open(p)} />)}
-      </div>
+      {phone ? (
+        <div className="flex flex-col">
+          {data?.map((p) => <ProfileLine key={p.id!} p={p} onOpen={() => open(p)} />)}
+          {add}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {data?.map((p) => <ProfileTile key={p.id!} p={p} onOpen={() => open(p)} />)}
+        </div>
+      )}
       {edit && (
         <ProfileDialog
           key={edit.key}

@@ -1,7 +1,7 @@
 import { ShieldAlert } from "lucide-react";
 import { api } from "../../lib/api";
 import type { AdminMode } from "../../lib/types";
-import { Button, Toggle } from "../ui";
+import { Button, Toggle, cx } from "../ui";
 import { SettingRow, SELECT, type BrowserLoad, type CardProps, type Run } from "./shared";
 
 /** Running as administrator, to block games that do. Windows only. */
@@ -54,6 +54,30 @@ function everyBrowserDesc(b: NonNullable<BrowserLoad["data"]>): string {
     : "On: blocked sites can't open in any browser, private windows included. Nothing is blocked right now.";
 }
 
+/** How many +15 minute extensions a day. In Settings on computers, on Guardrails on phones. */
+export function ExtensionsRow({ value, onChange, touch }: { value: number; onChange: (n: number) => void; touch?: boolean }) {
+  return (
+    <SettingRow
+      title="+15 min extensions a day"
+      desc="How often you can extend a limit that has blocked. None makes limits strict."
+      keywords="limit extensions override strict"
+    >
+      <select
+        aria-label="+15 min extensions a day"
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className={cx(SELECT, touch && "min-h-11")}
+      >
+        {[0, 1, 2, 3, 5].map((n) => (
+          <option key={n} value={n}>
+            {n === 0 ? "None (strict)" : `${n} a day`}
+          </option>
+        ))}
+      </select>
+    </SettingRow>
+  );
+}
+
 /** Limit extensions, administrator mode and blocking sites in every browser. Windows only. */
 export function BlockingRows({
   s,
@@ -64,24 +88,7 @@ export function BlockingRows({
   const b = browser.data;
   return (
     <>
-      <SettingRow
-        title="+15 min extensions a day"
-        desc="How often you can extend a limit that has blocked. None makes limits strict."
-        keywords="limit extensions override strict"
-      >
-        <select
-          aria-label="+15 min extensions a day"
-          value={s.overridesPerDay}
-          onChange={(e) => run(() => api.setOverridesPerDay(Number(e.target.value)))}
-          className={SELECT}
-        >
-          {[0, 1, 2, 3, 5].map((n) => (
-            <option key={n} value={n}>
-              {n === 0 ? "None (strict)" : `${n} a day`}
-            </option>
-          ))}
-        </select>
-      </SettingRow>
+      <ExtensionsRow value={s.overridesPerDay} onChange={(n) => run(() => api.setOverridesPerDay(n))} />
       <AdminModeRow admin={admin} run={run} />
       {b && (
         <SettingRow
