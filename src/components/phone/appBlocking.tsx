@@ -3,7 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { api } from "../../lib/api";
 import { logged } from "../../lib/logged";
 import { usePlatform } from "../../lib/platform";
-import { Button, Card } from "../ui";
+import { Button } from "../ui";
 import { Disclosure } from "./Disclosure";
 import { useOnReturn } from "./useOnReturn";
 
@@ -166,33 +166,5 @@ export function AppBlockingDetails({
         </Disclosure>
       )}
     </>
-  );
-}
-
-/** Settings card on phones. */
-export function PhoneBlockingCard() {
-  const b = useAppBlocking();
-  const { phone, on, stopped, asking, open, ask } = b;
-  if (!phone) return null;
-  return (
-    <Card title="App blocking on this phone">
-      <div className="text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="max-w-xl">
-            <div className={stopped ? "font-medium text-rose-600 dark:text-rose-400" : "font-medium"}>
-              {stopped ? "App blocking has stopped" : on ? "App blocking is on" : "App blocking is off"}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-500">
-              Blocks apps when their daily limit is used up, and the apps your focus session blocks. The phone app,
-              emergency calls and Settings are never blocked.
-            </div>
-          </div>
-          {!asking && (
-            <Button onClick={on ? open : ask}>{on ? "Manage" : "Turn on"}</Button>
-          )}
-        </div>
-        <AppBlockingDetails b={b} />
-      </div>
-    </Card>
   );
 }

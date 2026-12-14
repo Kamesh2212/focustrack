@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { Button, ConfirmButton, cx } from "../ui";
-import { SELECT, SettingRow } from "./shared";
+import { SELECT, SettingRow, TOUCH_SELECT } from "./shared";
 
 const RETENTION: { days: number | null; label: string }[] = [
   { days: null, label: "Forever" },
@@ -36,6 +36,7 @@ export function SyncDataRows({
   busy,
   run,
   initialPassword = "",
+  touch,
 }: {
   /** Days of synced history the server keeps (null: forever). */
   retention: number | null;
@@ -45,10 +46,15 @@ export function SyncDataRows({
   busy: string | null;
   run: SyncRun;
   initialPassword?: string;
+  /** Phones: 44px controls. */
+  touch?: boolean;
 }) {
   const [range, setRange] = useState("all");
   const [password, setPassword] = useState(initialPassword);
   const deleteRange = DELETE_RANGES.find((x) => x.value === range) ?? DELETE_RANGES[0];
+
+  const select = touch ? TOUCH_SELECT : SELECT;
+  const size = touch ? "touch" : undefined;
 
   return (
     <>
@@ -70,7 +76,7 @@ export function SyncDataRows({
                 : "Synced history is kept until you delete it.";
             });
           }}
-          className={SELECT}
+          className={select}
           aria-label="Keep synced history"
         >
           {RETENTION.map((r) => (
@@ -82,7 +88,7 @@ export function SyncDataRows({
       </SettingRow>
 
       <SettingRow title="Export synced data" desc="Download everything in your account, decrypted, as a JSON file." keywords="download backup json">
-        <Button disabled={!!busy} onClick={() => run("export", async () => `Saved to ${await api.syncExport()}`)}>
+        <Button size={size} disabled={!!busy} onClick={() => run("export", async () => `Saved to ${await api.syncExport()}`)}>
           {busy === "export" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export
         </Button>
       </SettingRow>
@@ -93,7 +99,7 @@ export function SyncDataRows({
         keywords="clear erase"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <select value={range} onChange={(e) => setRange(e.target.value)} className={SELECT} aria-label="What to delete">
+          <select value={range} onChange={(e) => setRange(e.target.value)} className={select} aria-label="What to delete">
             {DELETE_RANGES.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
@@ -101,6 +107,7 @@ export function SyncDataRows({
             ))}
           </select>
           <ConfirmButton
+              size={size}
             tone="danger"
             label="Delete…"
             confirmLabel="Delete from all devices"
@@ -126,11 +133,12 @@ export function SyncDataRows({
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Password"
             autoComplete="current-password"
-            className={cx(SELECT, "w-44 min-w-0 max-w-full")}
+            className={cx(select, "w-44 min-w-0 max-w-full")}
             aria-label="Password to delete the account"
           />
           {password && (
             <ConfirmButton
+              size={size}
               tone="danger"
               label="Delete account…"
               confirmLabel="Delete my account"

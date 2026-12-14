@@ -2,7 +2,6 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { logged } from "../../lib/logged";
 import { usePlatform } from "../../lib/platform";
-import { Button, Card } from "../ui";
 import { Disclosure } from "./Disclosure";
 import { useOnReturn } from "./useOnReturn";
 
@@ -53,31 +52,5 @@ export function SiteBlockingDetails({ v }: { v: ReturnType<typeof useSiteBlockin
         </Disclosure>
       )}
     </>
-  );
-}
-
-/** Settings card on phones. */
-export function PhoneSitesCard() {
-  const v = useSiteBlocking();
-  const { phone, s, asking, set, ask } = v;
-  if (!phone || !s) return null;
-  return (
-    <Card title="Website blocking on this phone">
-      <div className="text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="max-w-xl">
-            <div className="font-medium">
-              {s.enabled ? (s.running ? "Website blocking is on" : "Website blocking is starting…") : "Website blocking is off"}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-500">
-              Blocks the sites your focus session, Focus first or a used-up limit blocks, in every browser and app on this
-              phone.
-            </div>
-          </div>
-          {!asking && <Button onClick={() => (s.enabled ? set(false) : ask())}>{s.enabled ? "Turn off" : "Turn on"}</Button>}
-        </div>
-        <SiteBlockingDetails v={v} />
-      </div>
-    </Card>
   );
 }

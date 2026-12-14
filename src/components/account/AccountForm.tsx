@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronRight, Copy, KeyRound, Loader2 } from "lucide-react";
 import { api } from "../../lib/api";
+import { usePhoneLayout } from "../../lib/nav";
 import type { SyncStatus } from "../../lib/types";
 import { Button, ErrorNote, Segmented, cx } from "../ui";
 
@@ -36,7 +37,7 @@ export async function submitAccount(mode: AccountMode, f: AccountFields, calls: 
 }
 
 const INPUT =
-  "h-[38px] w-full min-w-0 rounded-[10px] border border-line-strong bg-sunken px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+  "w-full min-w-0 rounded-[10px] border border-line-strong bg-sunken px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return (
@@ -54,6 +55,8 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
 export function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  const phone = usePhoneLayout();
+  const size = phone ? "touch" : undefined;
   return (
     <div className="rounded-[14px] border border-distraction/40 bg-distraction-soft p-4">
       <div className="mb-1 flex items-center gap-2 font-medium text-distraction-ink">
@@ -67,18 +70,19 @@ export function RecoveryKey({ value, onDone }: { value: string; onDone: () => vo
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <code className="select-all break-all rounded-lg bg-canvas px-2 py-1.5 font-mono text-sm text-ink">{value}</code>
         <Button
+          size={size}
           onClick={() => {
             navigator.clipboard?.writeText(value).then(() => setCopied(true));
           }}
         >
-          <Copy size={14} /> {copied ? "Copied" : "Copy"}
+          <Copy size={14} /> {copied ? "Copied" : phone ? "Copy recovery key" : "Copy"}
         </Button>
       </div>
-      <label className="flex items-center gap-2 text-sm">
+      <label className={cx("flex items-center gap-2 text-sm", phone && "min-h-11")}>
         <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I&apos;ve saved my recovery key
       </label>
       <div className="mt-3">
-        <Button variant="primary" disabled={!saved} onClick={onDone}>
+        <Button size={size} variant="primary" disabled={!saved} onClick={onDone}>
           Done
         </Button>
       </div>
@@ -114,6 +118,9 @@ export function AccountForm({ status, onDone, onRecoveryKey, variant = "window",
   const [error, setError] = useState<string | null>(initial.error ?? null);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(initial.recoveryKey ?? null);
 
+  const phone = usePhoneLayout();
+  const input = cx(INPUT, phone ? "h-12" : "h-[38px]");
+
   if (recoveryKey) return <RecoveryKey value={recoveryKey} onDone={onDone} />;
 
   const submit = async () => {
@@ -140,7 +147,8 @@ export function AccountForm({ status, onDone, onRecoveryKey, variant = "window",
       }}
     >
       <Segmented
-        full
+        full={!phone}
+        touch={phone}
         label="Account"
         value={mode}
         onChange={(m) => {
@@ -153,7 +161,7 @@ export function AccountForm({ status, onDone, onRecoveryKey, variant = "window",
         ]}
       />
       <Field id={id("email")} label="Email">
-        <input id={id("email")} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} required />
+        <input id={id("email")} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={input} required />
       </Field>
       <Field id={id("password")} label="Password" hint={mode === "up" ? "at least 10 characters" : undefined}>
         <input
@@ -162,34 +170,32 @@ export function AccountForm({ status, onDone, onRecoveryKey, variant = "window",
           autoComplete={mode === "up" ? "new-password" : "current-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className={INPUT}
+          className={input}
           required
         />
       </Field>
       {mode === "up" && (
         <Field id={id("confirm")} label="Confirm password">
-          <input id={id("confirm")} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={INPUT} required />
+          <input id={id("confirm")} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={input} required />
         </Field>
       )}
       <Field id={id("name")} label="Name for this device">
-        <input id={id("name")} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={INPUT} required />
+        <input id={id("name")} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={input} required />
       </Field>
       <details className="group text-xs" open={initial.serverOpen}>
-        <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+        <summary className={cx(phone && "min-h-11", "inline-flex cursor-pointer list-none items-center gap-1 rounded text-muted hover:text-ink [&::-webkit-details-marker]:hidden")}>
           Server <ChevronRight size={12} aria-hidden="true" className="transition-transform group-open:rotate-90" />
         </summary>
         <label htmlFor={id("server")} className="sr-only">
           Server
         </label>
-        <input id={id("server")} value={server} onChange={(e) => setServer(e.target.value)} className={cx(INPUT, "mt-2 font-mono")} />
+        <input id={id("server")} value={server} onChange={(e) => setServer(e.target.value)} className={cx(input, "mt-2 font-mono")} />
         <p className="mt-1.5 leading-relaxed text-muted">
           FocusTrack&apos;s sync server is filled in. To use one you run yourself, enter its address: an <code>https://</code>{" "}
           address, or on your home network e.g. <code>http://192.168.1.20:8787</code>.
         </p>
       </details>
-      {variant === "window" && (
-        <p className="text-xs leading-relaxed text-muted">End-to-end encrypted. Your password unlocks your data; the server can&apos;t read it or reset it.</p>
-      )}
+      <p className="text-xs leading-relaxed text-muted">End-to-end encrypted. Your password unlocks your data; the server can&apos;t read it or reset it.</p>
       {error && (
         <div className="-mb-4">
           <ErrorNote error={error} />
@@ -198,7 +204,7 @@ export function AccountForm({ status, onDone, onRecoveryKey, variant = "window",
       <button
         type="submit"
         disabled={busy}
-        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-focus bg-focus px-4 text-[13px] font-semibold text-on-focus hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
+        className={cx(phone ? "h-[52px]" : "h-10", "inline-flex w-full items-center justify-center gap-2 rounded-xl border border-focus bg-focus px-4 text-[13px] font-semibold text-on-focus hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50")}
       >
         {busy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
         {busy ? (mode === "up" ? "Creating your encryption keys…" : "Signing in…") : mode === "up" ? "Create account" : "Sign in"}

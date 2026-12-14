@@ -312,6 +312,7 @@ const sync: SyncStatus = {
   pending: 0,
   otherDevices: 0,
 };
+if (phonePreview()) sync.deviceName = "Pixel 8";
 // Preview Account and sync signed in with ?signedin (signed out by default)
 if (new URLSearchParams(window.location.search).has("signedin"))
   Object.assign(sync, { signedIn: true, enabled: true, email: "you@example.com", server: "https://sync.example", state: "idle", lastSync: "2026-12-08 09:00:00", otherDevices: 2 });

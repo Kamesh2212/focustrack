@@ -156,11 +156,11 @@ export function UpdateRows() {
       }
     >
       {state === "available" && update ? (
-        <Button variant="primary" disabled={busy} onClick={() => install(update, setBusy, setError)}>
+        <Button size={phone ? "touch" : undefined} variant="primary" disabled={busy} onClick={() => install(update, setBusy, setError)}>
           <Download size={15} /> {busy ? "Updating…" : update.downloadUrl ? "Download" : "Update now"}
         </Button>
       ) : (
-        <Button disabled={state === "checking" || !isTauri} onClick={check}>
+        <Button size={phone ? "touch" : undefined} disabled={state === "checking" || !isTauri} onClick={check}>
           <RefreshCw size={15} className={state === "checking" ? "animate-spin" : undefined} />{" "}
           {state === "checking" ? "Checking…" : "Check now"}
         </Button>

@@ -3,21 +3,19 @@ import { UpdateRows } from "../components/Updates";
 import { api, isTauri } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import type { AdminMode, BrowserStatus, Settings as SettingsT, Theme } from "../lib/types";
-import { ErrorNote, Segmented } from "../components/ui";
+import { ErrorNote, Segmented, cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { SyncRows } from "../components/SyncSettings";
-import { PhoneAccessCard } from "../components/phone/usageAccess";
-import { PhoneBlockingCard } from "../components/phone/appBlocking";
-import { PhoneSitesCard } from "../components/phone/siteBlocking";
 import { isPhone, usePlatform } from "../lib/platform";
 import { AdminWarning } from "../components/settings/AdminWarning";
-import { BlockingRows } from "../components/settings/BlockingRows";
+import { PhoneBlockingRows, PhoneSiteRows, PhoneTrackingRows } from "../components/settings/PhoneRows";
+import { BlockingRows, ExtensionsRow } from "../components/settings/BlockingRows";
 import { BrowserRows } from "../components/settings/BrowserRows";
 import { NotificationRows } from "../components/settings/NotificationRows";
 import { PrivacyNote, PrivacyRows } from "../components/settings/PrivacyRows";
 import { SettingsNav } from "../components/settings/SettingsNav";
 import { TrackingRows } from "../components/settings/TrackingRows";
-import { SettingBlock, SettingRow, SettingsGroup, SettingsSearch, type BrowserLoad, type Run } from "../components/settings/shared";
+import { SettingRow, SettingsGroup, SettingsSearch, type BrowserLoad, type Run } from "../components/settings/shared";
 
 /** The groups, in order: they drive both the section nav and the page. */
 export const GROUPS = [
@@ -81,70 +79,47 @@ export function SettingsBody({ s, run, phone, admin, browser, onThemeChange, top
   };
 
   return (
-    <div className="flex flex-wrap items-start gap-8">
+    <div className={cx("flex flex-wrap items-start", phone ? "gap-3" : "gap-8")}>
       <SettingsNav groups={visible} current={current} onPick={pick} query={query} onQuery={setQuery} />
-      <div ref={column} className="flex min-w-0 flex-[999_1_560px] flex-col gap-7">
+      <div ref={column} className={cx("flex min-w-0 flex-[999_1_560px] flex-col", phone ? "gap-3" : "gap-7")}>
         {!phone && <AdminWarning admin={admin} run={run} />}
         {top}
         <SettingsSearch.Provider value={query}>
-          <SettingsGroup
-            id="tracking"
-            title="Tracking"
-            before={
-              phone && (
-                <SettingBlock title="Phone screen time" keywords="usage access permission tracking">
-                  <PhoneAccessCard />
-                </SettingBlock>
-              )
-            }
-          >
-            {!phone && <TrackingRows s={s} run={run} />}
+          <SettingsGroup id="tracking" title="Tracking">
+            {phone ? <PhoneTrackingRows run={run} /> : <TrackingRows s={s} run={run} />}
           </SettingsGroup>
 
-          <SettingsGroup
-            id="blocking"
-            title="Blocking"
-            before={
-              phone && (
-                <SettingBlock title="App blocking on this phone" keywords="accessibility block apps">
-                  <PhoneBlockingCard />
-                </SettingBlock>
-              )
-            }
-          >
-            {!phone && <BlockingRows s={s} run={run} admin={admin} browser={browser} />}
+          <SettingsGroup id="blocking" title="Blocking">
+            {phone ? (
+              <PhoneBlockingRows>
+                <ExtensionsRow touch value={s.overridesPerDay} onChange={(n) => run(() => api.setOverridesPerDay(n))} />
+              </PhoneBlockingRows>
+            ) : (
+              <BlockingRows s={s} run={run} admin={admin} browser={browser} />
+            )}
           </SettingsGroup>
 
           <SettingsGroup id="notifications" title="Notifications">
             <NotificationRows s={s} run={run} phone={phone} />
           </SettingsGroup>
 
-          <SettingsGroup
-            id="browsers"
-            title="Browsers and websites"
-            before={
-              phone && (
-                <SettingBlock title="Website blocking on this phone" keywords="sites browser block">
-                  <PhoneSitesCard />
-                </SettingBlock>
-              )
-            }
-          >
-            {!phone && <BrowserRows s={s} run={run} browser={browser} />}
+          <SettingsGroup id="browsers" title={phone ? "Websites" : "Browsers and websites"}>
+            {phone ? <PhoneSiteRows /> : <BrowserRows s={s} run={run} browser={browser} />}
           </SettingsGroup>
 
           <SettingsGroup id="sync" title="Account and sync">
             <SyncRows />
           </SettingsGroup>
 
-          <SettingsGroup id="privacy" title="Privacy and data" before={!query && <PrivacyNote />}>
+          <SettingsGroup id="privacy" title="Privacy and data" before={!query && <PrivacyNote phone={phone} />}>
             <PrivacyRows s={s} run={run} />
           </SettingsGroup>
 
           <SettingsGroup id="appearance" title="Appearance">
-            <SettingRow title="Theme" desc="Follows Windows unless you pick one." keywords="dark light mode colour color">
+            <SettingRow title="Theme" desc={`Follows ${phone ? "your phone" : "Windows"} unless you pick one.`} keywords="dark light mode colour color">
               <Segmented<Theme>
                 label="Theme"
+                touch={phone}
                 value={s.theme}
                 onChange={(t) => {
                   onThemeChange(t);

@@ -1,7 +1,7 @@
 import { Bell } from "lucide-react";
 import { api } from "../../lib/api";
 import { Button, Toggle } from "../ui";
-import { SettingRow, SELECT, type CardProps } from "./shared";
+import { SettingRow, SELECT, TOUCH_SELECT, type CardProps } from "./shared";
 
 const BREAK_OPTIONS = [0, 45, 60, 90, 120, 180];
 
@@ -18,13 +18,13 @@ export function NotificationRows({ s, run, phone }: CardProps & { phone: boolean
         }
         keywords="alerts toast"
       >
-        <Toggle label={phone ? "Notifications" : "Desktop notifications"} checked={s.notificationsEnabled} onChange={(on) => run(() => api.setNotificationsEnabled(on))} />
+        <Toggle touch={phone} label={phone ? "Notifications" : "Desktop notifications"} checked={s.notificationsEnabled} onChange={(on) => run(() => api.setNotificationsEnabled(on))} />
       </SettingRow>
       <SettingRow
         title="Motivational quotes"
         desc="A short quote on the blocked page and with blocked-app notifications."
       >
-        <Toggle label="Motivational quotes" checked={s.showQuotes} onChange={(on) => run(() => api.setShowQuotes(on))} />
+        <Toggle touch={phone} label="Motivational quotes" checked={s.showQuotes} onChange={(on) => run(() => api.setShowQuotes(on))} />
       </SettingRow>
       {!phone && (
       <SettingRow
@@ -56,7 +56,7 @@ export function NotificationRows({ s, run, phone }: CardProps & { phone: boolean
           aria-label="Goal reminder"
           value={s.goalReminder}
           onChange={(e) => run(() => api.setGoalReminder(e.target.value))}
-          className={SELECT}
+          className={phone ? TOUCH_SELECT : SELECT}
         >
           <option value="">Off</option>
           {["17:00", "18:00", "19:00", "20:00", "21:00", "22:00"].map((t) => (
@@ -70,7 +70,7 @@ export function NotificationRows({ s, run, phone }: CardProps & { phone: boolean
         title="Test notification"
         desc={phone ? "Do Not Disturb can hide them." : "Focus Assist or Do Not Disturb can hide them."}
       >
-        <Button onClick={() => run(() => api.testNotification(), "Test notification sent.")}>
+        <Button size={phone ? "touch" : undefined} onClick={() => run(() => api.testNotification(), "Test notification sent.")}>
           <Bell size={15} /> Send test
         </Button>
       </SettingRow>

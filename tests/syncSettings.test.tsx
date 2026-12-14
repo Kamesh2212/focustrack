@@ -141,11 +141,17 @@ describe("account and sync, signed out", () => {
     expect(html).not.toContain('type="password"');
   });
 
-  it("keeps the form inline on a phone", () => {
-    const html = render({ s: signedOut, phone: true });
-    expect(html).not.toContain("Sign in or create account");
-    expect(html).toContain('type="password"');
-    expect(html).toContain('role="group" aria-label="Account"');
+  it("offers sign-in as a row on a phone, and the form on its own screen", () => {
+    const row = render({ s: signedOut, phone: true });
+    expect(row).not.toContain("Sign in or create account");
+    expect(row).not.toContain('type="password"');
+    expect(titles(row)).toEqual(["Sync your devices"]);
+    expect(row).toContain(">Sign in</button>");
+    const screen = render({ s: signedOut, phone: true, initial: { signIn: true } });
+    expect(screen).toContain('role="dialog"');
+    expect(screen).toContain("Sync your devices");
+    expect(screen).toContain('type="password"');
+    expect(screen).toContain('role="group" aria-label="Account"');
   });
 
   it("uses only design tokens, no legacy colour classes", () => {
