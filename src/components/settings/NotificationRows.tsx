@@ -13,7 +13,7 @@ export function NotificationRows({ s, run, phone }: CardProps & { phone: boolean
         title={phone ? "Notifications" : "Desktop notifications"}
         desc={
           phone
-            ? "Limit warnings, limits reached and goal reminders, as phone notifications."
+            ? "Limit warnings, limits reached, break and goal reminders, as phone notifications."
             : "Limit warnings, limits reached and break reminders."
         }
         keywords="alerts toast"
@@ -35,13 +35,12 @@ export function NotificationRows({ s, run, phone }: CardProps & { phone: boolean
         <Toggle label="Timers in the Windows media card" checked={s.mediaCard} onChange={(on) => run(() => api.setMediaCard(on))} />
       </SettingRow>
       )}
-      {!phone && (
       <SettingRow title="Break reminder" desc="After this much continuous use. A 5-minute break resets it.">
         <select
           aria-label="Break reminder"
           value={s.breakReminderMins}
           onChange={(e) => run(() => api.setBreakReminder(Number(e.target.value)))}
-          className={SELECT}
+          className={phone ? TOUCH_SELECT : SELECT}
         >
           {BREAK_OPTIONS.map((m) => (
             <option key={m} value={m}>
@@ -50,7 +49,6 @@ export function NotificationRows({ s, run, phone }: CardProps & { phone: boolean
           ))}
         </select>
       </SettingRow>
-      )}
       <SettingRow title="Goal reminder" desc="Once a day, about goals not done yet.">
         <select
           aria-label="Goal reminder"
