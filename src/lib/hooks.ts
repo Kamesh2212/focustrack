@@ -70,6 +70,13 @@ export function useNow(ms = 1000): number {
  * adds a history entry and `back` returns through it; leaving the page some
  * other way removes the entry, so Back never does nothing.
  */
+/** Removes a view's history entry without going back to the address under it. */
+function dropEntry() {
+  const address = window.location.hash;
+  window.addEventListener("popstate", () => window.history.replaceState(null, "", address), { once: true });
+  window.history.back();
+}
+
 export function useBackToClose(onClose: () => void) {
   const open = useRef(false);
   const close = useRef(onClose);
@@ -86,9 +93,7 @@ export function useBackToClose(onClose: () => void) {
       window.removeEventListener("popstate", onPop);
       if (!open.current) return;
       open.current = false;
-      const address = window.location.hash;
-      window.addEventListener("popstate", () => window.history.replaceState(null, "", address), { once: true });
-      window.history.back();
+      dropEntry();
     };
   }, []);
 
@@ -98,5 +103,12 @@ export function useBackToClose(onClose: () => void) {
       open.current = true;
     },
     back: () => window.history.back(),
+    /** Closes the view and stays on whatever page is open by now. */
+    leave() {
+      if (!open.current) return;
+      open.current = false;
+      dropEntry();
+      close.current();
+    },
   };
 }

@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Search } from "lucide-react";
-import { logged } from "../lib/logged";
-import { PAGES, loadCommands, matchCommands, onPaletteRequest, type Command } from "../lib/commands";
-import { startSessionMusic } from "./FocusMusic";
+import { matchCommands, onPaletteRequest } from "../lib/commands";
 import { cx } from "./ui";
+import { useCommands } from "./useCommands";
 
 /** Ctrl K (#111): jump to any page, app or site, or run an action. */
 export function CommandPalette() {
@@ -42,30 +41,10 @@ export function CommandPalette() {
 /** Mounted only while open, so each opening starts with an empty search. */
 function Palette({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
-  const [all, setAll] = useState<Command[]>(PAGES);
   const [active, setActive] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const listId = useId();
-
-  useEffect(() => {
-    loadCommands(startSessionMusic).then(setAll).catch(logged("Ctrl K: commands"));
-  }, []);
-
+  const { all, error, pick } = useCommands(onClose);
   const shown = matchCommands(all, query);
-  const pick = async (c: Command | undefined) => {
-    if (!c || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await c.run();
-      onClose();
-    } catch (e) {
-      setError(String(e).replace(/^Error: /, ""));
-    } finally {
-      setBusy(false);
-    }
-  };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();

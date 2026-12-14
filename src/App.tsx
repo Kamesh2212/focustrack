@@ -9,6 +9,7 @@ import { UpdateBanner } from "./components/Updates";
 import { InterruptionNotice } from "./components/InterruptionNotice";
 import { QuitDialog } from "./components/QuitGuard";
 import { CommandPalette } from "./components/CommandPalette";
+import { PhoneSearch } from "./components/PhoneSearch";
 import { BottomNav, Logo, Rail } from "./components/Rail";
 import { PlaceTabs } from "./components/PageHeader";
 import { useTouchTooltipReset } from "./components/charts";
@@ -200,7 +201,7 @@ export default function App() {
           </div>
         </main>
         <BottomNav current={place.id} onPick={pick} phone={phone} />
-        {!phone && <CommandPalette />}
+        {phone ? <PhoneSearch /> : <CommandPalette />}
       </div>
     </PageContext.Provider>
   );

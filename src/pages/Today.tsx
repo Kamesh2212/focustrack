@@ -30,7 +30,7 @@ function HeaderTools() {
     return st.signedIn && st.enabled ? (await api.syncDevices()).length : 0;
   }, []);
   return (
-    <div className="flex flex-wrap items-center gap-4">
+    <div className={cx("flex flex-wrap items-center", phone ? "gap-3" : "gap-4")}>
       {!phone && (
         <button
           type="button"
@@ -47,6 +47,16 @@ function HeaderTools() {
           <span className="h-2 w-2 rounded-full bg-ok" aria-hidden />
           {devices.data} devices{phone ? <span className="sr-only"> in sync</span> : " in sync"}
         </span>
+      )}
+      {phone && (
+        <button
+          type="button"
+          onClick={openPalette}
+          aria-label="Jump to anything"
+          className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-line-strong text-muted"
+        >
+          <Search size={20} aria-hidden />
+        </button>
       )}
     </div>
   );
