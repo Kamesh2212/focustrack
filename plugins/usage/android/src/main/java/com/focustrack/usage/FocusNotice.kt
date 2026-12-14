@@ -72,6 +72,7 @@ object FocusNotice {
         val text = listOfNotNull(f.note, quote).joinToString("\n\n").ifEmpty { "Until $ends" }
         val title = if (f.label.endsWith(" is on")) f.label else "${f.label} is on"
         b.setSmallIcon(R.drawable.focustrack_notify)
+            .setColor(ctx.getColor(R.color.focustrack_focus))
             .setContentTitle(if (timer) "$title · until $ends" else title)
             .setContentText(quote ?: text)
             .setStyle(Notification.BigTextStyle().bigText(text))

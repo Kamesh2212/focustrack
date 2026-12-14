@@ -84,14 +84,6 @@ class BlockerService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun label(pkg: String): String = try {
-        val pm = packageManager
-        @Suppress("DEPRECATION")
-        pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.GET_META_DATA)).toString()
-    } catch (e: Exception) {
-        pkg
-    }
-
     private fun check() {
         handler.removeCallbacks(recheck)
         val pkg = current ?: return
@@ -132,7 +124,7 @@ class BlockerService : AccessibilityService() {
     }
 
     private fun showOverlay(d: Blocker.Decision.Block, pkg: String): Boolean = try {
-        val screen = overlay ?: BlockScreen(this, "OK", onClose = { hideOverlay() }, onExtend = { addTime(it) }).also { s ->
+        val screen = overlay ?: BlockScreen(this, onClose = { hideOverlay() }, onExtend = { addTime(it) }).also { s ->
             s.root.isFocusableInTouchMode = true
             s.root.setOnKeyListener { _, code, e ->
                 if (code == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) hideOverlay()
@@ -152,7 +144,7 @@ class BlockerService : AccessibilityService() {
             overlay = s
         }
         overlayPkg = pkg
-        screen.show(d.title, d.message, d.quote, d.limitId, d.canExtend)
+        screen.show(label(pkg), d.title, d.message, d.quote, d.limitId, d.canExtend)
         true
     } catch (e: Exception) {
         Log.w("FocusTrack", "block overlay failed", e)

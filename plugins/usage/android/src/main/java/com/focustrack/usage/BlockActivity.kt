@@ -16,7 +16,7 @@ class BlockActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screen = BlockScreen(this, "Close the app", onClose = { goHome() }, onExtend = { addTime(it) })
+        screen = BlockScreen(this, onClose = { goHome() }, onExtend = { addTime(it) })
         setContentView(screen.root)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goHome() }
@@ -32,6 +32,7 @@ class BlockActivity : Activity() {
 
     private fun show(i: Intent) {
         screen.show(
+            i.getStringExtra("package")?.let { label(it) } ?: "This app",
             i.getStringExtra("title") ?: "Blocked",
             i.getStringExtra("message") ?: "",
             i.getStringExtra("quote"),

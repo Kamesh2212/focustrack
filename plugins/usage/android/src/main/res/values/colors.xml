@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The light theme tokens of src/index.css, for the native screens. -->
+<resources>
+    <color name="focustrack_canvas">#F6F7FB</color>
+    <color name="focustrack_line_strong">#D5D8E2</color>
+    <color name="focustrack_ink">#0F1220</color>
+    <color name="focustrack_muted">#5B6275</color>
+    <color name="focustrack_focus">#8B8CFF</color>
+    <color name="focustrack_on_focus">#0B0D12</color>
+    <color name="focustrack_focus_ink">#4F51D6</color>
+    <color name="focustrack_focus_soft">#E7E7FF</color>
+    <color name="focustrack_distraction_ink">#A35F0C</color>
+    <color name="focustrack_distraction_soft">#FDF0DE</color>
+</resources>

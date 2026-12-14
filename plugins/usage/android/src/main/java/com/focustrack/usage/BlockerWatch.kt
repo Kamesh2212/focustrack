@@ -74,6 +74,7 @@ object BlockerWatch {
             Notification.Builder(ctx)
         }
         val n = b.setSmallIcon(R.drawable.focustrack_notify)
+            .setColor(ctx.getColor(R.color.focustrack_focus))
             .setContentTitle("FocusTrack app blocking stopped")
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
