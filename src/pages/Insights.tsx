@@ -10,6 +10,8 @@ import { PageHeader } from "../components/PageHeader";
 import { UrgesCard } from "../components/Mindful";
 import { useDeviceFilter } from "../components/Devices";
 import { InsightsRange } from "../components/insights/InsightsRange";
+import { CustomRow, DeviceChip, RangeChip } from "../components/insights/PhoneRange";
+import { FilterBar } from "../components/FilterBar";
 import { Totals } from "../components/insights/Totals";
 import { SplitCard } from "../components/insights/SplitCard";
 import { KindsChart } from "../components/insights/KindsChart";
@@ -50,15 +52,22 @@ export default function Insights() {
         rowClassName={phone ? "flex-col gap-3" : "items-center gap-x-4 gap-y-3"}
         titleClassName="min-w-[220px] flex-1"
         controls={
-          <InsightsRange
-            range={range}
-            onRange={setRange}
-            custom={custom}
-            onCustom={setCustom}
-            devices={devices.data ?? undefined}
-            device={device}
-            onDevice={setDevice}
-          />
+          phone ? (
+            <FilterBar below={<CustomRow range={range} custom={custom} onCustom={setCustom} />}>
+              <RangeChip range={range} onRange={setRange} />
+              <DeviceChip devices={devices.data ?? undefined} device={device} onDevice={setDevice} />
+            </FilterBar>
+          ) : (
+            <InsightsRange
+              range={range}
+              onRange={setRange}
+              custom={custom}
+              onCustom={setCustom}
+              devices={devices.data ?? undefined}
+              device={device}
+              onDevice={setDevice}
+            />
+          )
         }
       />
       <ErrorNote error={error} />

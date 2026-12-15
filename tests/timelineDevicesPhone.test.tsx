@@ -79,7 +79,15 @@ describe("Devices on a phone", () => {
     for (const part of [">Devices</h1>", "grid grid-cols-2", ">Combined<", ">Unique<", "25%", "75%", "Pixel 8 share of combined time", "Sync is off"]) {
       expect(html).toContain(part);
     }
-    expect(html).not.toContain("h-8 ");
+  });
+
+  it("has the period chip only, with the same three ranges as before", () => {
+    const html = page(two);
+    expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Period"');
+    expect(html).not.toContain('aria-label="Range"');
+    expect(page(two, false)).toContain('aria-label="Range"');
+    expect(page(two, false)).not.toContain('aria-label="Filters"');
   });
 
   it("copes with one device and no activity", () => {

@@ -8,6 +8,8 @@ import { ErrorNote, cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { deviceColors, useDeviceFilter } from "../components/Devices";
 import { RangeChips } from "../components/insights/InsightsRange";
+import { RangeChip } from "../components/insights/PhoneRange";
+import { FilterBar } from "../components/FilterBar";
 import { DeviceTotals } from "../components/devices/DeviceTotals";
 import { DeviceCard } from "../components/devices/DeviceCard";
 import { LinkedDevices } from "../components/devices/LinkedDevices";
@@ -34,7 +36,15 @@ export default function Devices() {
         className=""
         rowClassName="items-center gap-3"
         titleClassName="min-w-[200px] flex-1"
-        controls={<RangeChips range={range} onRange={setRange} keys={RANGES} />}
+        controls={
+          phone ? (
+            <FilterBar>
+              <RangeChip range={range} onRange={setRange} keys={RANGES} />
+            </FilterBar>
+          ) : (
+            <RangeChips range={range} onRange={setRange} keys={RANGES} />
+          )
+        }
       />
       <ErrorNote error={error} />
       {!r ? (
