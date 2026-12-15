@@ -267,6 +267,30 @@ impl<R: Runtime> Usage<R> {
         Err("App info is only on phones".into())
     }
 
+    /// Downloads the APK at `url`, checks it (same app and signer, newer) and
+    /// opens Android's installer (#156). `progress` gets `{ "percent": n }`.
+    /// Blocks until the installer opens.
+    pub fn install_update(
+        &self,
+        url: &str,
+        progress: &tauri::ipc::Channel<serde_json::Value>,
+    ) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>(
+                "installUpdate",
+                serde_json::json!({ "url": url, "onProgress": progress }),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (url, progress);
+            Err("Only phones install an APK".into())
+        }
+    }
+
     /// Tells the background job where the app's data lives and schedules it
     /// (about every 15 minutes, while the app is closed too).
     pub fn enable_background(&self, data_dir: &str) -> Result<(), String> {

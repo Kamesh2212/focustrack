@@ -110,6 +110,14 @@ pub fn check_phone(current: &str) -> Result<Option<UpdateInfo>, String> {
         }))
 }
 
+/// Phones: the APK to install, from what the check found.
+#[cfg_attr(not(mobile), allow(dead_code))]
+pub fn apk_url(found: Option<UpdateInfo>) -> Result<String, String> {
+    found
+        .and_then(|u| u.download_url)
+        .ok_or_else(|| "No newer version to install".to_string())
+}
+
 #[cfg(desktop)]
 fn updater(app: &tauri::AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
     use tauri_plugin_updater::UpdaterExt;
@@ -210,5 +218,21 @@ mod tests {
         );
         assert_eq!(phone_entry(&m, "android-x86_64"), None, "http is refused");
         assert_eq!(phone_entry(&m, "ios"), None);
+    }
+
+    #[test]
+    fn installs_only_an_apk_the_check_offered() {
+        let found = |download_url: Option<&str>| UpdateInfo {
+            current: "2.0.0".into(),
+            version: "2.1.0".into(),
+            notes: None,
+            download_url: download_url.map(str::to_string),
+        };
+        assert_eq!(
+            apk_url(Some(found(Some("https://example.test/app.apk")))),
+            Ok("https://example.test/app.apk".into())
+        );
+        assert!(apk_url(Some(found(None))).is_err());
+        assert!(apk_url(None).is_err());
     }
 }

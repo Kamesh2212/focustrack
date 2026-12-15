@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type { UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppSite,
@@ -223,8 +223,15 @@ export const api = {
   focusEvents: () => call<FocusEvent[]>("get_focus_events"),
   /** A newer FocusTrack, or null when up to date (#20). */
   checkUpdate: () => call<UpdateInfo | null>("check_update"),
-  /** Computers: download, verify, install and restart. */
-  installUpdate: () => call<void>("install_update"),
+  /**
+   * Computers: download, verify, install and restart. Phones: download the APK,
+   * check it and open Android's installer; `onProgress` gets the percent.
+   */
+  installUpdate: (onProgress: (percent: number) => void = () => {}) =>
+    call<void>("install_update", {
+      // The browser preview's sample data has no channels.
+      onProgress: isTauri ? new Channel<{ percent: number }>((m) => onProgress(m.percent)) : onProgress,
+    }),
   studyTime: () => call<[number, number]>("get_study_time"),
   adminMode: () => call<AdminMode>("get_admin_mode"),
   showMainWindow: () => call<void>("show_main_window"),

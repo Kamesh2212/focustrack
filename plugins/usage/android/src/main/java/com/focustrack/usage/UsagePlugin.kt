@@ -8,11 +8,13 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
@@ -27,6 +29,12 @@ class FileArgs {
 class EventsArgs {
     var since: Long = 0
     var until: Long = 0
+}
+
+@InvokeArg
+class UpdateArgs {
+    var url: String = ""
+    lateinit var onProgress: Channel
 }
 
 /**
@@ -247,6 +255,47 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
         } catch (e: Exception) {
             invoke.reject("Couldn't open App info: ${e.message}")
         }
+    }
+
+    @Volatile private var updating = false
+
+    /**
+     * Downloads the new APK, checks it and opens Android's installer (#156).
+     * Without "install unknown apps", opens that screen and says why.
+     */
+    @Command
+    fun installUpdate(invoke: Invoke) {
+        val args = invoke.parseArgs(UpdateArgs::class.java)
+        if (!UpdateInstaller.allowed(activity)) {
+            val why = "Allow FocusTrack to install its updates, then tap Update again."
+            try {
+                activity.startActivity(UpdateInstaller.allowScreen(activity))
+                Toast.makeText(activity, why, Toast.LENGTH_LONG).show()
+                invoke.reject(why)
+            } catch (e: Exception) {
+                invoke.reject("Android won't let FocusTrack install updates: ${e.message}")
+            }
+            return
+        }
+        if (updating) {
+            invoke.reject("The update is already downloading")
+            return
+        }
+        updating = true
+        val ctx = activity.applicationContext
+        Thread {
+            try {
+                val file = UpdateInstaller.fetch(ctx, args.url) { percent ->
+                    args.onProgress.send(JSObject().apply { put("percent", percent) })
+                }
+                UpdateInstaller.install(activity, file)
+                invoke.resolve()
+            } catch (e: Exception) {
+                invoke.reject("Couldn't update: ${e.message}")
+            } finally {
+                updating = false
+            }
+        }.start()
     }
 
     @Command

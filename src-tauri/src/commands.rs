@@ -2102,18 +2102,32 @@ pub async fn check_update(app: AppHandle) -> CmdResult<Option<crate::update::Upd
     }
 }
 
-/// Computers: downloads the update (signature checked), closes FocusTrack and
-/// installs it; FocusTrack opens again afterwards. Phones download the APK
-/// from the link `check_update` gives instead.
+/// Downloads the update and installs it. Computers: signature checked, then
+/// FocusTrack closes, installs and opens again. Phones: the APK from the same
+/// check `check_update` makes (never a link from the UI) is checked and handed
+/// to Android's installer; `on_progress` gets `{ "percent": n }`.
 #[tauri::command]
-pub async fn install_update(app: AppHandle) -> CmdResult<()> {
+pub async fn install_update(
+    app: AppHandle,
+    on_progress: tauri::ipc::Channel<serde_json::Value>,
+) -> CmdResult<()> {
     not_in_test_profile()?;
     #[cfg(desktop)]
-    return crate::update::install_desktop(&app).await.map_err(err);
+    {
+        let _ = on_progress;
+        return crate::update::install_desktop(&app).await.map_err(err);
+    }
     #[cfg(mobile)]
     {
-        let _ = app;
-        Err("On phones, download the new version from the link".into())
+        use tauri_plugin_focustrack_usage::UsageExt;
+        let current = app.package_info().version.to_string();
+        tauri::async_runtime::spawn_blocking(move || {
+            let url = crate::update::apk_url(crate::update::check_phone(&current)?)?;
+            app.usage().install_update(&url, &on_progress)
+        })
+        .await
+        .map_err(err)?
+        .map_err(err)
     }
 }
 
