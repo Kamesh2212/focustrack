@@ -519,13 +519,9 @@ pub fn resume(
 /// Pushes the session's block lists to the blocker and the browser extension.
 fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
     let on = active.filter(|a| a.blocking_now());
-    // The session isn't blocking (none running, no profile, or a break that opens
-    // things): Focus first may be, until the day's productive time is done.
-    let first = if on.is_none() {
-        shared.focus_first.lock().ok().and_then(|f| f.clone())
-    } else {
-        None
-    };
+    // A schedule or Focus first keeps blocking whatever the session does: a
+    // session adds to it (and breaks or ending early don't lift it).
+    let standing = shared.focus_first.lock().ok().and_then(|f| f.clone());
     let chosen = match on.and_then(|a| a.preview.as_ref().map(|p| (a, p))) {
         Some((a, p)) => Some((
             format!(
@@ -533,9 +529,12 @@ fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
                 a.plan.label,
                 a.status(now()).plan_ends_at.get(11..16).unwrap_or("")
             ),
-            p.clone(),
+            match &standing {
+                Some((_, s)) => p.combined(s),
+                None => p.clone(),
+            },
         )),
-        None => first,
+        None => standing,
     };
     let (sites, allow_sites, apps) = match chosen.as_ref().map(|(l, p)| (l.clone(), p)) {
         Some((label, p)) => {
@@ -1629,6 +1628,42 @@ mod tests {
             assert!(stop(&conn, &shared, None).is_err());
             assert_eq!(until(), before);
         }
+    }
+
+    #[test]
+    fn a_session_adds_to_what_already_blocks() {
+        let conn = db::open_in_memory().unwrap();
+        let shared = Shared::new(false, 300);
+        let preview = |site: &str| BlockPreview {
+            mode: "block".into(),
+            blocked_sites: vec![site.into()],
+            ..Default::default()
+        };
+        *shared.focus_first.lock().unwrap() = Some(("Focus first".into(), preview("reddit.com")));
+        let mut profile = Profile {
+            id: None,
+            name: "Videos".into(),
+            mode: "block".into(),
+            categories: vec![],
+            apps: vec![],
+            sites: vec!["youtube.com".into()],
+            unblock_on_breaks: true,
+            end_early: "allow".into(),
+            builtin: false,
+        };
+        profile.id = Some(profiles::save(&conn, &profile).unwrap());
+        let mut p = plan(2, 5, 0);
+        p.profile_id = profile.id;
+        start(&conn, &shared, p, vec![]).unwrap();
+        let sites = || shared.focus_blocklist.lock().unwrap().clone();
+        assert_eq!(sites(), ["reddit.com", "youtube.com"]);
+
+        // The break opens the session's sites, not Focus first's.
+        let end = shared.focus.lock().unwrap().as_ref().unwrap().end;
+        tick(&conn, &shared, end, false).unwrap();
+        assert_eq!(sites(), ["reddit.com"]);
+        stop(&conn, &shared, None).unwrap();
+        assert_eq!(sites(), ["reddit.com"]);
     }
 
     #[test]

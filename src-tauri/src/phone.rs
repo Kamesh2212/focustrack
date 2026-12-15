@@ -9,6 +9,7 @@
 
 use crate::db;
 use crate::limits::{self, Notice};
+use crate::profiles::{AppRef, BlockPreview};
 use chrono::{Local, NaiveDateTime, TimeZone};
 use rusqlite::Connection;
 use tauri_plugin_focustrack_usage::{kind, UsageEvent};
@@ -494,72 +495,77 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 .map(|(p, v)| (p.categories, v)),
         };
     }
-    let session = match running {
-        Some((label, until, _)) => {
-            blocks.as_ref().map(|(categories, p)| {
-                let apps = if p.mode == "allow_only" {
-                    &p.allowed_apps
-                } else {
-                    &p.blocked_apps
-                };
-                let mut packages: Vec<String> = apps
-                    .iter()
-                    .map(|a| a.exe_name.to_ascii_lowercase())
-                    .filter(|e| is_package(e))
-                    .collect();
-                // Well-known apps in the profile's categories, even before first use.
-                packages.extend(
-                    crate::categories::android_apps_in(categories)
-                        .into_iter()
-                        .map(str::to_string),
-                );
-                packages.sort();
-                packages.dedup();
-                FocusBlock {
-                    quotes: crate::quotes::for_seed(&format!("{label}|{}", ms(until)), 12),
-                    label,
-                    until: ms(until),
-                    mode: p.mode.clone(),
-                    packages,
-                    note: None,
-                }
-            })
-        }
-        None => None,
+    // The phone's plan lists packages: add the well-known apps of the profile's
+    // categories, even before first use.
+    let on_phone = |categories: &[String], mut p: BlockPreview| {
+        let apps = if p.mode == "allow_only" {
+            &mut p.allowed_apps
+        } else {
+            &mut p.blocked_apps
+        };
+        apps.extend(
+            crate::categories::android_apps_in(categories)
+                .into_iter()
+                .map(|pkg| AppRef {
+                    name: pkg.into(),
+                    exe_name: pkg.into(),
+                    category: "Other".into(),
+                    path: None,
+                }),
+        );
+        p
     };
-    // No session blocking (none, or one without a profile): a schedule (#31),
-    // or Focus first until the day's productive time is done.
-    let standing = crate::schedules::standing(conn, now)?;
-    let focus = match session {
-        Some(f) => Some(f),
-        None => standing.as_ref().map(|s| {
-            let p = &s.preview;
-            let apps = if p.mode == "allow_only" {
-                &p.allowed_apps
-            } else {
-                &p.blocked_apps
-            };
-            let mut packages: Vec<String> = apps
-                .iter()
-                .map(|a| a.exe_name.to_ascii_lowercase())
-                .filter(|e| is_package(e))
-                .collect();
-            packages.extend(
-                crate::categories::android_apps_in(&s.categories)
-                    .into_iter()
-                    .map(str::to_string),
-            );
-            packages.sort();
-            packages.dedup();
-            FocusBlock {
-                quotes: crate::quotes::for_seed(&format!("{}|{}", s.name, ms(s.until)), 12),
-                label: s.name.clone(),
-                until: ms(s.until),
-                mode: p.mode.clone(),
-                packages,
-                note: s.note.clone(),
-            }
+    let session = running.and_then(|(label, until, _)| {
+        blocks.map(|(categories, p)| (label, until, on_phone(&categories, p)))
+    });
+    // A schedule (#31), or Focus first until the day's productive time is done.
+    // A session adds to it.
+    let standing = crate::schedules::standing(conn, now)?.map(|mut s| {
+        s.preview = on_phone(&s.categories, s.preview.clone());
+        s
+    });
+    let block = |label: String, until: NaiveDateTime, p: &BlockPreview, note: Option<String>| {
+        let apps = if p.mode == "allow_only" {
+            &p.allowed_apps
+        } else {
+            &p.blocked_apps
+        };
+        let mut packages: Vec<String> = apps
+            .iter()
+            .map(|a| a.exe_name.to_ascii_lowercase())
+            .filter(|e| is_package(e))
+            .collect();
+        packages.sort();
+        packages.dedup();
+        FocusBlock {
+            quotes: crate::quotes::for_seed(&format!("{label}|{}", ms(until)), 12),
+            label,
+            until: ms(until),
+            mode: p.mode.clone(),
+            packages,
+            note,
+        }
+    };
+    let focus = match (&session, &standing) {
+        (Some((label, until, p)), Some(s)) => {
+            let note = s
+                .note
+                .as_ref()
+                .map(|n| format!("\"{label}\" is on until {}. {n}", until.format("%H:%M")));
+            // The later end: after the earlier one the plan is rewritten.
+            Some(block(
+                label.clone(),
+                (*until).max(s.until),
+                &p.combined(&s.preview),
+                note,
+            ))
+        }
+        (Some((label, until, p)), None) => Some(block(label.clone(), *until, p, None)),
+        (None, Some(s)) => Some(FocusBlock {
+            quotes: crate::quotes::for_seed(&format!("{}|{}", s.name, ms(s.until)), 12),
+            ..block(s.label.clone(), s.until, &s.preview, s.note.clone())
         }),
+        (None, None) => None,
     };
     let day = crate::clock::limit_day(conn, now)?;
     let per_day = db::load_settings(conn)?.overrides_per_day;
@@ -573,13 +579,13 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     let counted_until = db::get_setting(conn, "phone_usage_since")?
         .and_then(|v| v.parse().ok())
         .unwrap_or(day_start);
-    // The sites the session's (or a schedule's, or Focus first's) profile blocks.
-    let preview = match blocks {
-        Some((_, p)) => Some(p),
-        None => standing.map(|s| s.preview),
-    };
-    if let Some(p) = preview.filter(|p| p.mode != "allow_only") {
-        sites.extend(p.blocked_sites);
+    // The sites the session's and the schedule's (or Focus first's) profiles block.
+    let previews = session
+        .iter()
+        .map(|(_, _, p)| p)
+        .chain(standing.iter().map(|s| &s.preview));
+    for p in previews.filter(|p| p.mode != "allow_only") {
+        sites.extend(p.blocked_sites.iter().cloned());
     }
     sites.retain(|s| crate::hosts::valid_domain(s));
     sites.sort();
@@ -940,6 +946,63 @@ not json
 
         crate::profiles::delete(&conn, id).unwrap();
         assert_eq!(blocked(), started);
+    }
+
+    #[test]
+    fn a_session_adds_to_a_schedule_on_the_phone() {
+        let conn = db::open_in_memory().unwrap();
+        let profile = |name: &str, app: &str, site: &str| {
+            let p = crate::profiles::Profile {
+                id: None,
+                name: name.into(),
+                mode: "block".into(),
+                categories: vec![],
+                apps: vec![app.into()],
+                sites: vec![site.into()],
+                unblock_on_breaks: false,
+                end_early: "allow".into(),
+                builtin: false,
+            };
+            crate::profiles::save(&conn, &p).unwrap()
+        };
+        let t = Local::now().naive_local();
+        for pkg in ["com.a.app", "com.b.app"] {
+            db::get_or_create_app(&conn, pkg, "", || pkg.into(), t).unwrap();
+        }
+        let school = profile("School", "com.a.app", "a.com");
+        let lax = profile("Lax", "com.b.app", "b.com");
+        let schedule = crate::schedules::Schedule {
+            id: String::new(),
+            name: "Always".into(),
+            start: "00:00".into(),
+            end: "23:59".into(),
+            days: vec![true; 7],
+            profile: crate::profiles::uuid(&conn, school).unwrap(),
+            enabled: true,
+        };
+        let noon = t.date().and_hms_opt(12, 0, 0).unwrap();
+        crate::schedules::set(&conn, vec![schedule], None, noon).unwrap();
+        let shared = crate::state::Shared::new(false, 300);
+        let plan = crate::focus::FocusPlan {
+            label: "Quick".into(),
+            focus_mins: 25,
+            break_mins: 5,
+            long_break_mins: 0,
+            rounds: 1,
+            profile_id: Some(lax),
+            mode: "focus".into(),
+            subject: None,
+            goal_text: None,
+            goal_id: None,
+            task: None,
+            task_title: None,
+        };
+        crate::focus::start(&conn, &shared, plan, vec![]).unwrap();
+        // The session started just now; the schedule runs all day.
+        let plan = block_plan(&conn, crate::clock::now()).unwrap();
+        let focus = plan.focus.unwrap();
+        assert_eq!(focus.packages, ["com.a.app", "com.b.app"]);
+        assert_eq!(plan.sites, ["a.com", "b.com"]);
     }
 
     #[test]

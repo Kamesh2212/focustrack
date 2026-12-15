@@ -87,6 +87,98 @@ pub struct BlockPreview {
     pub allowed_sites: Vec<String>,
 }
 
+impl BlockPreview {
+    /// Both blocks at once, for a session started while a schedule or Focus
+    /// first blocks: it adds to them, never replaces them. If either is
+    /// allow-only, only what both let through stays open.
+    pub fn combined(&self, other: &BlockPreview) -> BlockPreview {
+        let exe = |a: &AppRef| a.exe_name.to_ascii_lowercase();
+        let union = |a: &[AppRef], b: &[AppRef]| {
+            let mut seen = BTreeSet::new();
+            a.iter()
+                .chain(b)
+                .filter(|x| seen.insert(exe(x)))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        // The domain, or a parent of it, is in `list`.
+        let covered = |d: &String, list: &[String]| {
+            list.iter().any(|l| d == l || d.ends_with(&format!(".{l}")))
+        };
+        let blocked_apps = union(&self.blocked_apps, &other.blocked_apps);
+        let blocked_sites: Vec<String> = self
+            .blocked_sites
+            .iter()
+            .chain(&other.blocked_sites)
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let allow = |p: &BlockPreview| p.mode == "allow_only";
+        let (allowed_apps, allowed_sites) = match (allow(self), allow(other)) {
+            (false, false) => {
+                return BlockPreview {
+                    mode: self.mode.clone(),
+                    blocked_apps,
+                    blocked_sites,
+                    allowed_apps: Vec::new(),
+                    allowed_sites: Vec::new(),
+                }
+            }
+            (true, true) => {
+                let theirs: BTreeSet<String> = other.allowed_apps.iter().map(exe).collect();
+                let apps = self
+                    .allowed_apps
+                    .iter()
+                    .filter(|a| theirs.contains(&exe(a)))
+                    .cloned()
+                    .collect();
+                let mut sites: BTreeSet<String> = self
+                    .allowed_sites
+                    .iter()
+                    .filter(|d| covered(d, &other.allowed_sites))
+                    .cloned()
+                    .collect();
+                sites.extend(
+                    other
+                        .allowed_sites
+                        .iter()
+                        .filter(|d| covered(d, &self.allowed_sites))
+                        .cloned(),
+                );
+                (apps, sites.into_iter().collect())
+            }
+            _ => {
+                let (open, block) = if allow(self) {
+                    (self, other)
+                } else {
+                    (other, self)
+                };
+                let shut: BTreeSet<String> = block.blocked_apps.iter().map(exe).collect();
+                (
+                    open.allowed_apps
+                        .iter()
+                        .filter(|a| !shut.contains(&exe(a)))
+                        .cloned()
+                        .collect(),
+                    open.allowed_sites
+                        .iter()
+                        .filter(|d| !covered(d, &block.blocked_sites))
+                        .cloned()
+                        .collect(),
+                )
+            }
+        };
+        BlockPreview {
+            mode: "allow_only".into(),
+            blocked_apps,
+            blocked_sites,
+            allowed_apps,
+            allowed_sites,
+        }
+    }
+}
+
 fn json_list(s: &str) -> Vec<String> {
     serde_json::from_str(s).unwrap_or_default()
 }
@@ -325,6 +417,69 @@ pub fn uuid(conn: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
         )
         .optional()?
         .flatten())
+}
+
+#[cfg(test)]
+mod combine_tests {
+    use super::*;
+
+    fn preview(mode: &str, apps: &[&str], sites: &[&str]) -> BlockPreview {
+        let apps = apps
+            .iter()
+            .map(|e| AppRef {
+                name: e.to_string(),
+                exe_name: e.to_string(),
+                category: "Other".into(),
+                path: None,
+            })
+            .collect();
+        let sites = sites.iter().map(|s| s.to_string()).collect();
+        let mut p = BlockPreview {
+            mode: mode.into(),
+            ..Default::default()
+        };
+        if mode == "allow_only" {
+            (p.allowed_apps, p.allowed_sites) = (apps, sites);
+        } else {
+            (p.blocked_apps, p.blocked_sites) = (apps, sites);
+        }
+        p
+    }
+
+    fn exes(a: &[AppRef]) -> Vec<&str> {
+        a.iter().map(|a| a.exe_name.as_str()).collect()
+    }
+
+    #[test]
+    fn combining_only_ever_blocks_more() {
+        let block = preview("block", &["a.exe", "b.exe"], &["reddit.com"]);
+        let more = preview("block", &["B.exe", "c.exe"], &["x.com"]);
+        let p = block.combined(&more);
+        assert_eq!(p.mode, "block");
+        assert_eq!(exes(&p.blocked_apps), ["a.exe", "b.exe", "c.exe"]);
+        assert_eq!(p.blocked_sites, ["reddit.com", "x.com"]);
+
+        let only = preview(
+            "allow_only",
+            &["a.exe", "code.exe"],
+            &["docs.rs", "old.reddit.com", "google.com"],
+        );
+        for p in [only.combined(&block), block.combined(&only)] {
+            assert_eq!(p.mode, "allow_only");
+            assert_eq!(exes(&p.allowed_apps), ["code.exe"]);
+            assert_eq!(p.allowed_sites, ["docs.rs", "google.com"]);
+            assert_eq!(p.blocked_sites, ["reddit.com"]);
+        }
+
+        let other = preview(
+            "allow_only",
+            &["code.exe", "word.exe"],
+            &["mail.google.com", "docs.rs"],
+        );
+        let p = only.combined(&other);
+        assert_eq!(exes(&p.allowed_apps), ["code.exe"]);
+        assert_eq!(p.allowed_sites, ["docs.rs", "mail.google.com"]);
+    }
 }
 
 #[cfg(test)]
