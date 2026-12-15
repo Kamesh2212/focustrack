@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayPlanText, draftFrom, emptyDraft, memberFromText, memberLabel } from "../src/components/limits/limit";
+import { dayPlanText, draftFrom, emptyDraft, memberFromText, memberLabel, splitByPlace } from "../src/components/limits/limit";
 import type { LimitStatus } from "../src/lib/types";
 
 describe("memberFromText", () => {
@@ -56,5 +56,28 @@ describe("dayPlanText", () => {
     const sat = new Date(2024, 0, 6).toLocaleDateString(undefined, { weekday: "short" });
     const sun = new Date(2024, 0, 7).toLocaleDateString(undefined, { weekday: "short" });
     expect(dayPlanText(limit({}))).toBe(`${sat} none · ${sun} 2h`);
+  });
+});
+
+describe("splitByPlace", () => {
+  const known = [
+    { id: 1, exe: "com.miui.calculator" },
+    { id: 2, exe: "explorer.exe" },
+  ];
+  const phone = new Set(["com.miui.calculator"]);
+  const ids = (l: { id: number }[]) => l.map((o) => o.id);
+
+  it("leaves a computer's apps out of a limit for this phone", () => {
+    const r = splitByPlace(known, phone, "device", "");
+    expect([ids(r.here), ids(r.elsewhere), r.hidden]).toEqual([[1], [], true]);
+  });
+
+  it("offers them apart when the limit counts all devices, or one is picked", () => {
+    expect(ids(splitByPlace(known, phone, "all", "").elsewhere)).toEqual([2]);
+    expect(ids(splitByPlace(known, phone, "device", "id:2").elsewhere)).toEqual([2]);
+  });
+
+  it("keeps everything until the installed apps are known", () => {
+    expect(ids(splitByPlace(known, new Set(), "device", "").here)).toEqual([1, 2]);
   });
 });

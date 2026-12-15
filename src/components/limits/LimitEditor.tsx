@@ -8,7 +8,7 @@ import { Button, ErrorNote, FormSection, OptionCard, Segmented, cx } from "../ui
 import { AmountPicker } from "./AmountPicker";
 import { GroupEditor } from "./GroupEditor";
 import { TargetPicker, type Known } from "./TargetPicker";
-import { ACTIONS, FIELD, draftError, forOf, limitPayload, type Draft, type LimitFor, type TargetType } from "./limit";
+import { ACTIONS, FIELD, draftError, forOf, limitPayload, splitByPlace, type Draft, type LimitFor, type TargetType } from "./limit";
 
 const TARGET_OPTIONS: { value: TargetType; label: string }[] = [
   { value: "website", label: "Website" },
@@ -53,6 +53,8 @@ export function LimitEditor({
   const knownExes = new Set(known.map((o) => o.exe));
   const installedOnly =
     d.targetType === "app" ? (installed.data ?? []).filter((a) => !knownExes.has(a.exeName.toLowerCase())) : [];
+  const installedHere = new Set(phone && d.targetType === "app" ? (installed.data ?? []).map((a) => a.exeName.toLowerCase()) : []);
+  const places = splitByPlace(available, installedHere, d.reach, pick);
 
   const setTarget = (targetType: TargetType) => {
     if (targetType === d.targetType) return;
@@ -88,7 +90,9 @@ export function LimitEditor({
       editing={editing}
       pick={pick}
       onPick={setPick}
-      available={available}
+      available={places.here}
+      elsewhere={places.elsewhere}
+      moreElsewhere={canReach && places.hidden}
       installedOnly={installedOnly}
       lookingForInstalled={installed.loading && !installed.data}
     />

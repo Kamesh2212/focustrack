@@ -27,6 +27,8 @@ export function TargetPicker({
   pick,
   onPick,
   available,
+  elsewhere,
+  moreElsewhere,
   installedOnly,
   lookingForInstalled,
 }: {
@@ -35,6 +37,10 @@ export function TargetPicker({
   pick: string;
   onPick: (pick: string) => void;
   available: Known[];
+  /** Apps only the user's other devices have, offered apart. */
+  elsewhere: Known[];
+  /** Whether "All my devices" would add some. */
+  moreElsewhere: boolean;
   installedOnly: InstalledApp[];
   lookingForInstalled: boolean;
 }) {
@@ -59,6 +65,13 @@ export function TargetPicker({
                 ))}
               </optgroup>
             )}
+            {elsewhere.length > 0 && (
+              <optgroup label="On your other devices">
+                {elsewhere.map((o) => (
+                  <KnownOption key={o.id} o={o} />
+                ))}
+              </optgroup>
+            )}
             {installedOnly.length > 0 && (
               <optgroup label="Installed">
                 {installedOnly.map((a) => (
@@ -76,6 +89,7 @@ export function TargetPicker({
       {targetType === "app" && (
         <p className="mt-2 text-xs text-muted">
           Apps list what you&apos;ve used on {here} first, then everything installed.
+          {moreElsewhere && " Choose “All my devices” to pick one from your other devices."}
           {lookingForInstalled && " Looking for installed applications…"}
         </p>
       )}
