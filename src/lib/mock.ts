@@ -987,6 +987,9 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           ? { current: "1.3.0", version: "1.3.1", notes: null, downloadUrl: phonePreview() ? "https://example.com/FocusTrack.apk" : null }
           : null;
       case "install_update":
+        // Preview a phone's download progress; ?update=fail shows the error.
+        if (phonePreview()) (a.onProgress as (percent: number) => void)(40);
+        if (new URLSearchParams(window.location.search).get("update") === "fail") throw "Couldn't update: no connection";
         return null;
       case "get_platform":
         // Preview the phone app with ?platform=android

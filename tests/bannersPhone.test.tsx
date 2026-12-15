@@ -35,10 +35,10 @@ describe("banners on a phone", () => {
   });
 
   it("can put off or download an update", () => {
-    const html = render(<UpdateBannerView update={update} busy={false} error={null} onLater={noop} onInstall={noop} />);
+    const html = render(<UpdateBannerView update={update} busy={false} error={null} onLater={noop} onInstall={noop} onBrowser={noop} />);
     expect(html).toContain('role="status"');
     expect(html).toContain("Later");
-    expect(html).toContain("Download APK");
+    expect(html).toContain(">Update<");
     expect(buttons(html)).toHaveLength(2);
     expect(touchSized(html)).toBe(true);
   });
@@ -55,9 +55,9 @@ describe("banners on a phone", () => {
 describe("banners on a computer", () => {
   it("keep their size and wording", () => {
     expect(render(banner, false)).not.toMatch(/min-h-11|overflow-wrap/);
-    const up = render(<UpdateBannerView update={update} busy={false} error={null} onLater={noop} onInstall={noop} />, false);
+    const up = render(<UpdateBannerView update={update} busy={false} error={null} onLater={noop} onInstall={noop} onBrowser={noop} />, false);
     expect(up).toContain("h-8");
-    expect(up).not.toContain("Download APK");
+    expect(up).toContain(">Update<");
     const cut = render(<InterruptionView event={event} onShow={noop} onDismiss={noop} />, false);
     expect(cut).toContain('aria-label="Dismiss"');
     expect(cut).toContain("size-8");
