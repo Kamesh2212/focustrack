@@ -78,37 +78,46 @@ function dropEntry() {
 }
 
 export function useBackToClose(onClose: () => void) {
-  const open = useRef(false);
   const close = useRef(onClose);
   close.current = onClose;
+  const [screen] = useState(() => backScreen(() => close.current()));
+  useEffect(() => screen.listen(), [screen]);
+  return screen;
+}
 
-  useEffect(() => {
-    const onPop = () => {
-      if (!open.current) return;
-      open.current = false;
-      close.current();
-    };
-    window.addEventListener("popstate", onPop);
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      if (!open.current) return;
-      open.current = false;
-      dropEntry();
-    };
-  }, []);
-
+/** The history entry behind a view Back closes; `useBackToClose` without React. */
+export function backScreen(close: () => void) {
+  let open = false;
+  /** Removes the entry without closing the view. */
+  const drop = () => {
+    if (!open) return;
+    open = false;
+    dropEntry();
+  };
   return {
     show() {
-      if (!open.current) window.history.pushState({ overlay: true }, "");
-      open.current = true;
+      if (!open) window.history.pushState({ overlay: true }, "");
+      open = true;
     },
     back: () => window.history.back(),
+    drop,
     /** Closes the view and stays on whatever page is open by now. */
     leave() {
-      if (!open.current) return;
-      open.current = false;
-      dropEntry();
-      close.current();
+      if (!open) return;
+      drop();
+      close();
+    },
+    listen() {
+      const onPop = () => {
+        if (!open) return;
+        open = false;
+        close();
+      };
+      window.addEventListener("popstate", onPop);
+      return () => {
+        window.removeEventListener("popstate", onPop);
+        drop();
+      };
     },
   };
 }

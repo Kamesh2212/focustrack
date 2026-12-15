@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useBackToClose } from "./lib/hooks";
 import { api, isTauri } from "./lib/api";
 import { logged } from "./lib/logged";
 import type { Theme } from "./lib/types";
@@ -95,6 +96,15 @@ function useTrackingStatus() {
   return { paused, synced };
 }
 
+/** Phones: Back leaves New session and Setup for Today, not the app. */
+function useSubpageBack(open: boolean) {
+  const screen = useBackToClose(() => openPage("dashboard"));
+  useEffect(() => {
+    if (open) screen.show();
+    else screen.drop();
+  }, [open, screen]);
+}
+
 export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
   const platform = usePlatform();
@@ -153,6 +163,7 @@ export default function App() {
   }, []);
 
   useSetupRoute(platform, page);
+  useSubpageBack(phone && isSubpage(page));
 
   const place = placeOf(page);
   const pick = (p: Place) => go(p.tabs[0].id);
