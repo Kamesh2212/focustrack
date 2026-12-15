@@ -278,6 +278,69 @@ pub fn standing(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Optio
     }))
 }
 
+/// A schedule or Focus first that is blocking now can't be got round through
+/// its profile: while it blocks, the profile may only get stricter. `new` is
+/// `None` to delete it. The schedule or Focus first itself can still be changed
+/// or skipped with its phrase, so there is always a way back.
+pub fn check_profile_change(
+    conn: &Connection,
+    id: i64,
+    new: Option<&crate::profiles::Profile>,
+    now: NaiveDateTime,
+) -> Result<(), String> {
+    let mut using = None;
+    for s in load(conn).map_err(|e| e.to_string())? {
+        if blocks_at(&s, now).is_some()
+            && profile(conn, s.profile.as_deref())
+                .map_err(|e| e.to_string())?
+                .is_some_and(|p| p.0 == id)
+        {
+            using = Some(s.name);
+        }
+    }
+    if using.is_none() {
+        let first = crate::focusfirst::status(conn, now).map_err(|e| e.to_string())?;
+        if first.blocking && first.profile_id == Some(id) {
+            using = Some("Focus first".into());
+        }
+    }
+    let Some(name) = using else {
+        return Ok(());
+    };
+    let old = crate::profiles::get(conn, id).map_err(|e| e.to_string())?;
+    let looser = match (old, new) {
+        (Some(old), Some(new)) => {
+            // Something in `a` that `b` no longer has.
+            let dropped = |a: &[String], b: &[String]| {
+                let has = |v: &str| b.iter().any(|x| x.trim().eq_ignore_ascii_case(v));
+                a.iter().map(|v| v.trim()).any(|v| !v.is_empty() && !has(v))
+            };
+            old.mode != new.mode
+                || [
+                    (&old.categories, &new.categories),
+                    (&old.apps, &new.apps),
+                    (&old.sites, &new.sites),
+                ]
+                .into_iter()
+                .any(|(o, n)| {
+                    // Blocking less, or (allow-only) allowing more.
+                    if old.mode == "allow_only" {
+                        dropped(n, o)
+                    } else {
+                        dropped(o, n)
+                    }
+                })
+        }
+        _ => true,
+    };
+    if looser {
+        return Err(format!(
+            "{name} is blocking with this profile now. Until it stops, the profile can't be loosened or deleted"
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,6 +378,44 @@ mod tests {
             profile,
             enabled: true,
         }
+    }
+
+    #[test]
+    fn a_blocking_schedules_profile_can_only_get_stricter() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let mut p = crate::profiles::Profile {
+            id: None,
+            name: "Nights".into(),
+            mode: "block".into(),
+            categories: vec![],
+            apps: vec![],
+            sites: vec!["reddit.com".into()],
+            unblock_on_breaks: false,
+            end_early: "allow".into(),
+            builtin: false,
+        };
+        let id = crate::profiles::save(&conn, &p).unwrap();
+        p.id = Some(id);
+        let uuid = crate::profiles::uuid(&conn, id).unwrap();
+        set(
+            &conn,
+            vec![sched("School", "08:00", "15:00", [true; 7], uuid)],
+            None,
+            at(23, 7, 0),
+        )
+        .unwrap();
+        let check = |new, t| check_profile_change(&conn, id, new, t);
+
+        let mut stricter = p.clone();
+        stricter.sites.push("youtube.com".into());
+        let mut looser = p.clone();
+        looser.sites.clear();
+        assert_eq!(check(Some(&stricter), at(23, 9, 0)), Ok(()));
+        assert!(check(Some(&looser), at(23, 9, 0)).is_err());
+        assert!(check(None, at(23, 9, 0)).is_err());
+        // Outside its hours it's an ordinary profile.
+        assert_eq!(check(Some(&looser), at(23, 16, 0)), Ok(()));
+        assert_eq!(check(None, at(23, 16, 0)), Ok(()));
     }
 
     #[test]

@@ -1271,12 +1271,16 @@ pub fn save_profile(
     profile: crate::profiles::Profile,
 ) -> CmdResult<i64> {
     let conn = conn!(state);
+    if let Some(id) = profile.id {
+        crate::schedules::check_profile_change(&conn, id, Some(&profile), crate::clock::now())?;
+    }
     crate::profiles::save(&conn, &profile).map_err(err)
 }
 
 #[tauri::command]
 pub fn delete_profile(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
+    crate::schedules::check_profile_change(&conn, id, None, crate::clock::now())?;
     crate::profiles::delete(&conn, id).map_err(err)
 }
 
