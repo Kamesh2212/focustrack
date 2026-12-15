@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PageContext, PLACES, placeOf, type PageId } from "../src/lib/nav";
+import { PageContext, PHONE_INSETS, PLACES, placeOf, type PageId } from "../src/lib/nav";
 import { BottomNav } from "../src/components/Rail";
 import Today from "../src/pages/Today";
 import Study from "../src/pages/Study";
@@ -66,6 +66,13 @@ describe("page headers", () => {
     expect(count(html, / pages"/g)).toBe(0);
     expect(count(html, /<h1/g)).toBe(["notes", "applications", "history"].includes(page) ? 0 : 1);
     expect(html).not.toContain("text-2xl font-semibold tracking-tight");
+  });
+});
+
+describe("phone insets", () => {
+  // Turned sideways, the navigation bar is beside the app and covered the rail.
+  it("keeps clear of the sides as well as the status bar", () => {
+    for (const side of ["top", "left", "right"]) expect(PHONE_INSETS).toContain(`env(safe-area-inset-${side})`);
   });
 });
 

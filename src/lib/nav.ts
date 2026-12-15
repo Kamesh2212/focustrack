@@ -98,6 +98,10 @@ export function pageFrom(id: string): PageId | null {
 export const PageContext = createContext<{ page: PageId; phone: boolean } | null>(null);
 
 /** Whether to lay the page out for a phone: the platform, not the window's width. */
+/** A phone draws the app under the status bar and, turned sideways, under the navigation bar and camera. */
+export const PHONE_INSETS =
+  "pt-[var(--ft-inset-top,env(safe-area-inset-top))] pl-[var(--ft-inset-left,env(safe-area-inset-left))] pr-[var(--ft-inset-right,env(safe-area-inset-right))]";
+
 export const usePhoneLayout = () => useContext(PageContext)?.phone ?? false;
 
 /** Opens a page from anywhere in the app. */

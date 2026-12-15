@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, isTauri } from "./lib/api";
 import { logged } from "./lib/logged";
 import type { Theme } from "./lib/types";
-import { PLACES, PageContext, isSubpage, openPage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
+import { PHONE_INSETS, PLACES, PageContext, isSubpage, openPage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
 import { isPhone, usePlatform } from "./lib/platform";
 import { markSetupShown, setupShown, shouldOpenSetup } from "./lib/setup";
 import { UpdateBanner } from "./components/Updates";
@@ -168,8 +168,8 @@ export default function App() {
   }`;
   return (
     <PageContext.Provider value={{ page, phone }}>
-      {/* Phones have no logo header: keep clear of the status bar here. */}
-      <div className={cx("flex h-full flex-col md:flex-row", phone && "pt-[var(--ft-inset-top,env(safe-area-inset-top))]")}>
+      {/* Phones have no logo header: keep clear of the system bars here. */}
+      <div className={cx("flex h-full flex-col md:flex-row", phone && PHONE_INSETS)}>
         {!phone && (
           <header className="border-b border-line bg-surface px-4 pb-2.5 pt-[max(0.625rem,var(--ft-inset-top,env(safe-area-inset-top)))] md:hidden">
             <button type="button" onClick={() => pick(PLACES[0])} className="rounded-xl" aria-label="FocusTrack: open Today">
