@@ -426,6 +426,15 @@ fn is_package(key: &str) -> bool {
     k.contains('.') && !k.ends_with(".exe") && !k.contains(['\\', '/', ' '])
 }
 
+/// The websites of blocked apps, so the browser is no way round (#134).
+fn app_sites<'a>(packages: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    packages
+        .into_iter()
+        .flat_map(|p| crate::categories::sites_for_app(p))
+        .map(str::to_string)
+        .collect()
+}
+
 fn ms(t: NaiveDateTime) -> i64 {
     Local
         .from_local_datetime(&t)
@@ -443,7 +452,8 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         }
         // A used-up limit's websites (its own and its group's, #6), on any device
         // for limits across devices.
-        if l.used_secs >= l.daily_limit_secs + l.extra_secs {
+        let used_up = l.used_secs >= l.daily_limit_secs + l.extra_secs;
+        if used_up {
             sites.extend(l.site_keys());
         }
         let group_apps: Vec<String> = l
@@ -471,6 +481,9 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
             if !packages.contains(&p) {
                 packages.push(p);
             }
+        }
+        if used_up {
+            sites.extend(app_sites(&packages));
         }
         if !packages.is_empty() {
             limits.push(LimitBlock {
@@ -584,8 +597,10 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         .iter()
         .map(|(_, _, p)| p)
         .chain(standing.iter().map(|s| &s.preview));
+    // Only what a profile names: allow-only's "everything else" adds nothing.
     for p in previews.filter(|p| p.mode != "allow_only") {
         sites.extend(p.blocked_sites.iter().cloned());
+        sites.extend(app_sites(p.blocked_apps.iter().map(|a| &a.exe_name)));
     }
     sites.retain(|s| crate::hosts::valid_domain(s));
     sites.sort();
@@ -946,6 +961,89 @@ not json
 
         crate::profiles::delete(&conn, id).unwrap();
         assert_eq!(blocked(), started);
+    }
+
+    #[test]
+    fn blocked_apps_block_their_websites_too() {
+        let conn = db::open_in_memory().unwrap();
+        let t = Local::now().naive_local();
+        let youtube = db::get_or_create_app(
+            &conn,
+            "com.google.android.youtube",
+            "",
+            || "YouTube".into(),
+            t,
+        )
+        .unwrap()
+        .0;
+        crate::limits::save(
+            &conn,
+            crate::limits::LimitInput {
+                target_type: "app".into(),
+                target_id: youtube,
+                daily_limit_secs: 60,
+                warn_pct: 80,
+                action: "block".into(),
+                enabled: true,
+                reach: None,
+                label: None,
+                members: None,
+                day_secs: None,
+                period: None,
+            },
+        )
+        .unwrap();
+        assert!(block_plan(&conn, t).unwrap().sites.is_empty(), "time left");
+        let start = t.date().and_hms_opt(0, 1, 0).unwrap();
+        let usage = db::insert_usage(&conn, youtube, start).unwrap();
+        db::update_span(
+            &conn,
+            db::SpanKind::Usage,
+            usage,
+            start,
+            start + chrono::Duration::seconds(120),
+        )
+        .unwrap();
+        assert_eq!(block_plan(&conn, t).unwrap().sites, ["youtube.com"]);
+
+        // A session: named apps add their sites, allow-only's rest adds none.
+        db::get_or_create_app(&conn, "com.instagram.android", "", || "Instagram".into(), t)
+            .unwrap();
+        for (mode, sites) in [
+            ("block", &["instagram.com", "youtube.com"][..]),
+            ("allow_only", &["youtube.com"][..]),
+        ] {
+            let p = crate::profiles::Profile {
+                id: None,
+                name: mode.into(),
+                mode: mode.into(),
+                categories: vec![],
+                apps: vec!["com.instagram.android".into()],
+                sites: vec![],
+                unblock_on_breaks: false,
+                end_early: "allow".into(),
+                builtin: false,
+            };
+            let id = crate::profiles::save(&conn, &p).unwrap();
+            let shared = crate::state::Shared::new(false, 300);
+            let plan = crate::focus::FocusPlan {
+                label: mode.into(),
+                focus_mins: 25,
+                break_mins: 5,
+                long_break_mins: 0,
+                rounds: 1,
+                profile_id: Some(id),
+                mode: "focus".into(),
+                subject: None,
+                goal_text: None,
+                goal_id: None,
+                task: None,
+                task_title: None,
+            };
+            crate::focus::start(&conn, &shared, plan, vec![]).unwrap();
+            assert_eq!(block_plan(&conn, crate::clock::now()).unwrap().sites, sites);
+            crate::focus::stop(&conn, &shared, None).unwrap();
+        }
     }
 
     #[test]
