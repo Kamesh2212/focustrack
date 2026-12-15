@@ -430,7 +430,22 @@ pub fn export_csv(
     let label = if websites { "websites" } else { "apps" };
     let path = dir.join(format!("focustrack-{label}-{from}-to-{to}.csv"));
     std::fs::write(&path, out).map_err(err)?;
-    Ok(path.to_string_lossy().into_owned())
+    saved_at(&app, &path)
+}
+
+/// Where the user finds a file just written: on a phone it is moved to Downloads.
+fn saved_at(app: &AppHandle, path: &std::path::Path) -> CmdResult<String> {
+    let path = path.to_string_lossy();
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_focustrack_usage::UsageExt;
+        app.usage().publish_download(&path).map_err(err)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(path.into_owned())
+    }
 }
 
 // -------------------------------------------------------------- settings
@@ -2203,7 +2218,7 @@ pub async fn sync_export(app: AppHandle, state: State<'_, AppState>) -> CmdResul
     ));
     let out = file.clone();
     with_sync(&state, move |h, c| crate::sync::export(h, c, &out)).await?;
-    Ok(file.to_string_lossy().into_owned())
+    saved_at(&app, &file)
 }
 
 /// Pause tracking or turn sync off on a device (#66).

@@ -2,7 +2,10 @@ package com.focustrack.usage
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
+import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.core.view.ViewCompat
@@ -13,6 +16,11 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+
+@InvokeArg
+class FileArgs {
+    var path: String = ""
+}
 
 @InvokeArg
 class EventsArgs {
@@ -169,6 +177,35 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve()
         } catch (e: Exception) {
             invoke.reject("Couldn't open the accessibility settings: ${e.message}")
+        }
+    }
+
+    /**
+     * Moves an export out of FocusTrack's own folder, which no file manager can
+     * open (Android 11+), into the phone's Downloads. Resolves with where it is.
+     */
+    @Command
+    fun publishDownload(invoke: Invoke) {
+        val file = java.io.File(invoke.parseArgs(FileArgs::class.java).path)
+        if (Build.VERSION.SDK_INT < 29) {
+            invoke.resolve(JSObject().apply { put("path", file.absolutePath) })
+            return
+        }
+        try {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+                put(MediaStore.Downloads.MIME_TYPE, if (file.extension == "csv") "text/csv" else "application/json")
+            }
+            val resolver = activity.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw java.io.IOException("Android refused the file")
+            resolver.openOutputStream(uri).use { out ->
+                file.inputStream().use { it.copyTo(out!!) }
+            }
+            file.delete()
+            invoke.resolve(JSObject().apply { put("path", "Downloads/${file.name}") })
+        } catch (e: Exception) {
+            invoke.reject("Couldn't save to Downloads: ${e.message}")
         }
     }
 

@@ -198,6 +198,22 @@ impl<R: Runtime> Usage<R> {
         }
     }
 
+    /// Moves a written export into the phone's Downloads folder (its own
+    /// folder can't be opened by file managers). Returns where the file is.
+    pub fn publish_download(&self, path: &str) -> Result<String, String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>(
+                "publishDownload",
+                serde_json::json!({ "path": path }),
+            )
+            .map(|v| v["path"].as_str().unwrap_or(path).to_string())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Ok(path.to_string())
+    }
+
     /// Opens FocusTrack's App info page (to allow restricted settings).
     pub fn open_app_info(&self) -> Result<(), String> {
         #[cfg(target_os = "android")]
