@@ -1,19 +1,9 @@
-import { BarChart3, ShieldCheck, Sun, Timer, User, type LucideIcon } from "lucide-react";
+import { BarChart3, ShieldCheck, Sun, User, type LucideIcon } from "lucide-react";
 import { PLACES, type Place, type PlaceId } from "../lib/nav";
 import { cx } from "./ui";
+import { Logo } from "./Logo";
 
 export const PLACE_ICONS: Record<PlaceId, LucideIcon> = { today: Sun, insights: BarChart3, guardrails: ShieldCheck, you: User };
-
-export function Logo({ withName = false }: { withName?: boolean }) {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-focus text-on-focus">
-        <Timer size={18} strokeWidth={2.4} aria-hidden />
-      </span>
-      {withName && <span className="font-display text-lg font-semibold tracking-tight">FocusTrack</span>}
-    </span>
-  );
-}
 
 function RailItem({ place, current, onPick }: { place: Place; current: boolean; onPick: (p: Place) => void }) {
   const Icon = PLACE_ICONS[place.id];

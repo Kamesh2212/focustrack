@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FocusTrack",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "FocusTrack widgets in your browser's side panel and toolbar, and website tracking for the FocusTrack desktop app (domains only). Your own new tab page stays exactly as it is.",
   "permissions": [
     "tabs",
@@ -35,7 +35,9 @@
     }
   },
   "icons": {
+    "16": "icons/16.png",
     "32": "icons/32.png",
+    "48": "icons/48.png",
     "128": "icons/128.png"
   },
   "browser_specific_settings": {
