@@ -57,7 +57,7 @@ export function InsightsRange({
   const field = cx(FIELD, phone && "h-11 min-w-0 flex-1");
   const chips = phone && devices && hasSeveral(devices) ? deviceChips(devices) : null;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-4 gap-y-2">
       <RangeChips range={range} onRange={onRange} />
       {range === "custom" && (
         <div className={cx("flex items-center gap-1.5 text-xs text-muted", phone && "w-full")}>
