@@ -51,11 +51,23 @@ describe("Apps & sites on a phone", () => {
     data.apps = [app("A very long application name that goes on", "com.example.app")];
     data.sites = [site];
     const html = render(<AppsSites />);
-    for (const part of ['aria-label="Search"', ">All</button>", ">Sites</button>", "min-h-[52px]", "truncate text-sm", "Sites from your computers", "2 items"]) {
+    for (const part of ['aria-label="Search"', "min-h-[52px]", "truncate text-sm", "Sites from your computers", "2 items"]) {
       expect(html).toContain(part);
     }
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain("<select");
+  });
+
+  it("filters with one row of chips above the search field", () => {
+    const html = render(<AppsSites />);
+    expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(2);
+    for (const part of ['aria-label="Period"', ">Today<", 'aria-label="Show"', ">All<"]) expect(html).toContain(part);
+    expect(html).not.toContain('aria-label="Range"');
+    expect(html).not.toContain('aria-pressed');
+    expect(html.indexOf('aria-label="Filters"')).toBeLessThan(html.indexOf('aria-label="Search"'));
+    const desktop = render(<AppsSites />, false);
+    for (const part of ['aria-label="Range"', 'aria-label="Show"', "Everything"]) expect(desktop).toContain(part);
+    expect(desktop).not.toContain('aria-label="Filters"');
   });
 
   it("says so when there is nothing", () => {

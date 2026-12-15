@@ -46,14 +46,19 @@ const linked = (over: Partial<SyncDevice> = {}): SyncDevice => ({
 });
 
 describe("Timeline on a phone", () => {
-  it("has 44px filters and export, lanes, and wrapping session rows", () => {
+  it("has one row of chips, an icon export, the category inside the name field, lanes and wrapping rows", () => {
     const html = render(<History />, { history: [session] });
-    for (const part of ["Export CSV", 'aria-label="Show"', 'aria-label="Range"', ">Custom…</button>", ">Websites</button>", 'aria-label="Filter by name"', 'aria-label="Category"', ">Days</h2>", "min-h-11", "18:02–18:20 · Video"]) {
+    for (const part of ['aria-label="Export CSV"', 'aria-label="Filters"', 'aria-label="Period"', 'aria-label="Show"', ">7 days<", ">Apps<", 'aria-label="Filter by name"', 'aria-label="Category"', ">Days</h2>", "min-h-11", "18:02–18:20 · Video"]) {
       expect(html).toContain(part);
     }
+    expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(2);
+    expect(html).not.toContain(">Export CSV<");
+    for (const gone of ['aria-label="Range"', 'aria-label="Show" class="flex gap-1']) expect(html).not.toContain(gone);
+    const field = html.slice(html.indexOf('aria-label="Filter by name"'));
+    expect(field.indexOf('aria-label="Category"')).toBeGreaterThan(0);
+    expect(field.indexOf('aria-label="Category"')).toBeLessThan(field.indexOf("</label>"));
+    expect(html.indexOf('aria-label="Filters"')).toBeLessThan(html.indexOf('aria-label="Filter by name"'));
     expect(html).toMatch(/<p class="break-words text-sm">a-very-long/);
-    expect(html).not.toContain("h-8 ");
-    expect(html).not.toContain("h-9");
   });
 
   it("says so when nothing matches", () => {
@@ -66,6 +71,8 @@ describe("Timeline on a phone", () => {
     const html = render(<History />, { history: [session] }, false);
     expect(html).toContain("h-9 min-w-[180px] flex-1");
     expect(html).toContain("h-8 whitespace-nowrap rounded-full");
+    for (const part of ['aria-label="Range"', "Export CSV</button>", 'aria-label="Show"']) expect(html).toContain(part);
+    expect(html).not.toContain('aria-label="Filters"');
     expect(html).toContain(">Week at a glance</h2>");
     expect(html).not.toContain("min-h-11");
   });
@@ -79,7 +86,15 @@ describe("Devices on a phone", () => {
     for (const part of [">Devices</h1>", "grid grid-cols-2", ">Combined<", ">Unique<", "25%", "75%", "Pixel 8 share of combined time", "Sync is off"]) {
       expect(html).toContain(part);
     }
-    expect(html).not.toContain("h-8 ");
+  });
+
+  it("has the period chip only, with the same three ranges as before", () => {
+    const html = page(two);
+    expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Period"');
+    expect(html).not.toContain('aria-label="Range"');
+    expect(page(two, false)).toContain('aria-label="Range"');
+    expect(page(two, false)).not.toContain('aria-label="Filters"');
   });
 
   it("copes with one device and no activity", () => {

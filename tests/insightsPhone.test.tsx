@@ -54,7 +54,7 @@ describe("Insights on a phone", () => {
   const html = render(full);
 
   it("has every section, in the designed order", () => {
-    const at = [">Insights</h1>", 'aria-label="Range"', 'aria-label="Device"', 'aria-label="Totals"', ">How it splits<", ">Per day<", ">Categories<", ">Hours<", ">What changed<", ">Weekdays vs weekends<", ">Month by month<", ">Urges<"].map((p) => html.indexOf(p));
+    const at = [">Insights</h1>", 'aria-label="Filters"', 'aria-label="Totals"', ">How it splits<", ">Per day<", ">Categories<", ">Hours<", ">What changed<", ">Weekdays vs weekends<", ">Month by month<", ">Urges<"].map((p) => html.indexOf(p));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });
@@ -65,10 +65,11 @@ describe("Insights on a phone", () => {
     }
   });
 
-  it("offers ranges and devices as 44px chips", () => {
-    for (const part of [">Yesterday<", ">Custom…<", ">All devices<", ">Computers<", ">Phones<", ">This phone<", ">Home PC<"]) expect(html).toContain(part);
-    expect(html).not.toContain("<select");
-    expect(html).not.toContain("h-8 ");
+  it("offers period and devices as one row of dropdown chips", () => {
+    expect(html).toContain('aria-label="Filters"');
+    expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(2);
+    for (const part of ['aria-label="Period"', 'aria-label="Devices"', ">7 days<", ">All devices<"]) expect(html).toContain(part);
+    for (const gone of ['aria-label="Range"', 'aria-label="Device"', "<select"]) expect(html).not.toContain(gone);
   });
 
   it("draws 12 two-hour heatmap cells a day and thins the day labels", () => {
@@ -81,13 +82,14 @@ describe("Insights on a phone", () => {
     const empty = render({ report: zero, insights: [], monthly: [], urges: full.urges, devices: [] });
     expect(empty.match(/No activity in this period\./g)).toHaveLength(4);
     for (const part of ["Nothing stands out yet.", "Choose 7 days or more", "No urges in this period."]) expect(empty).toContain(part);
-    expect(empty).not.toContain('aria-label="Device"');
+    expect(empty).not.toContain('aria-label="Devices"');
     expect(empty).not.toContain(">Month by month<");
   });
 
   it("keeps the desktop layout", () => {
     const desktop = render(full, false);
-    for (const part of ["<select", "Productive, neutral, distracting", "Productive share", "Weekdays and weekends", "repeat(24, minmax(0, 1fr))"]) expect(desktop).toContain(part);
+    expect(desktop).not.toContain('aria-label="Filters"');
+    for (const part of ['aria-label="Range"', "<select", "Productive, neutral, distracting", "Productive share", "Weekdays and weekends", "repeat(24, minmax(0, 1fr))"]) expect(desktop).toContain(part);
     expect(desktop).not.toContain("How it splits");
     expect(desktop).not.toContain(">Insights</h1>");
   });
