@@ -6,12 +6,14 @@ import { addDays, rangeFor, today, type RangeKey } from "../lib/format";
 import { useBackToClose, useLoad } from "../lib/hooks";
 import { usePhoneLayout } from "../lib/nav";
 import { isPhone, usePlatform } from "../lib/platform";
-import { Card, Dialog, ErrorNote, Segmented, cx } from "../components/ui";
+import { Card, Dialog, ErrorNote, cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { UnpairedNotice } from "../components/Pairing";
 import { hasSeveral, useDeviceFilter } from "../components/Devices";
 import { useBrowserStatus } from "../components/ExtensionStatus";
 import { InsightsRange } from "../components/insights/InsightsRange";
+import { CustomRow, DeviceChip, RangeChip, ShowChip } from "../components/insights/PhoneRange";
+import { FilterBar } from "../components/FilterBar";
 import { FOCUS_RING } from "../components/insights/shared";
 import { LimitEditor } from "../components/limits/LimitEditor";
 import { draftFrom, emptyDraft, type Draft } from "../components/limits/limit";
@@ -162,44 +164,46 @@ export default function AppsSites() {
   return (
     <div className={cx("flex flex-col", phone ? "gap-3" : "gap-5")}>
       <PageHeader title="Apps & sites" phoneOnly className="" />
-      <header className={phone ? "flex flex-col gap-3" : "flex flex-wrap items-center gap-x-4 gap-y-3"}>
-        {phone ? (
-          <>
-            {search}
-            <Segmented touch label="Show" value={show} onChange={setShow} options={PHONE_SHOW} />
-          </>
-        ) : (
-          <>
-            <div role="group" aria-label="Show" className="flex gap-1 rounded-full bg-surface p-1">
-              {SHOW.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  aria-pressed={o.value === show}
-                  onClick={() => setShow(o.value)}
-                  className={cx(
-                    "h-8 whitespace-nowrap rounded-full px-3 text-xs transition-colors",
-                    FOCUS_RING,
-                    o.value === show ? "bg-focus-soft font-semibold text-focus-ink" : "text-muted hover:text-ink",
-                  )}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-            {search}
-          </>
-        )}
-        <InsightsRange
-          range={range}
-          onRange={setRange}
-          custom={custom}
-          onCustom={setCustom}
-          devices={devices.data ?? undefined}
-          device={device}
-          onDevice={setDevice}
-        />
-      </header>
+      {phone ? (
+        <header className="flex flex-col gap-3">
+          <FilterBar below={<CustomRow range={range} custom={custom} onCustom={setCustom} />}>
+            <RangeChip range={range} onRange={setRange} />
+            <DeviceChip devices={devices.data ?? undefined} device={device} onDevice={setDevice} />
+            <ShowChip label="Show" value={show} options={PHONE_SHOW} onChange={setShow} />
+          </FilterBar>
+          {search}
+        </header>
+      ) : (
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div role="group" aria-label="Show" className="flex gap-1 rounded-full bg-surface p-1">
+            {SHOW.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                aria-pressed={o.value === show}
+                onClick={() => setShow(o.value)}
+                className={cx(
+                  "h-8 whitespace-nowrap rounded-full px-3 text-xs transition-colors",
+                  FOCUS_RING,
+                  o.value === show ? "bg-focus-soft font-semibold text-focus-ink" : "text-muted hover:text-ink",
+                )}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          {search}
+          <InsightsRange
+            range={range}
+            onRange={setRange}
+            custom={custom}
+            onCustom={setCustom}
+            devices={devices.data ?? undefined}
+            device={device}
+            onDevice={setDevice}
+          />
+        </header>
+      )}
       <ErrorNote error={apps.error ?? sites.error ?? cats.error ?? limits.error ?? appSites.error} />
 
       {!noExtension && (
