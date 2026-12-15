@@ -564,6 +564,20 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     use super::ForegroundApp;
+    /// Android: milliseconds since boot, including time asleep. `Instant`
+    /// stops while the phone sleeps, which made every sleep look like the
+    /// clock had been moved forward.
+    #[cfg(target_os = "android")]
+    pub fn uptime_ms() -> u64 {
+        let mut t = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: `t` is a valid timespec and the clock exists on Android.
+        unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+        t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
+    }
+    #[cfg(not(target_os = "android"))]
     pub fn uptime_ms() -> u64 {
         static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
         START
