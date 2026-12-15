@@ -33,7 +33,7 @@ object StayRunning {
         val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         for (task in am.appTasks) {
             try {
-                val info = task.taskInfo
+                val info = task.taskInfo ?: continue
                 @Suppress("DEPRECATION")
                 val id = if (Build.VERSION.SDK_INT >= 29) info.taskId else info.id
                 // Only this screen's task: the block screen is never in Recents anyway.

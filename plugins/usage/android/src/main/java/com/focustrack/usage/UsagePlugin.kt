@@ -9,7 +9,6 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.WebView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
@@ -70,7 +69,9 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
         StayRunning.apply(activity)
     }
 
-    override fun onResume(activity: AppCompatActivity) {
+    // The version with an activity needs AppCompat, which this plugin doesn't include.
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun onResume() {
         StayRunning.apply(activity)
     }
 
