@@ -2147,6 +2147,20 @@ pub async fn set_phone_site_blocking(app: AppHandle, enabled: bool) -> CmdResult
     app.usage().set_site_blocking(enabled).map_err(err)
 }
 
+/// Phones: blocking that was on and was switched off outside FocusTrack.
+#[tauri::command]
+pub fn phone_protection(app: AppHandle) -> CmdResult<tauri_plugin_focustrack_usage::Protection> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().protection().map_err(err)
+}
+
+/// Phones: whether to warn when that happens.
+#[tauri::command]
+pub fn set_phone_protection_reminders(app: AppHandle, enabled: bool) -> CmdResult<()> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().set_protection_reminders(enabled).map_err(err)
+}
+
 /// Opens FocusTrack's App info page on Android (to allow restricted settings, #84).
 #[tauri::command]
 pub fn open_app_info(app: AppHandle) -> CmdResult<()> {

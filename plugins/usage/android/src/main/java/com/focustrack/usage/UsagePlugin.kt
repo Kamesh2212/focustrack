@@ -14,6 +14,7 @@ import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
@@ -71,6 +72,7 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun hasAccess(invoke: Invoke) {
+        BlockerWatch.off(activity) // remembers it's on, for a later warning
         val ret = JSObject()
         ret.put("granted", granted())
         invoke.resolve(ret)
@@ -99,6 +101,26 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
         BackgroundImport.schedule(activity.applicationContext, args.dataDir)
+        invoke.resolve()
+    }
+
+    /** Blocking that was on and was switched off outside FocusTrack, and whether to remind. */
+    @Command
+    fun protectionStatus(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("off", JSArray(BlockerWatch.off(activity)))
+        ret.put("reminders", BlockerWatch.reminders(activity))
+        invoke.resolve(ret)
+    }
+
+    @InvokeArg
+    class RemindersArgs {
+        var on: Boolean = true
+    }
+
+    @Command
+    fun setProtectionReminders(invoke: Invoke) {
+        BlockerWatch.setReminders(activity, invoke.parseArgs(RemindersArgs::class.java).on)
         invoke.resolve()
     }
 
@@ -139,6 +161,7 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun disableSiteBlocking(invoke: Invoke) {
         SiteFilterVpn.setWanted(activity, false)
+        BlockerWatch.setVpnRevoked(activity, false)
         SiteFilterVpn.stop(activity)
         invoke.resolve()
     }
@@ -150,6 +173,7 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
      */
     @Command
     fun blockingStatus(invoke: Invoke) {
+        BlockerWatch.off(activity)
         val ret = JSObject()
         ret.put("enabled", Blocker.enabled(activity))
         ret.put("running", Blocker.running(activity))

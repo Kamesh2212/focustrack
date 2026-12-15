@@ -82,6 +82,15 @@ pub struct SiteBlocking {
     pub running: bool,
 }
 
+/// Blocking on the phone that was on and was switched off outside FocusTrack.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Protection {
+    /// `"apps"`, `"usage"` and/or `"sites"`.
+    pub off: Vec<String>,
+    /// Whether the user wants to be warned about it.
+    pub reminders: bool,
+}
+
 /// Heights of the system bars (status bar, navigation bar) in CSS pixels.
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
 pub struct Insets {
@@ -162,6 +171,35 @@ impl<R: Runtime> Usage<R> {
         Err("App blocking settings are only on phones".into())
     }
 
+    /// Blocking switched off behind FocusTrack's back.
+    pub fn protection(&self) -> Result<Protection, String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<Protection>("protectionStatus", serde_json::json!({}))
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Ok(Protection::default())
+    }
+
+    /// Turns the "protection is off" warnings on or off (kept on the phone).
+    pub fn set_protection_reminders(&self, on: bool) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>(
+                "setProtectionReminders",
+                serde_json::json!({ "on": on }),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = on;
+            Ok(())
+        }
+    }
+
     /// Website blocking on the phone: turned on, and running.
     pub fn site_blocking(&self) -> Result<SiteBlocking, String> {
         #[cfg(target_os = "android")]
@@ -187,7 +225,10 @@ impl<R: Runtime> Usage<R> {
             }
             return self
                 .handle
-                .run_mobile_plugin::<serde_json::Value>("disableSiteBlocking", serde_json::json!({}))
+                .run_mobile_plugin::<serde_json::Value>(
+                    "disableSiteBlocking",
+                    serde_json::json!({}),
+                )
                 .map(|_| false)
                 .map_err(|e| e.to_string());
         }

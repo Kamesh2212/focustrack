@@ -452,6 +452,8 @@ pub fn run() {
             commands::open_phone_blocking,
             commands::open_app_info,
             commands::phone_site_blocking,
+            commands::phone_protection,
+            commands::set_phone_protection_reminders,
             commands::check_update,
             commands::install_update,
             commands::pairing_status,

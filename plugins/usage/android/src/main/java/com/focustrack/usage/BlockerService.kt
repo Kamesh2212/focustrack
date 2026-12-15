@@ -51,6 +51,7 @@ class BlockerService : AccessibilityService() {
         // Website blocking (#84) comes back with the blocker, e.g. after a restart.
         SiteFilterVpn.startIfWanted(this)
         BlockerWatch.clear(this)
+        BlockerWatch.off(this) // remembers it's on, for a warning when it's switched off
         handler.post(notice)
     }
 
