@@ -34,8 +34,9 @@ const round = (size) =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="${INDIGO}"/>${marks("#fff", AMBER)}</svg>`,
     size,
   );
-// Adaptive layers are a 108dp canvas with a 66dp safe zone: the rings (71% of the tile) sit inside it.
-const SCALE = 0.66 / 0.71;
+// Adaptive layers are a 108dp canvas, but launchers (MIUI, circles, squircles) show only the centre 72dp,
+// and the logo tile should fill exactly that: the 100-unit master maps onto 72/108 of the canvas.
+const SCALE = 72 / 108;
 const layer = (size, ink, dot) =>
   png(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g transform="translate(50 50) scale(${SCALE}) translate(-50 -50)">${marks(ink, dot)}</g></svg>`,
