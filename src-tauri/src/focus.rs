@@ -245,6 +245,25 @@ struct SavedFocus {
     run: Option<RunLink>,
     #[serde(default)]
     paused: Option<String>,
+    /// What the session started blocking: editing or deleting its profile
+    /// while it runs doesn't lift anything.
+    #[serde(default)]
+    started: Option<Started>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Started {
+    pub categories: Vec<String>,
+    pub preview: BlockPreview,
+}
+
+/// The snapshot of the session running here with this profile, if there is one.
+pub fn started_with(conn: &Connection, profile_id: i64) -> rusqlite::Result<Option<Started>> {
+    Ok(db::get_setting(conn, ACTIVE_KEY)?
+        .filter(|s| !s.is_empty())
+        .and_then(|raw| serde_json::from_str::<SavedFocus>(&raw).ok())
+        .filter(|s| s.plan.profile_id == Some(profile_id))
+        .and_then(|s| s.started))
 }
 
 /// Saves (or clears) the running session.
@@ -260,6 +279,14 @@ fn persist(conn: &Connection, active: Option<&ActiveFocus>) -> rusqlite::Result<
                 end: db::fmt_time(a.end),
                 run: a.run.clone(),
                 paused: a.paused.map(db::fmt_time),
+                started: a.preview.clone().map(|preview| Started {
+                    categories: a
+                        .profile
+                        .as_ref()
+                        .map(|p| p.categories.clone())
+                        .unwrap_or_default(),
+                    preview,
+                }),
             })
             .ok()
         })
@@ -358,10 +385,16 @@ pub fn resume(
         return Ok(None);
     };
     // A deleted profile means nothing to block; the timer still resumes.
-    let (profile, prev) = match s.plan.profile_id.map(|id| profiles::preview(conn, id)) {
+    let (mut profile, mut prev) = match s.plan.profile_id.map(|id| profiles::preview(conn, id)) {
         Some(Ok((p, v))) => (Some(p), Some(v)),
         _ => (None, None),
     };
+    if let Some(started) = s.started {
+        if let Some(p) = profile.as_mut() {
+            p.categories = started.categories;
+        }
+        prev = Some(started.preview);
+    }
     let mut active = ActiveFocus {
         plan: s.plan,
         profile,
@@ -1367,6 +1400,7 @@ mod tests {
         assert!(!note_unclean_exit(&conn, at(8, 0)).unwrap());
         // A session is saved as running, and FocusTrack ends without a clean exit.
         let saved = SavedFocus {
+            started: None,
             plan: plan(1, 5, 15),
             phase: Phase::Focus,
             round: 1,

@@ -482,10 +482,21 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
             });
         }
     }
-    let session = match crate::focus::blocking_session(conn, now)? {
-        Some((label, until, profile)) => {
-            let preview = profile.and_then(|id| crate::profiles::preview(conn, id).ok());
-            preview.map(|(profile, p)| {
+    // A session on this phone blocks what it started with; one started on
+    // another device, what the profile says now.
+    let running = crate::focus::blocking_session(conn, now)?;
+    let mut blocks = None;
+    if let Some((_, _, Some(id))) = running {
+        blocks = match crate::focus::started_with(conn, id)? {
+            Some(s) => Some((s.categories, s.preview)),
+            None => crate::profiles::preview(conn, id)
+                .ok()
+                .map(|(p, v)| (p.categories, v)),
+        };
+    }
+    let session = match running {
+        Some((label, until, _)) => {
+            blocks.as_ref().map(|(categories, p)| {
                 let apps = if p.mode == "allow_only" {
                     &p.allowed_apps
                 } else {
@@ -498,7 +509,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                     .collect();
                 // Well-known apps in the profile's categories, even before first use.
                 packages.extend(
-                    crate::categories::android_apps_in(&profile.categories)
+                    crate::categories::android_apps_in(categories)
                         .into_iter()
                         .map(str::to_string),
                 );
@@ -563,12 +574,8 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         .and_then(|v| v.parse().ok())
         .unwrap_or(day_start);
     // The sites the session's (or a schedule's, or Focus first's) profile blocks.
-    let session_profile = match crate::focus::blocking_session(conn, now)? {
-        Some((_, _, Some(id))) => crate::profiles::preview(conn, id).ok().map(|(_, p)| p),
-        _ => None,
-    };
-    let preview = match session_profile {
-        Some(p) => Some(p),
+    let preview = match blocks {
+        Some((_, p)) => Some(p),
         None => standing.map(|s| s.preview),
     };
     if let Some(p) = preview.filter(|p| p.mode != "allow_only") {
@@ -879,6 +886,60 @@ not json
         let s = crate::mindful::summary(&conn, &day, &day).unwrap();
         assert_eq!((s.resisted, s.opened), (1, 1));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn editing_or_deleting_the_running_profile_lifts_nothing_on_the_phone() {
+        let conn = db::open_in_memory().unwrap();
+        let mut profile = crate::profiles::Profile {
+            id: None,
+            name: "No phone".into(),
+            mode: "block".into(),
+            categories: vec!["Social Media".into()],
+            apps: vec![],
+            sites: vec!["reddit.com".into()],
+            unblock_on_breaks: false,
+            end_early: "strict".into(),
+            builtin: false,
+        };
+        let id = crate::profiles::save(&conn, &profile).unwrap();
+        profile.id = Some(id);
+        let shared = crate::state::Shared::new(false, 300);
+        crate::focus::start(
+            &conn,
+            &shared,
+            crate::focus::FocusPlan {
+                label: "Exam prep".into(),
+                focus_mins: 25,
+                break_mins: 5,
+                long_break_mins: 0,
+                rounds: 1,
+                profile_id: Some(id),
+                mode: "focus".into(),
+                subject: None,
+                goal_text: None,
+                goal_id: None,
+                task: None,
+                task_title: None,
+            },
+            vec![],
+        )
+        .unwrap();
+        let blocked = || {
+            let plan = block_plan(&conn, Local::now().naive_local()).unwrap();
+            (plan.focus.map(|f| f.packages), plan.sites)
+        };
+        let started = blocked();
+        assert!(started.0.as_ref().is_some_and(|p| !p.is_empty()));
+        assert!(started.1.iter().any(|s| s == "reddit.com"));
+
+        profile.categories.clear();
+        profile.sites.clear();
+        crate::profiles::save(&conn, &profile).unwrap();
+        assert_eq!(blocked(), started);
+
+        crate::profiles::delete(&conn, id).unwrap();
+        assert_eq!(blocked(), started);
     }
 
     #[test]
