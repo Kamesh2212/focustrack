@@ -32,6 +32,14 @@ describe("DropdownChip", () => {
     expect(html.match(/<svg/g)).toHaveLength(1);
   });
 
+  it("lines the menu up with the chip's right edge for align end, so it stays inside the page", () => {
+    const end = renderToStaticMarkup(<ChipMenu label="Devices" options={options} value="7d" onPick={() => {}} align="end" />);
+    const start = renderToStaticMarkup(<ChipMenu label="Devices" options={options} value="7d" onPick={() => {}} />);
+    expect(end).toContain("right-0");
+    expect(end).not.toContain("left-0");
+    expect(start).toContain("left-0");
+  });
+
   it("calls onPick with the tapped option", () => {
     const onPick = vi.fn<(v: string) => void>();
     const menu = ChipMenu({ label: "Period", options, value: "7d", onPick });

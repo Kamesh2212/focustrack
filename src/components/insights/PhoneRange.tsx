@@ -29,7 +29,7 @@ export function DeviceChip({ devices, device, onDevice }: { devices: DeviceTotal
   const options = deviceChips(devices);
   const shown = options.find((o) => o.value === device) ?? options[0];
   return (
-    <DropdownChip label="Devices" text={shown.label} icon={<MonitorSmartphone size={ICON} />} options={options} value={shown.value} onChange={onDevice} />
+    <DropdownChip label="Devices" text={shown.label} icon={<MonitorSmartphone size={ICON} />} options={options} value={shown.value} onChange={onDevice} align="end" shrinks />
   );
 }
 

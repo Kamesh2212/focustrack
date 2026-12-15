@@ -63,6 +63,7 @@ export function DropdownChip<T extends string>({
   value,
   onChange,
   align,
+  shrinks,
 }: {
   /** What the chip filters, for screen readers: "Period". */
   label: string;
@@ -74,6 +75,8 @@ export function DropdownChip<T extends string>({
   onChange: (v: T) => void;
   /** Which edge of the chip the menu lines up with. */
   align?: "start" | "end";
+  /** Lets the chip give up width to its neighbours (the one with the long text); the others keep their text whole. */
+  shrinks?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -102,7 +105,7 @@ export function DropdownChip<T extends string>({
   };
 
   return (
-    <div ref={root} className="relative min-w-0 flex-1">
+    <div ref={root} className={cx("relative min-w-0 flex-auto", !shrinks && "shrink-0")}>
       <button
         type="button"
         aria-label={label}
@@ -113,7 +116,7 @@ export function DropdownChip<T extends string>({
       >
         <span
           className={cx(
-            "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
+            "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-full border px-2 text-xs transition-colors",
             open ? "border-transparent bg-focus-soft font-semibold text-focus-ink" : "border-line-strong text-ink",
           )}
         >
