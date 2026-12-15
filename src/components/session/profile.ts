@@ -36,13 +36,15 @@ export function toggleCategory(p: Profile, c: string): Profile {
 }
 
 /**
- * Adds what someone typed: an app when it ends in `.exe` or is an installed app's exe name (lower case),
- * otherwise a website, reduced to its domain ("https://www.reddit.com/r/x" is "reddit.com").
+ * Adds what someone typed: an app when it ends in `.exe`, is an installed app's exe name (lower case) or
+ * reads as an Android package ("com.example.app": the phone has no installed list), otherwise a website, reduced to its domain ("https://www.reddit.com/r/x" is "reddit.com").
  */
 export function addProfileItem(p: Profile, text: string, installedExes: string[]): Profile {
   const raw = text.trim().toLowerCase();
   if (!raw) return p;
-  if (raw.endsWith(".exe") || installedExes.includes(raw)) {
+  // Only com/org/net: "app.notion.so" is a website.
+  const androidApp = /^(com|org|net)(\.[a-z0-9_]+){2,}$/.test(raw) && !/\.(com|org|net|io)$/.test(raw);
+  if (raw.endsWith(".exe") || installedExes.includes(raw) || androidApp) {
     return p.apps.includes(raw) ? p : { ...p, apps: [...p.apps, raw] };
   }
   const site = raw.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");

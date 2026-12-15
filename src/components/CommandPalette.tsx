@@ -1,51 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Search } from "lucide-react";
-import { api } from "../lib/api";
-import { addDays, today } from "../lib/format";
-import { logged } from "../lib/logged";
-import { PLACES, openPage } from "../lib/nav";
-import { matchCommands, onPaletteRequest, type Command } from "../lib/commands";
-import { LENGTHS, quickPlan, usualProfile } from "../lib/session";
-import { startSessionMusic } from "./FocusMusic";
+import { matchCommands, onPaletteRequest } from "../lib/commands";
 import { cx } from "./ui";
-
-const PAGES: Command[] = PLACES.flatMap((place) =>
-  place.tabs.map((t) => ({
-    id: `page:${t.id}`,
-    label: t.label,
-    hint: t.label === place.label ? place.label : `${place.label} page`,
-    run: () => openPage(t.id),
-  })),
-);
-
-/** Everything the palette offers: pages and actions now, apps, sites and limits once loaded. */
-async function loadCommands(): Promise<Command[]> {
-  const from = addDays(today(), -29);
-  const [apps, sites, limits, profiles] = await Promise.all([
-    api.apps(from, today()).catch(() => []),
-    api.websites(from, today()).catch(() => []),
-    api.limits().catch(() => []),
-    api.profiles().catch(() => []),
-  ]);
-  const work = profiles.find((p) => p.name === usualProfile("focus")) ?? profiles[0];
-  const starts: Command[] = LENGTHS.filter((l) => l.id === "25" || l.id === "50").map((l) => ({
-    id: `start:${l.id}`,
-    label: `Start a ${l.focusMins} min focus session`,
-    hint: "action",
-    run: async () => {
-      await api.startFocus(quickPlan("focus", l, work?.id ?? null));
-      startSessionMusic();
-      openPage("dashboard");
-    },
-  }));
-  return [
-    ...PAGES,
-    ...starts,
-    ...limits.map((l) => ({ id: `limit:${l.id}`, label: `Edit ${l.label ?? l.name} limit`, hint: "Guardrails", run: () => openPage("blocking") })),
-    ...apps.map((a) => ({ id: `app:${a.id}`, label: a.name, hint: "App · Insights", searchOnly: true, run: () => openPage("applications") })),
-    ...sites.map((w) => ({ id: `site:${w.id}`, label: w.domain, hint: "Website · Insights", searchOnly: true, run: () => openPage("applications") })),
-  ];
-}
+import { useCommands } from "./useCommands";
 
 /** Ctrl K (#111): jump to any page, app or site, or run an action. */
 export function CommandPalette() {
@@ -84,30 +41,10 @@ export function CommandPalette() {
 /** Mounted only while open, so each opening starts with an empty search. */
 function Palette({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
-  const [all, setAll] = useState<Command[]>(PAGES);
   const [active, setActive] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const listId = useId();
-
-  useEffect(() => {
-    loadCommands().then(setAll).catch(logged("Ctrl K: commands"));
-  }, []);
-
+  const { all, error, pick } = useCommands(onClose);
   const shown = matchCommands(all, query);
-  const pick = async (c: Command | undefined) => {
-    if (!c || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await c.run();
-      onClose();
-    } catch (e) {
-      setError(String(e).replace(/^Error: /, ""));
-    } finally {
-      setBusy(false);
-    }
-  };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();

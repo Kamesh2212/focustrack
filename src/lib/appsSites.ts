@@ -149,3 +149,19 @@ export function daySecs(item: Item, appsOfDay: AppUsage[], sitesOfDay: SiteUsage
   const merged = appsOfDay.filter((a) => item.mergedApps.includes(a.name)).reduce((s, a) => s + a.secs, 0);
   return (site?.secs ?? 0) + merged;
 }
+
+/** The line under a name on phones: where the time was spent. */
+export function whereText(item: Item, devices: { id: string; name: string; current: boolean }[]): string {
+  if (item.mergedApps.length) return item.sub;
+  if (item.kind === "website") return "Sites from your computers";
+  // With one device there is no split per row.
+  const used = item.devices.length ? item.devices.filter((d) => d.secs > 0) : devices.length === 1 ? devices : [];
+  const names = used.map((d) => (devices.find((x) => x.id === d.id)?.current ? "This phone" : d.name));
+  return names.join(", ") || item.sub;
+}
+
+/** What one device's time was spent in, when phone apps were folded into a website. */
+export function partText(item: Item, platform: string): string | null {
+  if (!item.mergedApps.length) return null;
+  return platform === "android" ? `${item.mergedApps.join(", ")} app` : item.name;
+}

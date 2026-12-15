@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Moon, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
-import { openPage } from "../lib/nav";
+import { openGuardrailRules, usePhoneLayout } from "../lib/nav";
 import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import type { Schedule, ScheduleStatus } from "../lib/types";
-import { Banner, Button, Card, ErrorNote, FIELD, Toggle, cx } from "./ui";
+import { Banner, Button, Card, ErrorNote, Toggle, cx } from "./ui";
+import { PhraseConfirm } from "./PhraseConfirm";
+import { DAYS, ScheduleEditor } from "./schedules/ScheduleEditor";
 
-// 2024-01-01 was a Monday.
-const DAYS = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: "short" }));
 const EVERY = [true, true, true, true, true, true, true];
 const WEEKDAYS = [true, true, true, true, true, false, false];
 
@@ -36,6 +36,7 @@ export function SchedulesCard({ onChange }: { onChange?: () => void }) {
   const [editing, setEditing] = useState<{ index: number; draft: Schedule } | null>(null);
   // A change that needs the stop phrase, waiting for it.
   const [pending, setPending] = useState<Schedule[] | null>(null);
+  const phone = usePhoneLayout();
 
   const save = async (list: Schedule[], withPhrase?: string) => {
     setError(null);
@@ -58,22 +59,19 @@ export function SchedulesCard({ onChange }: { onChange?: () => void }) {
   if (!s) return null;
   const profileName = (uuid: string | null) => s.profiles.find((p) => p.uuid === uuid)?.name ?? "—";
 
+  const add = (
+    <div className={cx("flex gap-1.5", phone && "flex-wrap")}>
+      <Button size={phone ? "touch" : undefined} onClick={() => setEditing({ index: -1, draft: blank(s.profiles, "bedtime") })}>
+        <Moon size={15} /> Bedtime
+      </Button>
+      <Button size={phone ? "touch" : undefined} onClick={() => setEditing({ index: -1, draft: blank(s.profiles, "work") })}>
+        <Plus size={15} /> Schedule
+      </Button>
+    </div>
+  );
+
   return (
-    <Card
-      title="Schedules"
-      action={
-        !editing && (
-          <div className="flex gap-1.5">
-            <Button onClick={() => setEditing({ index: -1, draft: blank(s.profiles, "bedtime") })}>
-              <Moon size={15} /> Bedtime
-            </Button>
-            <Button onClick={() => setEditing({ index: -1, draft: blank(s.profiles, "work") })}>
-              <Plus size={15} /> Schedule
-            </Button>
-          </div>
-        )
-      }
-    >
+    <Card compact={phone} title="Schedules" action={!phone && !editing && add}>
       <ErrorNote error={error} />
 
       {s.schedules.length === 0 && !editing && <p className="text-sm text-muted">No schedules yet, such as bedtime or school hours.</p>}
@@ -106,14 +104,14 @@ export function SchedulesCard({ onChange }: { onChange?: () => void }) {
 
       {pending && (
         <PhraseConfirm
-          blocking={s.active?.name ?? null}
           onConfirm={(phrase) => save(pending, phrase)}
           onKeep={() => {
-            setPending(null);
-            setEditing(null);
           }}
-        />
+        >
+          {s.active?.name ?? "A schedule"} is blocking right now. Type <b>I want to stop</b> to change it anyway.
+        </PhraseConfirm>
       )}
+      {phone && !editing && <div className="mt-3">{add}</div>}
       <p className="mt-4 text-xs text-muted">Changing a schedule while it blocks takes the stop phrase.</p>
     </Card>
   );
@@ -135,11 +133,13 @@ function ScheduleRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const phone = usePhoneLayout();
+  const icon = cx("rounded-lg text-muted", phone ? "flex h-11 w-11 shrink-0 items-center justify-center" : "p-1.5");
   return (
     <li className={cx("flex items-center gap-2", !x.enabled && "opacity-50")}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm">{x.name}</span>
+          <span className={cx("text-sm", phone && "min-w-0 break-words")}>{x.name}</span>
           {activeUntil && (
             <span className="whitespace-nowrap rounded-full bg-distraction-soft px-2 py-0.5 text-[11px] text-distraction-ink">
               on until {activeUntil.slice(11, 16)}
@@ -150,142 +150,19 @@ function ScheduleRow({
           {x.start}–{x.end} · {daysText(x.days)} · {profileName}
         </div>
       </div>
-      <Toggle label={`${x.name} on`} checked={x.enabled} onChange={onToggle} />
-      <button type="button" onClick={onEdit} className="rounded-lg p-1.5 text-muted hover:bg-sunken hover:text-ink" aria-label={`Edit ${x.name}`}>
+      <Toggle touch={phone} label={`${x.name} on`} checked={x.enabled} onChange={onToggle} />
+      <button type="button" onClick={onEdit} className={cx(icon, "hover:bg-sunken hover:text-ink")} aria-label={`Edit ${x.name}`}>
         <Pencil size={14} />
       </button>
       <button
         type="button"
         onClick={onDelete}
-        className="rounded-lg p-1.5 text-muted hover:bg-distraction-soft hover:text-distraction-ink"
+        className={cx(icon, "hover:bg-distraction-soft hover:text-distraction-ink")}
         aria-label={`Delete ${x.name}`}
       >
         <Trash2 size={14} />
       </button>
     </li>
-  );
-}
-
-function ScheduleEditor({
-  draft,
-  isNew,
-  profiles,
-  onChange,
-  onSave,
-  onCancel,
-}: {
-  draft: Schedule;
-  isNew: boolean;
-  profiles: ScheduleStatus["profiles"];
-  onChange: (draft: Schedule) => void;
-  onSave: () => void;
-  onCancel: () => void;
-}) {
-  const set = (change: Partial<Schedule>) => onChange({ ...draft, ...change });
-  return (
-    <div className="mt-4 space-y-3 rounded-2xl border border-line-strong bg-sunken p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2">
-          <span className="text-muted">Name</span>
-          <input
-            value={draft.name}
-            maxLength={40}
-            onChange={(e) => set({ name: e.target.value })}
-            className={cx(FIELD, "w-40 max-w-full")}
-          />
-        </label>
-        <label className="flex items-center gap-2">
-          <span className="text-muted">From</span>
-          <input
-            type="time"
-            value={draft.start}
-            onChange={(e) => set({ start: e.target.value })}
-            className={FIELD}
-          />
-        </label>
-        <label className="flex items-center gap-2">
-          <span className="text-muted">to</span>
-          <input
-            type="time"
-            value={draft.end}
-            onChange={(e) => set({ end: e.target.value })}
-            className={FIELD}
-          />
-        </label>
-        {draft.end <= draft.start && draft.end !== draft.start && (
-          <span className="text-xs text-muted">ends the next morning</span>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Days">
-        {DAYS.map((name, i) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={draft.days[i]}
-            onClick={() => {
-              const days = [...draft.days];
-              days[i] = !days[i];
-              set({ days });
-            }}
-            className={cx(
-              "min-w-11 rounded-full border px-2.5 py-1 text-xs",
-              draft.days[i]
-                ? "border-focus bg-focus text-on-focus"
-                : "border-line-strong text-muted hover:bg-surface hover:text-ink",
-            )}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <label className="flex flex-wrap items-center gap-2">
-        <span className="text-muted">Blocks with</span>
-        <select
-          value={draft.profile ?? ""}
-          onChange={(e) => set({ profile: e.target.value || null })}
-          className={FIELD}
-        >
-          {profiles.map((p) => (
-            <option key={p.uuid} value={p.uuid}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <span className="text-xs text-muted">(profiles are set up on this page)</span>
-      </label>
-      <div className="flex gap-2">
-        <Button
-          variant="primary"
-          onClick={onSave}
-        >
-          {isNew ? "Add schedule" : "Save"}
-        </Button>
-        <Button onClick={onCancel}>Cancel</Button>
-      </div>
-    </div>
-  );
-}
-
-/** Changing schedules while one blocks takes the stop phrase. */
-function PhraseConfirm({ blocking, onConfirm, onKeep }: { blocking: string | null; onConfirm: (phrase: string) => void; onKeep: () => void }) {
-  const [phrase, setPhrase] = useState("");
-  return (
-    <div className="mt-4 rounded-2xl border border-line-strong bg-sunken p-3 text-sm">
-      <p className="mb-2 text-muted">
-        {blocking ?? "A schedule"} is blocking right now. Type <b>I want to stop</b> to change it anyway.
-      </p>
-      <input value={phrase} onChange={(e) => setPhrase(e.target.value)} className={cx(FIELD, "mb-2 w-full")} aria-label="Confirmation phrase" autoFocus />
-      <div className="flex gap-2">
-        <Button variant="danger" disabled={phrase.trim().toLowerCase() !== "i want to stop"} onClick={() => onConfirm(phrase)}>
-          Confirm
-        </Button>
-        <Button
-          onClick={onKeep}
-        >
-          Keep it
-        </Button>
-      </div>
-    </div>
   );
 }
 
@@ -300,7 +177,7 @@ export function ScheduleBanner() {
   }, []);
   if (!s?.active) return null;
   return (
-    <Banner icon={Moon} onClick={() => openPage("blocking")} label="Open schedules">
+    <Banner icon={Moon} onClick={openGuardrailRules} label="Open schedules">
       <span className="min-w-0 flex-1">
         <b className="font-semibold">{s.active.name} is on</b> · {s.active.profileName} blocks distracting apps and sites
       </span>

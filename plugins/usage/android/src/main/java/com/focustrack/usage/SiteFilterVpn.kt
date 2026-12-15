@@ -82,6 +82,7 @@ class SiteFilterVpn : VpnService() {
     override fun onRevoke() {
         // Another VPN took over, or the user switched it off in Android's settings.
         setWanted(this, false)
+        BlockerWatch.setVpnRevoked(this, true) // FocusTrack warns; it isn't restarted
         shutdown()
         stopSelf()
     }
@@ -112,6 +113,7 @@ class SiteFilterVpn : VpnService() {
         tun = fd
         out = FileOutputStream(fd.fileDescriptor)
         running = true
+        BlockerWatch.setVpnRevoked(this, false)
         Thread({ readLoop(fd) }, "focustrack-site-filter").start()
         Log.i(TAG, "site blocking on")
     }

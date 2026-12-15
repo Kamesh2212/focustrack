@@ -64,6 +64,9 @@ pub struct BlockingStatus {
     /// A Xiaomi / Redmi / POCO phone: needs Autostart and no battery restrictions.
     #[serde(default)]
     pub xiaomi: bool,
+    /// The user's switch: keep FocusTrack out of Recents while blocking is on (#155).
+    #[serde(default)]
+    pub hide_recents: bool,
 }
 
 #[cfg(target_os = "android")]
@@ -80,6 +83,15 @@ pub struct SiteBlocking {
     /// Its VPN is running right now.
     #[serde(default)]
     pub running: bool,
+}
+
+/// Blocking on the phone that was on and was switched off outside FocusTrack.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Protection {
+    /// `"apps"`, `"usage"` and/or `"sites"`.
+    pub off: Vec<String>,
+    /// Whether the user wants to be warned about it.
+    pub reminders: bool,
 }
 
 /// Heights of the system bars (status bar, navigation bar) in CSS pixels.
@@ -162,6 +174,65 @@ impl<R: Runtime> Usage<R> {
         Err("App blocking settings are only on phones".into())
     }
 
+    /// Keeps FocusTrack out of Recents while blocking is on, or not (#155).
+    pub fn set_hide_recents(&self, on: bool) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>(
+                "setHideRecents",
+                serde_json::json!({ "on": on }),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = on;
+            Ok(())
+        }
+    }
+
+    /// Opens where Autostart is allowed (Xiaomi), else the App info page.
+    pub fn open_autostart(&self) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>("openAutostart", serde_json::json!({}))
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Err("Autostart is only on phones".into())
+    }
+
+    /// Blocking switched off behind FocusTrack's back.
+    pub fn protection(&self) -> Result<Protection, String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<Protection>("protectionStatus", serde_json::json!({}))
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Ok(Protection::default())
+    }
+
+    /// Turns the "protection is off" warnings on or off (kept on the phone).
+    pub fn set_protection_reminders(&self, on: bool) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>(
+                "setProtectionReminders",
+                serde_json::json!({ "on": on }),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = on;
+            Ok(())
+        }
+    }
+
     /// Website blocking on the phone: turned on, and running.
     pub fn site_blocking(&self) -> Result<SiteBlocking, String> {
         #[cfg(target_os = "android")]
@@ -187,7 +258,10 @@ impl<R: Runtime> Usage<R> {
             }
             return self
                 .handle
-                .run_mobile_plugin::<serde_json::Value>("disableSiteBlocking", serde_json::json!({}))
+                .run_mobile_plugin::<serde_json::Value>(
+                    "disableSiteBlocking",
+                    serde_json::json!({}),
+                )
                 .map(|_| false)
                 .map_err(|e| e.to_string());
         }
@@ -196,6 +270,22 @@ impl<R: Runtime> Usage<R> {
             let _ = on;
             Err("Website blocking with a VPN is only on phones".into())
         }
+    }
+
+    /// Moves a written export into the phone's Downloads folder (its own
+    /// folder can't be opened by file managers). Returns where the file is.
+    pub fn publish_download(&self, path: &str) -> Result<String, String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>(
+                "publishDownload",
+                serde_json::json!({ "path": path }),
+            )
+            .map(|v| v["path"].as_str().unwrap_or(path).to_string())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Ok(path.to_string())
     }
 
     /// Opens FocusTrack's App info page (to allow restricted settings).
@@ -208,6 +298,30 @@ impl<R: Runtime> Usage<R> {
             .map_err(|e| e.to_string());
         #[cfg(not(target_os = "android"))]
         Err("App info is only on phones".into())
+    }
+
+    /// Downloads the APK at `url`, checks it (same app and signer, newer) and
+    /// opens Android's installer (#156). `progress` gets `{ "percent": n }`.
+    /// Blocks until the installer opens.
+    pub fn install_update(
+        &self,
+        url: &str,
+        progress: &tauri::ipc::Channel<serde_json::Value>,
+    ) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>(
+                "installUpdate",
+                serde_json::json!({ "url": url, "onProgress": progress }),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (url, progress);
+            Err("Only phones install an APK".into())
+        }
     }
 
     /// Tells the background job where the app's data lives and schedules it

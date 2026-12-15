@@ -1,0 +1,158 @@
+import { useState } from "react";
+import { ShieldAlert } from "lucide-react";
+import { api } from "../../lib/api";
+import { logged } from "../../lib/logged";
+import { usePlatform } from "../../lib/platform";
+import { Button } from "../ui";
+import { Disclosure } from "./Disclosure";
+import { StaySteps } from "./stayRunning";
+import { useOnReturn } from "./useOnReturn";
+
+/**
+ * Phones: app blocking (#69) uses an Android accessibility service. Google Play
+ * requires a clear explanation and the user's agreement before sending them
+ * to turn it on, so `ask` shows the disclosure and only `agree` opens settings.
+ */
+export function useAppBlocking() {
+  const phone = usePlatform() === "android";
+  const [st, setSt] = useState<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean; hideRecents: boolean } | null>(null);
+  const [repairing, setRepairing] = useState(false);
+  const [asking, setAsking] = useState(false);
+  // Sent to the settings once and it's still off: the switch was probably greyed out (#84).
+  const [tried, setTried] = useState(false);
+
+  useOnReturn(phone, () => {
+    api
+      .phoneBlockingStatus()
+      .then((v) => {
+        setSt(v);
+        // Blocking is on: the "focus is on" notification needs Android's permission.
+        if (v.enabled) api.ensurePhoneNotifications().catch(logged("Phone: notifications"));
+      })
+      .catch(() => setSt(null));
+  });
+
+  const reload = () => api.phoneBlockingStatus().then(setSt).catch(logged("Phone: blocking status"));
+  const open = () => {
+    api.openPhoneBlocking().catch(logged("Phone: open blocking"));
+  };
+  return {
+    phone,
+    st,
+    on: st?.enabled ?? null,
+    // Switched on but not running: Android stopped it (it does when it kills FocusTrack).
+    stopped: !!st?.enabled && !st.running,
+    repairing,
+    asking,
+    tried,
+    open,
+    ask: () => setAsking(true),
+    cancel: () => setAsking(false),
+    agree: () => {
+      setAsking(false);
+      setTried(true);
+      open();
+    },
+    repair: async () => {
+      setRepairing(true);
+      await api.repairPhoneBlocking().catch(() => false);
+      setRepairing(false);
+      reload();
+    },
+    setHideRecents: async (on: boolean) => {
+      await api.setPhoneHideRecents(on).catch(logged("Phone: keep out of Recents"));
+      await reload();
+    },
+  };
+}
+
+/** Under the app blocking heading: a stopped blocker, help, and the disclosure. */
+export function AppBlockingDetails({
+  b,
+  xiaomiTips = true,
+  stoppedNote = true,
+}: {
+  b: ReturnType<typeof useAppBlocking>;
+  xiaomiTips?: boolean;
+  /** Off where the page already warns about a stopped blocker. */
+  stoppedNote?: boolean;
+}) {
+  const { st, on, stopped, repairing, asking, tried, open, agree, cancel, repair } = b;
+  return (
+    <>
+      {stoppedNote && stopped && (
+        <div className="mt-3 rounded-lg bg-distraction-soft p-3 text-xs text-ink">
+          <div className="mb-1 flex items-center gap-1.5 font-medium">
+            <ShieldAlert size={14} /> Apps aren&apos;t being blocked right now
+          </div>
+          <p>
+            Android stopped FocusTrack&apos;s blocker
+            {st?.xiaomi ? " (on Xiaomi, swiping FocusTrack away in Recents does that)" : ""} and left its switch on.{" "}
+            {st?.canRepair ? (
+              "FocusTrack can restart it."
+            ) : (
+              <>
+                To start it again, open <b>FocusTrack app blocking</b>, turn it <b>off</b>, then <b>on</b>.
+              </>
+            )}{" "}
+            To stop it happening, see <b>Stay running</b> in phone setup.
+          </p>
+          <div className="mt-2">
+            <Button
+              size="touch"
+              variant="primary"
+              disabled={repairing}
+              onClick={st?.canRepair ? repair : open}
+            >
+              {st?.canRepair ? (repairing ? "Restarting…" : "Restart it") : "Open settings"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {xiaomiTips && on && st?.xiaomi && (
+        <div className="mt-3 rounded-lg border border-line p-3 text-xs text-muted">
+          <div className="mb-1 font-medium text-ink">Keep it running on Xiaomi</div>
+          <StaySteps hideRecents={st.hideRecents} />
+        </div>
+      )}
+      {!on && !asking && tried && (
+        <div className="mt-3 rounded-lg bg-distraction-soft p-3 text-xs text-ink">
+          <div className="mb-1 font-medium">Switch greyed out, or nothing happened?</div>
+          <p>
+            Android blocks this switch for apps installed outside the Play Store until you allow it. Open <b>App info</b>,
+            tap <b>⋮</b> (top right) → <b>Allow restricted settings</b>, then come back and tap <b>Turn on</b> again.
+          </p>
+          <p className="mt-1">
+            On Xiaomi, Oppo, Vivo and similar phones, also set FocusTrack&apos;s <b>Battery saver</b> to <b>No restrictions</b>{" "}
+            and turn on <b>Autostart</b> in App info, or the phone may switch the blocker off in the background.
+          </p>
+          <div className="mt-2">
+            <Button size="touch" onClick={() => api.openAppInfo().catch(logged("Phone: open app info"))}>Open App info</Button>
+          </div>
+        </div>
+      )}
+      {asking && (
+        <Disclosure title="FocusTrack uses Android's Accessibility service" agree="I agree, open settings" onAgree={agree} onCancel={cancel}>
+          <ul className="ml-4 list-disc space-y-1 text-xs">
+            <li>
+              <b>What it sees:</b> only which app is open (its name). Never what's on the screen, what you type or
+              anything inside apps.
+            </li>
+            <li>
+              <b>What it does:</b> shows FocusTrack's block screen over an app that is over its daily limit or blocked by
+              your focus session.
+            </li>
+            <li>
+              <b>Where it goes:</b> nowhere. It stays on this phone; it isn't sent to FocusTrack or anyone else.
+            </li>
+            <li>You can turn it off any time in Settings &gt; Accessibility.</li>
+          </ul>
+          <p className="mt-2 text-xs">
+            On the next screen, open <b>FocusTrack app blocking</b> (on some phones under <b>Downloaded apps</b>) and turn it
+            on.
+          </p>
+        </Disclosure>
+      )}
+    </>
+  );
+}

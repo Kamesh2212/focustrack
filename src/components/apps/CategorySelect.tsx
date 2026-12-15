@@ -10,11 +10,14 @@ export function CategorySelect({
   categories,
   onChange,
   className,
+  touch,
 }: {
   item: Item;
   categories: Category[];
   onChange: () => void;
   className?: string;
+  /** 44px tall, for phones. */
+  touch?: boolean;
 }) {
   return (
     <select
@@ -28,7 +31,12 @@ export function CategorySelect({
       }}
       aria-label={`Category for ${item.name}`}
       style={{ borderLeft: `4px solid ${item.color}` }}
-      className={cx("h-8 min-w-0 rounded-[10px] border border-line-strong bg-sunken px-2 text-xs text-ink", FOCUS_RING, className)}
+      className={cx(
+        "min-w-0 rounded-[10px] border border-line-strong bg-sunken px-2 text-ink",
+        touch ? "h-11 text-[13px]" : "h-8 text-xs",
+        FOCUS_RING,
+        className,
+      )}
     >
       {categories.map((c) => (
         <option key={c.id} value={c.id}>

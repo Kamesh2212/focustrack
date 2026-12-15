@@ -748,6 +748,15 @@ pub fn device_filter(
     conn: &Connection,
     filter: Option<&str>,
 ) -> rusqlite::Result<Option<Vec<String>>> {
+    device_filter_on(conn, filter, crate::device::PLATFORM)
+}
+
+/// `own` is this device's platform: it isn't in the table of other devices.
+fn device_filter_on(
+    conn: &Connection,
+    filter: Option<&str>,
+    own: &str,
+) -> rusqlite::Result<Option<Vec<String>>> {
     let f = match filter {
         None | Some("") | Some("all") => return Ok(None),
         Some(f) => f,
@@ -763,10 +772,13 @@ pub fn device_filter(
     let ids: Vec<String> = stmt
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    let mobile: std::collections::HashSet<String> = conn
+    let mut mobile: std::collections::HashSet<String> = conn
         .prepare("SELECT id FROM devices WHERE platform IN ('android', 'ios')")?
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
+    if matches!(own, "android" | "ios") {
+        mobile.insert(me.clone());
+    }
     let mut out: Vec<String> = ids
         .into_iter()
         .chain(std::iter::once(me))
@@ -1002,6 +1014,17 @@ pub fn daily_kinds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_phone_in_hand_counts_as_a_phone() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let me = crate::device::id(&conn).unwrap();
+        let ids = |f, own| device_filter_on(&conn, Some(f), own).unwrap().unwrap();
+        assert_eq!(ids("mobile", "android"), vec![me.clone()]);
+        assert!(ids("desktop", "android").is_empty());
+        assert_eq!(ids("desktop", "windows"), vec![me]);
+        assert!(ids("mobile", "windows").is_empty());
+    }
 
     fn at(d: u32, h: u32, m: u32) -> NaiveDateTime {
         NaiveDate::from_ymd_opt(2026, 11, d)

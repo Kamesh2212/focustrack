@@ -3,17 +3,13 @@ package com.focustrack.usage
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 
 /**
  * The pause before a distracting app (#32): a breathing circle, "Do you really
@@ -25,83 +21,54 @@ class PauseScreen(
     private val onNotNow: () -> Unit,
     private val onOpen: () -> Unit,
 ) {
-    private val res = ctx.resources
     private val handler = Handler(Looper.getMainLooper())
-    private fun dp(v: Int): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), res.displayMetrics).toInt()
 
-    private val phase = TextView(ctx).apply {
-        setTextColor(Color.rgb(148, 163, 184))
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        letterSpacing = 0.12f
-        gravity = Gravity.CENTER
-        setPadding(0, dp(20), 0, dp(8))
+    private val opening = ctx.text(13f, R.color.focustrack_muted)
+    private val phase = ctx.text(14f, R.color.focustrack_focus_ink)
+    private val open: Button = ctx.button(false).apply {
+        setOnClickListener { stop(); onOpen() }
     }
-    private val heading = TextView(ctx).apply {
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-        gravity = Gravity.CENTER
-    }
-    private val open: Button
     private var left = 0
     private var name = ""
     private var allowMins = 15
     private var pulse: ObjectAnimator? = null
 
-    private fun button(ctx: Context, primary: Boolean): Button = Button(ctx).apply {
-        isAllCaps = false
-        setTextColor(if (primary) Color.WHITE else Color.rgb(199, 210, 254))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(10).toFloat()
-            if (primary) setColor(Color.rgb(79, 70, 229)) else setStroke(dp(1), Color.rgb(99, 102, 241))
-        }
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) }
-    }
-
-    val root: LinearLayout
+    val root: View
 
     init {
-        val circle = View(ctx).apply {
+        fun disc(alpha: Int) = View(ctx).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.argb(90, 99, 102, 241))
+                setColor(ctx.getColor(R.color.focustrack_focus_soft))
+                this.alpha = alpha
             }
         }
-        val holder = FrameLayout(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(120), dp(120)).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            addView(circle, FrameLayout.LayoutParams(dp(120), dp(120)))
+        // The two circles breathe; the words on them stay still.
+        val circles = FrameLayout(ctx).apply {
+            addView(disc(128), FrameLayout.LayoutParams(ctx.dp(180), ctx.dp(180), Gravity.CENTER))
+            addView(disc(255), FrameLayout.LayoutParams(ctx.dp(120), ctx.dp(120), Gravity.CENTER))
         }
-        pulse = ObjectAnimator.ofFloat(circle, View.SCALE_X, 0.75f, 1f).apply {
+        val breathing = FrameLayout(ctx).apply {
+            minimumHeight = ctx.dp(180)
+            addView(circles, FrameLayout.LayoutParams(ctx.dp(180), ctx.dp(180), Gravity.CENTER))
+            addView(phase, FrameLayout.LayoutParams(ctx.dp(140), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        pulse = ObjectAnimator.ofFloat(circles, View.SCALE_X, 0.75f, 1f).apply {
             duration = 4000
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { circle.scaleY = circle.scaleX }
+            addUpdateListener { circles.scaleY = circles.scaleX }
         }
-        val notNow = button(ctx, true).apply {
+        val notNow = ctx.button(true).apply {
             text = "Not now"
             setOnClickListener { stop(); onNotNow() }
         }
-        open = button(ctx, false).apply {
-            setOnClickListener { stop(); onOpen() }
-        }
-        val brand = TextView(ctx).apply {
-            text = "FocusTrack"
-            setTextColor(Color.rgb(129, 140, 248))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(24))
-        }
-        root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(15, 23, 42))
-            setPadding(dp(32), dp(32), dp(32), dp(32))
-            addView(brand)
-            addView(holder)
-            addView(phase)
-            addView(heading)
-            addView(notNow)
-            addView(open)
+        root = ctx.screen {
+            add(opening)
+            add(breathing)
+            add(ctx.heading(22f).apply { text = "Do you really want to?" })
+            add(notNow)
+            add(open)
         }
     }
 
@@ -117,7 +84,7 @@ class PauseScreen(
                 open.isEnabled = true
                 open.alpha = 1f
                 open.text = "Open $name for $allowMins min"
-                phase.text = "YOUR CALL"
+                phase.text = "Your call"
             }
         }
     }
@@ -127,8 +94,8 @@ class PauseScreen(
         name = label
         this.allowMins = allowMins
         left = secs
-        heading.text = "Do you really want to open $label?"
-        phase.text = "BREATHE IN… AND OUT"
+        opening.text = "You're opening $label"
+        phase.text = "Breathe in… and out"
         pulse?.start()
         handler.post(tick)
     }

@@ -1,50 +1,42 @@
 import type { ReactNode } from "react";
-import { useEffect, useId, useRef, useState } from "react";
-import { X, type LucideIcon } from "lucide-react";
-import { RANGE_LABELS, type RangeKey } from "../lib/format";
+import { useContext, useEffect, useId, useRef } from "react";
+import { ChevronLeft, X, type LucideIcon } from "lucide-react";
+import { cx } from "../lib/cx";
+import { PageContext, usePhoneLayout } from "../lib/nav";
 
-export function cx(...c: (string | false | null | undefined)[]): string {
-  return c.filter(Boolean).join(" ");
-}
+export { cx };
+export * from "./controls";
 
 export function Card({
   title,
   action,
   children,
   className,
+  compact,
 }: {
   title?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** Tighter padding, for phones. */
+  compact?: boolean;
 }) {
   return (
     <section
       className={cx(
-        "min-w-0 rounded-3xl border border-line bg-surface p-[22px]",
+        "min-w-0 rounded-3xl border border-line bg-surface",
+        compact ? "p-4" : "p-[22px]",
         className,
       )}
     >
       {(title || action) && (
-        <header className="mb-4 flex items-center justify-between gap-3">
+        <header className={cx("flex items-center justify-between gap-3", compact ? "mb-2" : "mb-4")}>
           {title && <h2 className="font-display text-base font-semibold">{title}</h2>}
           {action}
         </header>
       )}
       {children}
     </section>
-  );
-}
-
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="font-display text-3xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
   );
 }
 
@@ -79,172 +71,6 @@ export function Stat({
   );
 }
 
-export function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-  disabled,
-  full,
-}: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (v: T) => void;
-  /** What the group picks, for screen readers. */
-  label?: string;
-  disabled?: boolean;
-  /** One full-width track with equal buttons (the sign-in window's mode switch). */
-  full?: boolean;
-}) {
-  return (
-    <div role="group" aria-label={label} className={full ? "flex gap-1 rounded-xl bg-sunken p-1" : "inline-flex flex-wrap gap-1.5"}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          aria-pressed={o.value === value}
-          disabled={disabled}
-          onClick={() => onChange(o.value)}
-          className={cx(
-            "whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-            full
-              ? "h-[34px] min-w-0 flex-1 rounded-[9px] text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              : "h-8 rounded-full border px-3 text-xs",
-            o.value === value
-              ? cx("bg-focus-soft font-semibold text-focus-ink", !full && "border-transparent")
-              : cx("text-muted hover:text-ink", !full && "border-line-strong"),
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function RangePicker({
-  value,
-  onChange,
-  keys = ["today", "yesterday", "7d", "30d"],
-}: {
-  value: RangeKey;
-  onChange: (v: RangeKey) => void;
-  keys?: RangeKey[];
-}) {
-  return <Segmented value={value} onChange={onChange} options={keys.map((k) => ({ value: k, label: RANGE_LABELS[k] }))} />;
-}
-
-export function DateInput({ value, onChange, max }: { value: string; onChange: (v: string) => void; max?: string }) {
-  return (
-    <input
-      type="date"
-      value={value}
-      max={max}
-      onChange={(e) => e.target.value && onChange(e.target.value)}
-      className="h-8 rounded-[10px] border border-line-strong bg-sunken px-2.5 text-sm"
-    />
-  );
-}
-
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cx(
-        "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors",
-        checked ? "bg-focus" : "bg-line-strong",
-      )}
-    >
-      <span
-        className={cx(
-          "inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform",
-          checked ? "translate-x-[19px]" : "translate-x-[3px]",
-        )}
-      />
-    </button>
-  );
-}
-
-export function Button({
-  children,
-  onClick,
-  variant = "secondary",
-  disabled,
-  title,
-  autoFocus,
-  size = "md",
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  variant?: "primary" | "secondary" | "danger";
-  /** sm: 32px (banners), md: 36px, lg: 40px (dialogs). */
-  size?: "sm" | "md" | "lg";
-  disabled?: boolean;
-  title?: string;
-  autoFocus?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      autoFocus={autoFocus}
-      title={title}
-      aria-label={title}
-      className={cx(
-        "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-50",
-        size === "sm" ? "h-8" : size === "lg" ? "h-10" : "h-9",
-        variant === "primary" && "border-focus bg-focus font-semibold text-on-focus hover:brightness-110",
-        variant === "secondary" && "border-line-strong text-ink hover:bg-sunken",
-        variant === "danger" && "border-distraction/40 text-distraction-ink hover:bg-distraction-soft",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-/**
- * Two-step button: first click arms it, second click confirms. The confirm button takes focus, so screen
- * readers announce it. `tone="danger"` gives the first button the distraction tone too.
- */
-export function ConfirmButton({
-  label,
-  confirmLabel,
-  onConfirm,
-  tone = "secondary",
-}: {
-  label: string;
-  confirmLabel: string;
-  onConfirm: () => void;
-  tone?: "secondary" | "danger";
-}) {
-  const [armed, setArmed] = useState(false);
-  return armed ? (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
-      <Button
-        variant="danger"
-        autoFocus
-        onClick={() => {
-          setArmed(false);
-          onConfirm();
-        }}
-      >
-        {confirmLabel}
-      </Button>
-      <Button onClick={() => setArmed(false)}>Cancel</Button>
-    </div>
-  ) : (
-    <Button variant={tone} onClick={() => setArmed(true)}>
-      {label}
-    </Button>
-  );
-}
-
 export function AppBadge({ name, color, size = 32 }: { name: string; color: string; size?: number }) {
   return (
     <span
@@ -273,7 +99,7 @@ export function Empty({ children }: { children: ReactNode }) {
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <div role="alert" className="mb-4 rounded-2xl bg-distraction-soft px-4 py-3 text-sm text-distraction-ink">
+    <div role="alert" className="mb-4 break-words rounded-2xl bg-distraction-soft px-4 py-3 text-sm text-distraction-ink">
       {error}
     </div>
   );
@@ -320,7 +146,7 @@ export function Banner({
   label?: string;
   children: ReactNode;
 }) {
-  const cls = cx("mb-4 flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] px-4 py-3 text-left text-[13px]", BANNER_TONE[tone]);
+  const cls = cx("mb-4 flex w-full flex-wrap items-center gap-x-3 gap-y-2 py-3 text-left text-[13px]", usePhoneLayout() ? "min-h-11 rounded-[18px] px-3.5 [overflow-wrap:anywhere]" : "rounded-[14px] px-4", BANNER_TONE[tone]);
   const body = (
     <>
       <Icon size={16} className="shrink-0" aria-hidden />
@@ -336,10 +162,25 @@ export function Banner({
   );
 }
 
-/** A modal dialog: Esc or the backdrop closes it, focus returns to where it was. */
-export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { title: string; onClose: () => void; children: ReactNode; width?: string }) {
+/** A modal dialog, a bottom sheet on phones: Esc or the backdrop closes it, focus returns to where it was. */
+export function Dialog({
+  title,
+  onClose,
+  children,
+  width = "max-w-[640px]",
+  full,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  width?: string;
+  /** Phones: a full-height form. A tap outside doesn't close it, so typed input isn't lost. */
+  full?: boolean;
+}) {
+  const phone = useContext(PageContext)?.phone ?? false;
   const titleId = useId();
   const box = useRef<HTMLElement>(null);
+  const tall = phone && full;
   useEffect(() => {
     const back = document.activeElement as HTMLElement | null;
     const first = box.current?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])");
@@ -347,7 +188,13 @@ export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { 
     return () => back?.focus?.();
   }, []);
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/55 px-4 py-14" onMouseDown={onClose}>
+    <div
+      className={cx(
+        "fixed inset-0 z-40 flex justify-center bg-black/55",
+        phone ? "items-end pt-[calc(var(--ft-inset-top,env(safe-area-inset-top))+1rem)]" : "items-start overflow-y-auto px-4 py-14",
+      )}
+      onMouseDown={tall ? undefined : onClose}
+    >
       <section
         ref={box}
         role="dialog"
@@ -360,16 +207,49 @@ export function Dialog({ title, onClose, children, width = "max-w-[640px]" }: { 
             onClose();
           }
         }}
-        className={cx("flex w-full flex-col gap-[22px] rounded-3xl border border-line-strong bg-surface p-8 shadow-2xl", width)}
+        className={cx(
+          "flex w-full flex-col shadow-2xl",
+          tall ? "h-full bg-canvas" : "bg-surface",
+          phone
+            ? "max-h-full gap-3.5 overflow-y-auto rounded-t-[28px] px-4 pb-[calc(1.5rem+var(--ft-inset-bottom,env(safe-area-inset-bottom)))] pt-3 [&>*]:shrink-0"
+            : "gap-[22px] rounded-3xl border border-line-strong p-8",
+          width,
+        )}
       >
-        <div className="flex items-center justify-between gap-4">
-          <h1 id={titleId} className="font-display text-2xl font-semibold">
-            {title}
-          </h1>
-          <button type="button" data-close onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted hover:text-ink">
-            <X size={20} />
-          </button>
-        </div>
+        {tall ? (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              data-close
+              onClick={onClose}
+              aria-label="Back"
+              className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] text-muted hover:text-ink"
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <h1 id={titleId} className="min-w-0 flex-1 break-words font-display text-xl font-semibold">
+              {title}
+            </h1>
+          </div>
+        ) : (
+          <>
+            {phone && <span aria-hidden className="h-1 w-9 self-center rounded-full bg-line-strong" />}
+            <div className="flex items-center justify-between gap-4">
+              <h1 id={titleId} className={cx("min-w-0 break-words font-display font-semibold", phone ? "text-xl" : "text-2xl")}>
+                {title}
+              </h1>
+              <button
+                type="button"
+                data-close
+                onClick={onClose}
+                aria-label="Close"
+                className={cx("text-muted hover:text-ink", phone ? "flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-line-strong" : "rounded-lg p-1")}
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </>
+        )}
         {children}
       </section>
     </div>
@@ -406,11 +286,11 @@ export function OptionCard({
   );
 }
 
-/** A part of a form: a small muted label over its controls. */
-export function FormSection({ label, children }: { label: string; children: ReactNode }) {
+/** A part of a form: a small muted label over its controls. `card` boxes it in, for phones. */
+export function FormSection({ label, card, children }: { label: string; card?: boolean; children: ReactNode }) {
   return (
-    <div className="min-w-0">
-      <p className="mb-2 text-xs text-muted">{label}</p>
+    <div className={cx("min-w-0", card && "rounded-3xl bg-surface p-4")}>
+      <p className={cx("text-muted", card ? "mb-3 text-[13px] font-semibold" : "mb-2 text-xs")}>{label}</p>
       {children}
     </div>
   );

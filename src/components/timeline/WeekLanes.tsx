@@ -1,6 +1,7 @@
 import type { SessionRow } from "../../lib/types";
 import { clock, fmtDuration } from "../../lib/format";
 import { axisHours, blockPos, type HourBounds } from "../../lib/timeline";
+import { usePhoneLayout } from "../../lib/nav";
 import { Card, cx } from "../ui";
 import { FOCUS_RING } from "../insights/shared";
 import { dayParts, dayTotal } from "./day";
@@ -19,9 +20,10 @@ export function WeekLanes({
   selected: string;
   onSelect: (day: string) => void;
 }) {
+  const phone = usePhoneLayout();
   return (
-    <Card className="flex flex-col gap-1">
-      <h2 className="sr-only">Week at a glance</h2>
+    <Card compact={phone} className="flex flex-col gap-1">
+      <h2 className={phone ? "text-[13px] font-semibold text-muted" : "sr-only"}>{phone ? "Days" : "Week at a glance"}</h2>
       <div className={cx(GRID, "px-2 text-[11px] text-muted")} aria-hidden>
         <span />
         <span className="flex justify-between tabular">
@@ -42,7 +44,7 @@ export function WeekLanes({
             aria-pressed={on}
             aria-label={`${p.weekday} ${p.date} ${p.month}, ${total}, ${rows.length} sessions`}
             onClick={() => onSelect(day)}
-            className={cx(GRID, "rounded-[10px] px-2 py-1.5 text-left transition-colors", FOCUS_RING, on ? "bg-focus-soft" : "hover:bg-sunken/60")}
+            className={cx(GRID, "rounded-[10px] px-2 py-1.5 text-left transition-colors", phone && "min-h-11", FOCUS_RING, on ? "bg-focus-soft" : "hover:bg-sunken/60")}
           >
             <span className={cx("text-[13px]", on && "font-semibold text-focus-ink")}>
               {p.short} {p.date}

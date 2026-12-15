@@ -1,20 +1,15 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
-import { addDays, fmtDuration, today } from "../../lib/format";
-import type { InstalledApp, LimitReach, LimitStatus } from "../../lib/types";
+import { usePhoneLayout } from "../../lib/nav";
+import { addDays, today } from "../../lib/format";
+import type { LimitAction, LimitReach, LimitStatus } from "../../lib/types";
+import { usePhraseGate } from "../PhraseConfirm";
 import { Button, ErrorNote, FormSection, OptionCard, Segmented, cx } from "../ui";
 import { AmountPicker } from "./AmountPicker";
 import { GroupEditor } from "./GroupEditor";
-import { ACTIONS, FIELD, draftError, forOf, limitPayload, type Draft, type LimitFor, type TargetType } from "./limit";
-
-/** An app or site FocusTrack has seen, with its average use over the last 30 days. */
-interface Known {
-  id: number;
-  label: string;
-  secs: number;
-  exe: string;
-}
+import { TargetPicker, type Known } from "./TargetPicker";
+import { ACTIONS, FIELD, draftError, forOf, limitPayload, splitByPlace, type Draft, type LimitFor, type TargetType } from "./limit";
 
 const TARGET_OPTIONS: { value: TargetType; label: string }[] = [
   { value: "website", label: "Website" },
@@ -37,6 +32,7 @@ export function LimitEditor({
   const [kind, setKind] = useState<LimitFor>(forOf(initial));
   const [error, setError] = useState<string | null>(null);
   const radios = useId();
+  const phone = usePhoneLayout();
   const editing = initial.targetId !== null;
   const group = kind === "group";
   const from = addDays(today(), -29);
@@ -58,6 +54,7 @@ export function LimitEditor({
   const knownExes = new Set(known.map((o) => o.exe));
   const installedOnly =
     d.targetType === "app" ? (installed.data ?? []).filter((a) => !knownExes.has(a.exeName.toLowerCase())) : [];
+  const places = splitByPlace(available, phone, d.reach, pick);
 
   const setTarget = (targetType: TargetType) => {
     if (targetType === d.targetType) return;
@@ -65,8 +62,14 @@ export function LimitEditor({
     setPick("");
   };
 
+  const gate = usePhraseGate();
+  // A prompt left open would save the draft as it was.
+  const { cancel } = gate;
+  useEffect(() => cancel(), [cancel, d, pick]);
+
   const save = async () => {
     setError(null);
+    gate.cancel();
     const problem = draftError(d, group, pick);
     if (problem) return setError(problem);
     try {
@@ -78,12 +81,13 @@ export function LimitEditor({
       } else {
         targetId = Number(pick.slice(3));
       }
-      await api.setLimit(limitPayload(d, group, targetId));
-      onDone();
+      await gate.run((phrase) => api.setLimit(limitPayload(d, group, targetId), phrase), onDone, setError);
     } catch (e) {
       setError(String(e));
     }
   };
+
+  const action = ACTIONS.find((a) => a.value === d.action) ?? ACTIONS[0];
 
   const picker = (
     <TargetPicker
@@ -91,17 +95,20 @@ export function LimitEditor({
       editing={editing}
       pick={pick}
       onPick={setPick}
-      available={available}
+      available={places.here}
+      elsewhere={places.elsewhere}
+      moreElsewhere={canReach && places.hidden}
       installedOnly={installedOnly}
       lookingForInstalled={installed.loading && !installed.data}
     />
   );
 
   return (
-    <div className="@container flex min-w-0 flex-col gap-[22px] text-sm">
-      {error && <ErrorNote error={error} />}
+    <div className={cx("@container flex min-w-0 flex-col text-sm", phone ? "gap-3" : "gap-[22px]")}>
+      {!phone && <ErrorNote error={error} />}
       <FormSection label="For">
         <Segmented<LimitFor>
+          touch={phone}
           label="For"
           value={kind}
           disabled={editing}
@@ -115,26 +122,26 @@ export function LimitEditor({
 
       {group ? (
         <>
-          <FormSection label="Group name">
+          <FormSection card={phone} label="Group name">
             <input
               value={d.label}
               onChange={(e) => setD({ ...d, label: e.target.value })}
               placeholder="e.g. Social media"
               maxLength={60}
               required
-              className={cx(FIELD, "w-full")}
+              className={cx(FIELD, "w-full", phone && "min-h-12")}
               aria-label="Group name"
             />
           </FormSection>
-          <FormSection label="First app or website">
+          <FormSection card={phone} label="First app or website">
             {!editing && (
               <div className="mb-2">
-                <Segmented<TargetType> label="First member is a" value={d.targetType} onChange={setTarget} options={TARGET_OPTIONS} />
+                <Segmented<TargetType> touch={phone} label="First member is a" value={d.targetType} onChange={setTarget} options={TARGET_OPTIONS} />
               </div>
             )}
             {picker}
           </FormSection>
-          <FormSection label="Also in the group">
+          <FormSection card={phone} label="Also in the group">
             <GroupEditor
               members={d.members}
               options={[
@@ -146,24 +153,37 @@ export function LimitEditor({
           </FormSection>
         </>
       ) : (
-        <FormSection label={d.targetType === "app" ? "App" : "Website"}>{picker}</FormSection>
+        <FormSection card={phone} label={d.targetType === "app" ? "App" : "Website"}>{picker}</FormSection>
       )}
 
-      <FormSection label="How much">
+      <FormSection card={phone} label="How much">
         <AmountPicker d={d} onChange={setD} />
       </FormSection>
 
-      <FormSection label="When it's reached">
-        <div role="radiogroup" aria-label="When it's reached" className="flex flex-col gap-2">
-          {ACTIONS.map((a) => (
-            <OptionCard key={a.value} name={`${radios}-action`} checked={d.action === a.value} onChange={() => setD({ ...d, action: a.value })} title={a.label}>
-              {d.targetType === "app" ? a.appDesc : a.siteDesc}
-            </OptionCard>
-          ))}
-        </div>
-        <label className="mt-3 flex items-center gap-2 text-[13px] text-muted">
+      <FormSection card={phone} label="When it's reached">
+        {phone ? (
+          <>
+            <Segmented<LimitAction>
+              touch
+              label="When it's reached"
+              value={d.action}
+              onChange={(action) => setD({ ...d, action })}
+              options={ACTIONS}
+            />
+            <p className="mt-2 text-xs leading-relaxed text-muted">{d.targetType === "app" ? action.appDesc : action.siteDesc}</p>
+          </>
+        ) : (
+          <div role="radiogroup" aria-label="When it's reached" className="flex flex-col gap-2">
+            {ACTIONS.map((a) => (
+              <OptionCard key={a.value} name={`${radios}-action`} checked={d.action === a.value} onChange={() => setD({ ...d, action: a.value })} title={a.label}>
+                {d.targetType === "app" ? a.appDesc : a.siteDesc}
+              </OptionCard>
+            ))}
+          </div>
+        )}
+        <label className={cx("mt-3 flex items-center gap-2 text-[13px] text-muted", phone && "justify-between")}>
           Warn me at
-          <select value={d.warnPct} onChange={(e) => setD({ ...d, warnPct: Number(e.target.value) })} className={cx(FIELD, "h-[34px] w-auto")}>
+          <select value={d.warnPct} onChange={(e) => setD({ ...d, warnPct: Number(e.target.value) })} className={cx(FIELD, "w-auto", phone ? "min-h-12" : "h-[34px]")}>
             {[50, 75, 80, 90].map((p) => (
               <option key={p} value={p}>
                 {p}%
@@ -174,98 +194,33 @@ export function LimitEditor({
       </FormSection>
 
       {canReach && (
-        <FormSection label="Counts usage on">
+        <FormSection card={phone} label="Counts usage on">
           <ReachPicker d={d} onChange={setD} />
         </FormSection>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={save}>
+      {/* Phones: the error sits by Save, which is where the person is looking. */}
+      {phone && <ErrorNote error={error} />}
+      <div className={cx("flex gap-2", phone ? "flex-col" : "flex-wrap")}>
+        <Button size={phone ? "touch" : "md"} variant="primary" onClick={save}>
           {editing ? "Save changes" : "Add limit"}
         </Button>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button size={phone ? "touch" : "md"} onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
-    </div>
-  );
-}
-
-function KnownOption({ o }: { o: Known }) {
-  return (
-    <option value={`id:${o.id}`}>
-      {o.label} {o.secs > 0 ? `· ${fmtDuration(o.secs / 30)}/day avg` : ""}
-    </option>
-  );
-}
-
-/** Which app or website the limit is for. */
-function TargetPicker({
-  targetType,
-  editing,
-  pick,
-  onPick,
-  available,
-  installedOnly,
-  lookingForInstalled,
-}: {
-  targetType: TargetType;
-  editing: boolean;
-  pick: string;
-  onPick: (pick: string) => void;
-  available: Known[];
-  installedOnly: InstalledApp[];
-  lookingForInstalled: boolean;
-}) {
-  return (
-    <div>
-      <select
-        value={pick}
-        disabled={editing}
-        onChange={(e) => onPick(e.target.value)}
-        className={cx(FIELD, "w-full disabled:opacity-70")}
-        aria-label={targetType === "app" ? "App" : "Website"}
-      >
-        <option value="">Choose…</option>
-        {targetType === "app" ? (
-          <>
-            {available.length > 0 && (
-              <optgroup label="Used on this PC">
-                {available.map((o) => (
-                  <KnownOption key={o.id} o={o} />
-                ))}
-              </optgroup>
-            )}
-            {installedOnly.length > 0 && (
-              <optgroup label="Installed">
-                {installedOnly.map((a) => (
-                  <option key={a.exeName} value={`exe:${a.exeName}`}>
-                    {a.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </>
-        ) : (
-          available.map((o) => <KnownOption key={o.id} o={o} />)
-        )}
-      </select>
-      {targetType === "app" && (
-        <p className="mt-2 text-xs text-muted">
-          Apps list what you&apos;ve used on this PC first, then everything installed.
-          {lookingForInstalled && " Looking for installed applications…"}
-        </p>
-      )}
-      {!editing && targetType === "website" && available.length === 0 && (
-        <p className="mt-2 text-xs text-muted">Websites appear here once the browser extension has recorded them.</p>
-      )}
+      {gate.prompt}
     </div>
   );
 }
 
 /** Whether time on this device only, or on all synced devices, counts. */
 function ReachPicker({ d, onChange }: { d: Draft; onChange: (d: Draft) => void }) {
+  const phone = usePhoneLayout();
   return (
     <>
       <Segmented<LimitReach>
+        touch={phone}
         label="Counts usage on"
         value={d.reach}
         onChange={(reach) => onChange({ ...d, reach })}

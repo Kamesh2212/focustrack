@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AppWindow, Globe, Wind } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
+import { usePhoneLayout } from "../lib/nav";
 import type { PauseConfig, UrgeSummary } from "../lib/types";
 import { Card, ErrorNote, FIELD, cx } from "./ui";
 import { RuleHead } from "./guardrails/RuleHead";
@@ -11,6 +12,7 @@ import { RuleHead } from "./guardrails/RuleHead";
  * The setting syncs to your other devices.
  */
 export function PauseRule() {
+  const phone = usePhoneLayout();
   const { data: c, reload } = useLoad(() => api.pauseConfig(), []);
   const [error, setError] = useState<string | null>(null);
   if (!c) return null;
@@ -23,7 +25,7 @@ export function PauseRule() {
       setError(String(e));
     }
   };
-  const field = cx(FIELD, "max-w-full");
+  const field = cx(FIELD, "max-w-full", phone && "min-h-11");
   return (
     <div className="flex flex-col gap-2">
       <RuleHead title="Pause before distractions" checked={c.enabled} onChange={(enabled) => save({ enabled })}>
@@ -60,6 +62,7 @@ export function PauseRule() {
 
 /** Insights: how often you reached for something blocked or paused, and what happened. */
 export function UrgesCard({ from, to }: { from: string; to: string }) {
+  const phone = usePhoneLayout();
   const { data } = useLoad(() => api.urges(from, to), [from, to]);
   const u: UrgeSummary | null | undefined = data;
   const total = u ? u.blocked + u.resisted + u.opened : 0;
@@ -71,7 +74,7 @@ export function UrgesCard({ from, to }: { from: string; to: string }) {
       ]
     : [];
   return (
-    <Card title="Urges" action={<Wind size={15} className="text-focus-ink" />}>
+    <Card compact={phone} title="Urges" action={<Wind size={15} className="text-focus-ink" />}>
       {!u || total === 0 ? (
         <p className="py-6 text-center text-sm text-muted">
           No urges in this period. Times you reach for something blocked, or answer a pause, show up here.

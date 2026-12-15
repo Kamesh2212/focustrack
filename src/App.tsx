@@ -1,15 +1,20 @@
 import { useEffect, useState } from "react";
+import { useBackToClose } from "./lib/hooks";
 import { api, isTauri } from "./lib/api";
 import { logged } from "./lib/logged";
 import type { Theme } from "./lib/types";
-import { PLACES, isSubpage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
+import { PHONE_INSETS, PLACES, PageContext, isSubpage, openPage, pageFrom, placeOf, type PageId, type Place } from "./lib/nav";
 import { isPhone, usePlatform } from "./lib/platform";
+import { markSetupShown, setupShown, shouldOpenSetup } from "./lib/setup";
 import { UpdateBanner } from "./components/Updates";
 import { InterruptionNotice } from "./components/InterruptionNotice";
 import { QuitDialog } from "./components/QuitGuard";
 import { CommandPalette } from "./components/CommandPalette";
-import { BottomNav, Logo, PlaceTabs, Rail } from "./components/Rail";
+import { PhoneSearch } from "./components/PhoneSearch";
+import { BottomNav, Logo, Rail } from "./components/Rail";
+import { PlaceTabs } from "./components/PageHeader";
 import { useTouchTooltipReset } from "./components/charts";
+import { cx } from "./components/ui";
 import Insights from "./pages/Insights";
 import Today from "./pages/Today";
 import AppsSites from "./pages/AppsSites";
@@ -23,6 +28,7 @@ import Notes from "./pages/Notes";
 import NewSession from "./pages/NewSession";
 import { useMusicController } from "./components/FocusMusic";
 import Settings from "./pages/Settings";
+import Setup from "./pages/Setup";
 
 function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>("system");
@@ -49,6 +55,26 @@ function initialPage(): PageId {
   return pageFrom(window.location.hash.slice(1)) ?? "dashboard";
 }
 
+/** Setup is for phones: opens it on first run, and leaves it on a computer. */
+function useSetupRoute(platform: string | null, page: PageId) {
+  useEffect(() => {
+    if (platform && !isPhone(platform) && page === "setup") openPage("dashboard");
+  }, [platform, page]);
+
+  useEffect(() => {
+    if (!isPhone(platform) || setupShown()) return;
+    api
+      .phoneUsageAccess()
+      .then((granted) => {
+        // The page as it is now: a notification may have opened another one.
+        if (!shouldOpenSetup({ phone: true, granted, shown: setupShown(), page: initialPage() })) return;
+        markSetupShown();
+        openPage("setup");
+      })
+      .catch(logged("App: first-run setup"));
+  }, [platform]);
+}
+
 /** Whether tracking is paused, and whether data is synced: shown under the rail. */
 function useTrackingStatus() {
   const [paused, setPaused] = useState(false);
@@ -70,9 +96,19 @@ function useTrackingStatus() {
   return { paused, synced };
 }
 
+/** Phones: Back leaves New session and Setup for Today, not the app. */
+function useSubpageBack(open: boolean) {
+  const screen = useBackToClose(() => openPage("dashboard"));
+  useEffect(() => {
+    if (open) screen.show();
+    else screen.drop();
+  }, [open, screen]);
+}
+
 export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
-  const phone = isPhone(usePlatform());
+  const platform = usePlatform();
+  const phone = isPhone(platform);
   useTouchTooltipReset();
   const { paused, synced } = useTrackingStatus();
   useMusicController();
@@ -126,6 +162,9 @@ export default function App() {
     return () => window.removeEventListener("ft-navigate", onNav);
   }, []);
 
+  useSetupRoute(platform, page);
+  useSubpageBack(phone && isSubpage(page));
+
   const place = placeOf(page);
   const pick = (p: Place) => go(p.tabs[0].id);
   // Where data lives: only on this device, or synced.
@@ -139,36 +178,42 @@ export default function App() {
           : "All data stays on this PC"
   }`;
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      <header className="border-b border-line bg-surface px-4 pb-2.5 pt-[max(0.625rem,var(--ft-inset-top,env(safe-area-inset-top)))] md:hidden">
-        <button type="button" onClick={() => pick(PLACES[0])} className="rounded-xl" aria-label="FocusTrack: open Today">
-          <Logo withName />
-        </button>
-      </header>
-      <Rail current={place.id} onPick={pick} paused={paused} note={note} />
-      <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1352px] px-4 py-5 md:px-10 md:py-6">
-          <UpdateBanner />
-          <InterruptionNotice />
-          <QuitDialog />
-          {!isSubpage(page) && <PlaceTabs place={place} page={page} onPick={go} />}
-          {page === "dashboard" && <Today />}
-          {page === "overview" && <Insights />}
-          {page === "applications" && <AppsSites />}
-          {page === "progress" && <Progress />}
-          {page === "blocking" && <Blocking />}
-          {page === "history" && <History />}
-          {page === "devices" && <Devices />}
-          {page === "settings" && <Settings onThemeChange={setTheme} />}
-          {page === "focus" && <Focus />}
-          {page === "study" && <Study />}
-          {page === "notes" && <Notes />}
-          {page === "session" && <NewSession />}
-          {phone && <p className="mt-8 text-center text-xs text-muted">{note}</p>}
-        </div>
-      </main>
-      <BottomNav current={place.id} onPick={pick} />
-      {!phone && <CommandPalette />}
-    </div>
+    <PageContext.Provider value={{ page, phone }}>
+      {/* Phones have no logo header: keep clear of the system bars here. */}
+      <div className={cx("flex h-full flex-col md:flex-row", phone && PHONE_INSETS)}>
+        {!phone && (
+          <header className="border-b border-line bg-surface px-4 pb-2.5 pt-[max(0.625rem,var(--ft-inset-top,env(safe-area-inset-top)))] md:hidden">
+            <button type="button" onClick={() => pick(PLACES[0])} className="rounded-xl" aria-label="FocusTrack: open Today">
+              <Logo withName />
+            </button>
+          </header>
+        )}
+        <Rail current={place.id} onPick={pick} paused={paused} note={note} />
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-[1352px] px-4 py-5 md:px-10 md:py-6">
+            <UpdateBanner />
+            <InterruptionNotice />
+            <QuitDialog />
+            {!phone && !isSubpage(page) && <PlaceTabs place={place} page={page} onPick={go} />}
+            {page === "dashboard" && <Today />}
+            {page === "overview" && <Insights />}
+            {page === "applications" && <AppsSites />}
+            {page === "progress" && <Progress />}
+            {page === "blocking" && <Blocking />}
+            {page === "history" && <History />}
+            {page === "devices" && <Devices />}
+            {page === "settings" && <Settings onThemeChange={setTheme} />}
+            {page === "focus" && <Focus />}
+            {page === "study" && <Study />}
+            {page === "notes" && <Notes />}
+            {page === "session" && <NewSession />}
+            {page === "setup" && phone && <Setup />}
+            {phone && <p className="mt-8 text-center text-xs text-muted">{note}</p>}
+          </div>
+        </main>
+        <BottomNav current={place.id} onPick={pick} phone={phone} />
+        {phone ? <PhoneSearch /> : <CommandPalette />}
+      </div>
+    </PageContext.Provider>
   );
 }

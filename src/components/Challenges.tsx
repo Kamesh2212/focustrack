@@ -16,12 +16,12 @@ export const DIFFICULTY: Record<string, string> = {
   medium: "text-distraction-ink",
   hard: "text-rose-500 dark:text-rose-400",
 };
-const OUTCOME: Record<string, string> = { accepted: "Accepted", not_accepted: "Not accepted", timed_out: "Timed out", given_up: "Given up" };
+export const OUTCOME: Record<string, string> = { accepted: "Accepted", not_accepted: "Not accepted", timed_out: "Timed out", given_up: "Given up" };
 const LIMITS = [15, 20, 30, 45, 60, 90];
 /** Finished challenges shown before "Show all". */
 const RECENT = 3;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const took = (c: Challenge) => (c.end ? (tsMs(c.end) - tsMs(c.start)) / 1000 : 0);
+export const took = (c: Challenge) => (c.end ? (tsMs(c.end) - tsMs(c.start)) / 1000 : 0);
 
 /** Runs an action, keeps its error, and calls `after` when it worked. */
 function useRun(after: () => void) {

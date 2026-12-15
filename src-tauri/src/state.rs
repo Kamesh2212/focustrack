@@ -118,7 +118,12 @@ impl Shared {
     }
 
     pub fn status(&self) -> LiveStatus {
-        self.status.lock().map(|s| s.clone()).unwrap_or_default()
+        let mut status: LiveStatus = self.status.lock().map(|s| s.clone()).unwrap_or_default();
+        // Phones have no live tracker to report a pause (#151).
+        if cfg!(mobile) && self.paused.load(std::sync::atomic::Ordering::SeqCst) {
+            status.state = "paused".into();
+        }
+        status
     }
 }
 

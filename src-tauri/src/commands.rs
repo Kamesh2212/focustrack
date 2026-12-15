@@ -430,7 +430,22 @@ pub fn export_csv(
     let label = if websites { "websites" } else { "apps" };
     let path = dir.join(format!("focustrack-{label}-{from}-to-{to}.csv"));
     std::fs::write(&path, out).map_err(err)?;
-    Ok(path.to_string_lossy().into_owned())
+    saved_at(&app, &path)
+}
+
+/// Where the user finds a file just written: on a phone it is moved to Downloads.
+fn saved_at(app: &AppHandle, path: &std::path::Path) -> CmdResult<String> {
+    let path = path.to_string_lossy();
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_focustrack_usage::UsageExt;
+        app.usage().publish_download(&path).map_err(err)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(path.into_owned())
+    }
 }
 
 // -------------------------------------------------------------- settings
@@ -483,12 +498,13 @@ pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Set
 }
 
 #[tauri::command]
-pub fn set_overrides_per_day(state: State<'_, AppState>, count: i64) -> CmdResult<()> {
-    if !(0..=5).contains(&count) {
-        return Err("Choose between 0 and 5".into());
-    }
+pub fn set_overrides_per_day(
+    state: State<'_, AppState>,
+    count: i64,
+    phrase: Option<String>,
+) -> CmdResult<()> {
     let conn = conn!(state);
-    db::set_setting(&conn, "overrides_per_day", &count.to_string()).map_err(err)
+    limits::set_overrides_per_day(&conn, count, phrase.as_deref(), crate::clock::now()).map_err(err)
 }
 
 #[tauri::command]
@@ -520,7 +536,8 @@ pub fn apply_paused(app: &AppHandle, paused: bool) -> CmdResult<()> {
     state.shared.paused.store(paused, Ordering::SeqCst);
     {
         let conn = conn!(state);
-        db::set_setting(&conn, "paused", if paused { "1" } else { "0" }).map_err(err)?;
+        let now = chrono::Utc::now().timestamp_millis();
+        crate::pause_log::set_paused(&conn, paused, now).map_err(err)?;
     }
     #[cfg(desktop)]
     if let Some(item) = app.try_state::<TrayPause>() {
@@ -581,8 +598,10 @@ pub fn set_theme(state: State<'_, AppState>, theme: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub fn delete_all_data(state: State<'_, AppState>) -> CmdResult<()> {
+pub fn delete_all_data(state: State<'_, AppState>, phrase: Option<String>) -> CmdResult<()> {
     let conn = conn!(state);
+    // It would wipe today's usage and open used-up limits.
+    limits::check_lock(&conn, phrase.as_deref(), crate::clock::now()).map_err(err)?;
     db::delete_all_usage(&conn).map_err(err)?;
     state.shared.reset_requested.store(true, Ordering::SeqCst);
     Ok(())
@@ -909,6 +928,7 @@ pub fn set_limit(
     members: Option<Vec<crate::limits::LimitMember>>,
     day_secs: Option<Vec<Option<i64>>>,
     period: Option<String>,
+    phrase: Option<String>,
 ) -> CmdResult<()> {
     let conn = conn!(state);
     let limit = limits::LimitInput {
@@ -924,7 +944,7 @@ pub fn set_limit(
         day_secs,
         period,
     };
-    limits::save(&conn, limit).map_err(err)
+    limits::set(&conn, limit, phrase.as_deref(), crate::clock::now()).map_err(err)
 }
 
 /// Adds 15 minutes to a limit for today (limited number per day).
@@ -936,9 +956,17 @@ pub fn override_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub fn delete_limit(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+pub fn delete_limit(state: State<'_, AppState>, id: i64, phrase: Option<String>) -> CmdResult<()> {
     let conn = conn!(state);
-    limits::delete(&conn, id).map_err(err)
+    limits::remove(&conn, id, phrase.as_deref(), crate::clock::now()).map_err(err)
+}
+
+/// Refuses without the stop phrase while a limit is used up. For switches that
+/// live outside the database, like the phone's website blocking.
+#[tauri::command]
+pub fn check_limit_lock(state: State<'_, AppState>, phrase: Option<String>) -> CmdResult<()> {
+    let conn = conn!(state);
+    limits::check_lock(&conn, phrase.as_deref(), crate::clock::now()).map_err(err)
 }
 
 // -------------------------------------------------------- installed apps
@@ -1255,12 +1283,16 @@ pub fn save_profile(
     profile: crate::profiles::Profile,
 ) -> CmdResult<i64> {
     let conn = conn!(state);
+    if let Some(id) = profile.id {
+        crate::schedules::check_profile_change(&conn, id, Some(&profile), crate::clock::now())?;
+    }
     crate::profiles::save(&conn, &profile).map_err(err)
 }
 
 #[tauri::command]
 pub fn delete_profile(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     let conn = conn!(state);
+    crate::schedules::check_profile_change(&conn, id, None, crate::clock::now())?;
     crate::profiles::delete(&conn, id).map_err(err)
 }
 
@@ -2070,18 +2102,32 @@ pub async fn check_update(app: AppHandle) -> CmdResult<Option<crate::update::Upd
     }
 }
 
-/// Computers: downloads the update (signature checked), closes FocusTrack and
-/// installs it; FocusTrack opens again afterwards. Phones download the APK
-/// from the link `check_update` gives instead.
+/// Downloads the update and installs it. Computers: signature checked, then
+/// FocusTrack closes, installs and opens again. Phones: the APK from the same
+/// check `check_update` makes (never a link from the UI) is checked and handed
+/// to Android's installer; `on_progress` gets `{ "percent": n }`.
 #[tauri::command]
-pub async fn install_update(app: AppHandle) -> CmdResult<()> {
+pub async fn install_update(
+    app: AppHandle,
+    on_progress: tauri::ipc::Channel<serde_json::Value>,
+) -> CmdResult<()> {
     not_in_test_profile()?;
     #[cfg(desktop)]
-    return crate::update::install_desktop(&app).await.map_err(err);
+    {
+        let _ = on_progress;
+        return crate::update::install_desktop(&app).await.map_err(err);
+    }
     #[cfg(mobile)]
     {
-        let _ = app;
-        Err("On phones, download the new version from the link".into())
+        use tauri_plugin_focustrack_usage::UsageExt;
+        let current = app.package_info().version.to_string();
+        tauri::async_runtime::spawn_blocking(move || {
+            let url = crate::update::apk_url(crate::update::check_phone(&current)?)?;
+            app.usage().install_update(&url, &on_progress)
+        })
+        .await
+        .map_err(err)?
+        .map_err(err)
     }
 }
 
@@ -2115,11 +2161,39 @@ pub async fn set_phone_site_blocking(app: AppHandle, enabled: bool) -> CmdResult
     app.usage().set_site_blocking(enabled).map_err(err)
 }
 
+/// Phones: blocking that was on and was switched off outside FocusTrack.
+#[tauri::command]
+pub fn phone_protection(app: AppHandle) -> CmdResult<tauri_plugin_focustrack_usage::Protection> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().protection().map_err(err)
+}
+
+/// Phones: whether to warn when that happens.
+#[tauri::command]
+pub fn set_phone_protection_reminders(app: AppHandle, enabled: bool) -> CmdResult<()> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().set_protection_reminders(enabled).map_err(err)
+}
+
 /// Opens FocusTrack's App info page on Android (to allow restricted settings, #84).
 #[tauri::command]
 pub fn open_app_info(app: AppHandle) -> CmdResult<()> {
     use tauri_plugin_focustrack_usage::UsageExt;
     app.usage().open_app_info().map_err(err)
+}
+
+/// Phones: where Autostart is allowed (#155).
+#[tauri::command]
+pub fn open_autostart(app: AppHandle) -> CmdResult<()> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().open_autostart().map_err(err)
+}
+
+/// Phones: keep FocusTrack out of Recents while app blocking is on (#155).
+#[tauri::command]
+pub fn set_phone_hide_recents(app: AppHandle, enabled: bool) -> CmdResult<()> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().set_hide_recents(enabled).map_err(err)
 }
 
 /// Opens Android's accessibility settings, after FocusTrack's explanation.
@@ -2202,7 +2276,7 @@ pub async fn sync_export(app: AppHandle, state: State<'_, AppState>) -> CmdResul
     ));
     let out = file.clone();
     with_sync(&state, move |h, c| crate::sync::export(h, c, &out)).await?;
-    Ok(file.to_string_lossy().into_owned())
+    saved_at(&app, &file)
 }
 
 /// Pause tracking or turn sync off on a device (#66).

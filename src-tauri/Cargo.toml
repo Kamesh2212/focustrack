@@ -1,6 +1,6 @@
 [package]
 name = "focustrack"
-version = "2.0.0"
+version = "2.1.0"
 description = "FocusTrack - Windows screen time & digital wellbeing"
 edition = "2021"
 
@@ -59,6 +59,8 @@ windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Media_Aud
 [target.'cfg(target_os = "android")'.dependencies]
 # The background usage job calls into Rust from Kotlin (phone.rs).
 jni = "0.21"
+# CLOCK_BOOTTIME, to tell sleep from a changed clock (platform.rs).
+libc = "0.2"
 
 [dev-dependencies]
 # Sync tests run the real sync server in-process.

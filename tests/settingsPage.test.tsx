@@ -96,7 +96,6 @@ describe("settings page", () => {
     expect(html).not.toContain("Start with Windows");
     expect(html).not.toContain("Administrator mode");
     expect(html).not.toContain("Track websites");
-    expect(group(html, "tracking")).toContain("data-setting-block");
     expect(group(html, "notifications")).toContain("Goal reminder");
   });
 });

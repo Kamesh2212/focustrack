@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { api, isTauri } from "../lib/api";
+import { usePhoneLayout } from "../lib/nav";
 import { isPhone, usePlatform } from "../lib/platform";
 import type { UpdateInfo } from "../lib/types";
-import { Button } from "./ui";
+import { Banner, Button } from "./ui";
 import { SettingRow } from "./settings/shared";
 
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
@@ -27,29 +28,42 @@ export function writeLocal(key: string, value: string) {
 
 /**
  * Installs an update. Computers: FocusTrack downloads it (the signature is
- * checked), closes and installs it, then opens again. Phones: opens the APK
- * download; Android asks to confirm the install.
+ * checked), closes and installs it, then opens again. Phones (the update has a
+ * link): FocusTrack downloads the APK, checks it and opens Android's installer;
+ * if that fails, the link can still be opened in the browser.
  */
-async function install(u: UpdateInfo, setBusy: (b: boolean) => void, setError: (e: string | null) => void) {
-  setError(null);
-  if (u.downloadUrl) {
-    await api.openUrl(u.downloadUrl).catch((e) => setError(String(e)));
-    return;
-  }
-  setBusy(true);
+export async function runInstall(show: {
+  busy: (b: boolean) => void;
+  percent: (p: number | null) => void;
+  error: (e: string | null) => void;
+}) {
+  show.error(null);
+  show.percent(null);
+  show.busy(true);
   try {
-    await api.installUpdate(); // FocusTrack closes during the install
+    await api.installUpdate(show.percent);
   } catch (e) {
-    setError(String(e));
+    show.error(String(e));
   }
-  setBusy(false);
+  show.busy(false);
 }
+
+function useInstall() {
+  const [busy, setBusy] = useState(false);
+  const [percent, setPercent] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const install = () => runInstall({ busy: setBusy, percent: setPercent, error: setError });
+  const openInBrowser = (url: string) => api.openUrl(url).catch((e) => setError(String(e)));
+  return { busy, percent, error, setError, install, openInBrowser };
+}
+
+const progress = (percent: number | null) => (percent === null ? "Updating…" : `Downloading… ${percent}%`);
 
 /** A slim banner on every page when a newer FocusTrack is available. */
 export function UpdateBanner() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, percent, error, install, openInBrowser } = useInstall();
 
   useEffect(() => {
     // Browser preview: only with ?update (see mock.ts), and at once.
@@ -73,9 +87,11 @@ export function UpdateBanner() {
     <UpdateBannerView
       update={update}
       busy={busy}
+      percent={percent}
       error={error}
       onLater={() => laterUpdate(update, () => setUpdate(null))}
-      onInstall={() => install(update, setBusy, setError)}
+      onInstall={install}
+      onBrowser={openInBrowser}
     />
   );
 }
@@ -89,30 +105,56 @@ export function laterUpdate(u: UpdateInfo, hide: () => void) {
 export function UpdateBannerView({
   update,
   busy,
+  percent = null,
   error,
   onLater,
   onInstall,
+  onBrowser,
 }: {
   update: UpdateInfo;
   busy: boolean;
+  percent?: number | null;
   error: string | null;
   onLater: () => void;
   onInstall: () => void;
+  onBrowser: (url: string) => void;
 }) {
+  const phone = usePhoneLayout();
+  const size = phone ? "touch" : "sm";
+  const text = (
+    <span className={phone ? "min-w-[10rem] flex-1" : "min-w-[12rem] flex-1"}>
+      FocusTrack {update.version} is ready.{!update.downloadUrl && " It restarts in a few seconds."}
+      {error && <span className="block text-distraction-ink">{error}</span>}
+    </span>
+  );
+  const actions = (
+    <div className={phone ? "ml-auto flex flex-wrap justify-end gap-2.5" : "flex gap-2.5"}>
+      <Button size={size} onClick={onLater}>
+        Later
+      </Button>
+      {error && update.downloadUrl && (
+        <Button size={size} onClick={() => onBrowser(update.downloadUrl!)}>
+          Open in browser
+        </Button>
+      )}
+      <Button size={size} variant="primary" disabled={busy} onClick={onInstall}>
+        {busy ? progress(percent) : update.downloadUrl ? "Update" : "Install"}
+      </Button>
+    </div>
+  );
+  if (phone)
+    return (
+      <div role="status">
+        <Banner icon={Download}>
+          {text}
+          {actions}
+        </Banner>
+      </div>
+    );
   return (
     <div role="status" className="mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[14px] bg-focus-soft px-4 py-3 text-[13px] text-focus-ink">
-      <span className="min-w-[12rem] flex-1">
-        FocusTrack {update.version} is ready.{!update.downloadUrl && " It restarts in a few seconds."}
-        {error && <span className="block text-distraction-ink">{error}</span>}
-      </span>
-      <div className="flex gap-2.5">
-        <Button size="sm" onClick={onLater}>
-          Later
-        </Button>
-        <Button size="sm" variant="primary" disabled={busy} onClick={onInstall}>
-          {busy ? "Updating…" : update.downloadUrl ? "Download" : "Install"}
-        </Button>
-      </div>
+      {text}
+      {actions}
     </div>
   );
 }
@@ -122,8 +164,7 @@ export function UpdateRows() {
   const phone = isPhone(usePlatform());
   const [state, setState] = useState<"idle" | "checking" | "latest" | "available">("idle");
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, percent, error, setError, install, openInBrowser } = useInstall();
 
   const check = async () => {
     setError(null);
@@ -149,18 +190,25 @@ export function UpdateRows() {
             <span className="mr-1.5 font-medium text-focus-ink">{update.version} is available.</span>
           )}
           {phone || update?.downloadUrl
-            ? "Checked twice a day. A new version downloads in your browser, and Android asks you to confirm the install."
+            ? "Checked twice a day. FocusTrack downloads a new version, and Android asks you to confirm the install."
             : "Checked twice a day. Only updates signed by FocusTrack install; FocusTrack closes and opens again."}
           {error && <span className="mt-1 block text-distraction-ink">{error}</span>}
         </>
       }
     >
       {state === "available" && update ? (
-        <Button variant="primary" disabled={busy} onClick={() => install(update, setBusy, setError)}>
-          <Download size={15} /> {busy ? "Updating…" : update.downloadUrl ? "Download" : "Update now"}
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2.5">
+          {error && update.downloadUrl && (
+            <Button size={phone ? "touch" : undefined} onClick={() => openInBrowser(update.downloadUrl!)}>
+              Open in browser
+            </Button>
+          )}
+          <Button size={phone ? "touch" : undefined} variant="primary" disabled={busy} onClick={install}>
+            <Download size={15} /> {busy ? progress(percent) : update.downloadUrl ? "Update" : "Update now"}
+          </Button>
+        </div>
       ) : (
-        <Button disabled={state === "checking" || !isTauri} onClick={check}>
+        <Button size={phone ? "touch" : undefined} disabled={state === "checking" || !isTauri} onClick={check}>
           <RefreshCw size={15} className={state === "checking" ? "animate-spin" : undefined} />{" "}
           {state === "checking" ? "Checking…" : "Check now"}
         </Button>

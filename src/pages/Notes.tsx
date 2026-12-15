@@ -1,20 +1,22 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
+import { usePhoneLayout } from "../lib/nav";
 import { ErrorNote, cx } from "../components/ui";
 import { FOCUS_RING, NoteList } from "../components/notes/NoteList";
 import { NoteEditor } from "../components/notes/NoteEditor";
+import { PhoneNotes } from "../components/notes/PhoneNotes";
+import { useNotes } from "../components/notes/useNotes";
 
-/** The note list and editor for one picked notebook (null is All notes). */
+/** The desktop note list and editor for one picked notebook (null is All notes). */
 function Workspace({ notebook, notebooks, reloadBooks, onError }: {
   notebook: string | null;
   notebooks: string[];
   reloadBooks: () => void;
   onError: (e: string | null) => void;
 }) {
-  const [search, setSearch] = useState("");
+  const { search, setSearch, data, refresh, create, remove } = useNotes(notebook, reloadBooks, onError);
   const [selected, setSelected] = useState<number | null>(null);
-  const { data, reload } = useLoad(() => api.notes(notebook, search), [notebook, search]);
   const notes = data ?? [];
   const current = notes.find((n) => n.id === selected) ?? null;
 
@@ -22,25 +24,14 @@ function Workspace({ notebook, notebooks, reloadBooks, onError }: {
     if (selected === null && data?.length) setSelected(data[0].id);
   }, [data, selected]);
 
-  const refresh = () => {
-    reload();
-    reloadBooks();
-  };
-
-  const create = async () => {
-    onError(null);
-    try {
-      const n = await api.createNote(notebook ?? "General", "", "");
-      setSelected(n.id);
-      refresh();
-    } catch (e) {
-      onError(String(e));
-    }
-  };
-
   return (
     <>
-      <NoteList notes={notes} selected={selected} notebook={notebook} search={search} onSearch={setSearch} onSelect={setSelected} onCreate={create} />
+      <NoteList notes={notes} selected={selected} notebook={notebook} search={search} onSearch={setSearch} onSelect={setSelected}
+        onCreate={async () => {
+          const n = await create();
+          if (n) setSelected(n.id);
+        }}
+      />
       <div className="flex min-w-0 grow basis-full flex-col border-t border-line min-[900px]:basis-0 min-[900px]:border-l min-[900px]:border-t-0">
         {current ? (
           <NoteEditor
@@ -49,14 +40,7 @@ function Workspace({ notebook, notebooks, reloadBooks, onError }: {
             notebooks={notebooks}
             onSaved={refresh}
             onDelete={async () => {
-              onError(null);
-              try {
-                await api.deleteNote(current.id);
-                setSelected(null);
-                refresh();
-              } catch (e) {
-                onError(String(e));
-              }
+              if (await remove(current.id)) setSelected(null);
             }}
           />
         ) : (
@@ -73,6 +57,11 @@ export default function Notes() {
   const [error, setError] = useState<string | null>(null);
   const books = data ?? [];
   const total = books.reduce((s, b) => s + b.count, 0);
+  const phone = usePhoneLayout();
+
+  if (phone) {
+    return <PhoneNotes books={books} notebook={notebook} onNotebook={setNotebook} reloadBooks={reload} error={error} onError={setError} />;
+  }
 
   return (
     <>

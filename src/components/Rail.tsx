@@ -63,9 +63,12 @@ export function Rail({ current, onPick, paused, note }: { current: PlaceId; onPi
 }
 
 /** Phones and narrow windows: the places at the bottom, in reach. */
-export function BottomNav({ current, onPick }: { current: PlaceId; onPick: (p: Place) => void }) {
+export function BottomNav({ current, onPick, phone }: { current: PlaceId; onPick: (p: Place) => void; phone?: boolean }) {
   return (
-    <nav aria-label="Main" className="flex shrink-0 border-t border-line bg-surface pb-[var(--ft-inset-bottom,env(safe-area-inset-bottom))] md:hidden">
+    <nav
+      aria-label="Main"
+      className={cx("flex shrink-0 border-t border-line pb-[var(--ft-inset-bottom,env(safe-area-inset-bottom))] md:hidden", phone ? "bg-canvas" : "bg-surface")}
+    >
       {PLACES.map((p) => {
         const Icon = PLACE_ICONS[p.id];
         const on = p.id === current;
@@ -75,38 +78,19 @@ export function BottomNav({ current, onPick }: { current: PlaceId; onPick: (p: P
             type="button"
             onClick={() => onPick(p)}
             aria-current={on ? "page" : undefined}
-            className={cx("flex flex-1 flex-col items-center gap-0.5 py-2 text-xs", on ? "font-semibold text-focus-ink" : "text-muted")}
+            className={cx(
+              "flex flex-1 flex-col items-center",
+              phone ? "h-[72px] justify-center gap-1 text-[11px]" : "gap-0.5 py-2 text-xs",
+              on ? cx("text-focus-ink", !phone && "font-semibold") : "text-muted",
+            )}
           >
-            <span className={cx("flex h-7 w-12 items-center justify-center rounded-full", on && "bg-focus-soft")}>
-              <Icon size={20} aria-hidden />
+            <span className={cx("flex items-center justify-center rounded-full", phone ? "h-7 w-14" : "h-7 w-12", on && "bg-focus-soft")}>
+              <Icon size={20} strokeWidth={phone ? 1.8 : 2} aria-hidden />
             </span>
             {p.label}
           </button>
         );
       })}
-    </nav>
-  );
-}
-
-/** The pages of the current place, as tabs under the update banner. */
-export function PlaceTabs({ place, page, onPick }: { place: Place; page: string; onPick: (id: Place["tabs"][number]["id"]) => void }) {
-  if (place.tabs.length < 2) return null;
-  return (
-    <nav aria-label={`${place.label} pages`} className="mb-6 flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line">
-      {place.tabs.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          aria-current={page === t.id ? "page" : undefined}
-          onClick={() => onPick(t.id)}
-          className={cx(
-            "-mb-px whitespace-nowrap border-b-2 px-0.5 py-2 text-sm transition-colors",
-            page === t.id ? "border-focus font-semibold text-ink" : "border-transparent text-muted hover:text-ink",
-          )}
-        >
-          {t.label}
-        </button>
-      ))}
     </nav>
   );
 }

@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-15
+
+### Added
+- **Update in one tap on Android** (#156): FocusTrack downloads the new version itself, checks it is signed by the same
+  key, and opens Android's installer. The browser link stays as a fallback.
+- **Stay running** (#155): a setup card for Autostart and battery settings, and FocusTrack can stay out of Recents while
+  app blocking is on (on by default).
+
+### Changed
+- **New Android interface** (#134): the phone app has the redesign, with the Windows pages and features.
+
 ## [2.0.0] - 2026-12-08
 
 ### Changed
@@ -353,6 +364,7 @@ First public release.
 ### Known issues
 - See [docs/AUDIT-1.0.0.md](docs/AUDIT-1.0.0.md) and the issue tracker.
 
+[2.1.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v2.1.0
 [2.0.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v2.0.0
 [1.4.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.4.0
 [1.3.0]: https://github.com/Kamesh2212/focustrack/releases/tag/v1.3.0

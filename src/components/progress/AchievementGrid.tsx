@@ -1,9 +1,29 @@
-import { Medal } from "lucide-react";
+import { Check, Medal } from "lucide-react";
+import { usePhoneLayout } from "../../lib/nav";
 import type { Achievement } from "../../lib/types";
 import { Card, cx } from "../ui";
 
+const percent = (a: Achievement) => Math.round(Math.max(0, Math.min(1, a.progress)) * 100);
+
+/** Phones: a row, with a tick once earned and how far along until then. */
+function AchievementRow({ a }: { a: Achievement }) {
+  return (
+    <li className="flex min-h-[52px] items-center gap-3">
+      {a.earned && <Check size={18} aria-hidden className="shrink-0 text-ok-ink" />}
+      <div className="min-w-0 flex-1 break-words">
+        <p className="text-sm">
+          {a.title}
+          {a.earned && <span className="sr-only"> (earned)</span>}
+        </p>
+        <p className="text-xs leading-snug text-muted">{a.detail}</p>
+      </div>
+      {!a.earned && <span className="tabular shrink-0 text-[13px] text-muted">{percent(a)}%</span>}
+    </li>
+  );
+}
+
 function AchievementTile({ a }: { a: Achievement }) {
-  const pct = Math.round(Math.max(0, Math.min(1, a.progress)) * 100);
+  const pct = percent(a);
   return (
     <li className={cx("flex min-w-0 flex-col gap-2 rounded-2xl bg-sunken p-4", !a.earned && a.progress <= 0 && "opacity-60")}>
       <span
@@ -28,12 +48,14 @@ function AchievementTile({ a }: { a: Achievement }) {
 
 /** Every achievement, earned or not, with how far along each is. */
 export function AchievementGrid({ achievements }: { achievements: Achievement[] }) {
+  const phone = usePhoneLayout();
   const earned = achievements.filter((a) => a.earned).length;
+  const Item = phone ? AchievementRow : AchievementTile;
   return (
-    <Card title="Achievements" action={<span className="text-xs text-muted">{earned} of {achievements.length}</span>}>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <Card title="Achievements" compact={phone} action={<span className="text-xs text-muted">{earned} of {achievements.length}</span>}>
+      <ul className={phone ? "flex flex-col gap-2" : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"}>
         {achievements.map((a) => (
-          <AchievementTile key={a.id} a={a} />
+          <Item key={a.id} a={a} />
         ))}
       </ul>
     </Card>

@@ -245,6 +245,31 @@ struct SavedFocus {
     run: Option<RunLink>,
     #[serde(default)]
     paused: Option<String>,
+    /// What the session started blocking: editing or deleting its profile
+    /// while it runs doesn't lift anything.
+    #[serde(default)]
+    started: Option<Started>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Started {
+    pub categories: Vec<String>,
+    pub preview: BlockPreview,
+    /// The profile's rules then, so loosening them mid-session does nothing.
+    /// Absent in sessions saved by older versions.
+    #[serde(default)]
+    pub unblock_on_breaks: Option<bool>,
+    #[serde(default)]
+    pub end_early: Option<String>,
+}
+
+/// The snapshot of the session running here with this profile, if there is one.
+pub fn started_with(conn: &Connection, profile_id: i64) -> rusqlite::Result<Option<Started>> {
+    Ok(db::get_setting(conn, ACTIVE_KEY)?
+        .filter(|s| !s.is_empty())
+        .and_then(|raw| serde_json::from_str::<SavedFocus>(&raw).ok())
+        .filter(|s| s.plan.profile_id == Some(profile_id))
+        .and_then(|s| s.started))
 }
 
 /// Saves (or clears) the running session.
@@ -260,6 +285,16 @@ fn persist(conn: &Connection, active: Option<&ActiveFocus>) -> rusqlite::Result<
                 end: db::fmt_time(a.end),
                 run: a.run.clone(),
                 paused: a.paused.map(db::fmt_time),
+                started: a.preview.clone().map(|preview| Started {
+                    categories: a
+                        .profile
+                        .as_ref()
+                        .map(|p| p.categories.clone())
+                        .unwrap_or_default(),
+                    preview,
+                    unblock_on_breaks: a.profile.as_ref().map(|p| p.unblock_on_breaks),
+                    end_early: a.profile.as_ref().map(|p| p.end_early.clone()),
+                }),
             })
             .ok()
         })
@@ -358,10 +393,36 @@ pub fn resume(
         return Ok(None);
     };
     // A deleted profile means nothing to block; the timer still resumes.
-    let (profile, prev) = match s.plan.profile_id.map(|id| profiles::preview(conn, id)) {
+    let (mut profile, mut prev) = match s.plan.profile_id.map(|id| profiles::preview(conn, id)) {
         Some(Ok((p, v))) => (Some(p), Some(v)),
         _ => (None, None),
     };
+    if let Some(started) = s.started {
+        // Deleted while FocusTrack was closed: its rules still hold.
+        if profile.is_none() && started.end_early.is_some() {
+            profile = Some(Profile {
+                id: s.plan.profile_id,
+                name: s.plan.label.clone(),
+                mode: started.preview.mode.clone(),
+                categories: Vec::new(),
+                apps: Vec::new(),
+                sites: Vec::new(),
+                unblock_on_breaks: false,
+                end_early: "allow".into(),
+                builtin: false,
+            });
+        }
+        if let Some(p) = profile.as_mut() {
+            p.categories = started.categories;
+            if let Some(v) = started.unblock_on_breaks {
+                p.unblock_on_breaks = v;
+            }
+            if let Some(v) = started.end_early {
+                p.end_early = v;
+            }
+        }
+        prev = Some(started.preview);
+    }
     let mut active = ActiveFocus {
         plan: s.plan,
         profile,
@@ -458,13 +519,9 @@ pub fn resume(
 /// Pushes the session's block lists to the blocker and the browser extension.
 fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
     let on = active.filter(|a| a.blocking_now());
-    // The session isn't blocking (none running, no profile, or a break that opens
-    // things): Focus first may be, until the day's productive time is done.
-    let first = if on.is_none() {
-        shared.focus_first.lock().ok().and_then(|f| f.clone())
-    } else {
-        None
-    };
+    // A schedule or Focus first keeps blocking whatever the session does: a
+    // session adds to it (and breaks or ending early don't lift it).
+    let standing = shared.focus_first.lock().ok().and_then(|f| f.clone());
     let chosen = match on.and_then(|a| a.preview.as_ref().map(|p| (a, p))) {
         Some((a, p)) => Some((
             format!(
@@ -472,9 +529,12 @@ fn apply_blocks(shared: &Shared, active: Option<&ActiveFocus>) {
                 a.plan.label,
                 a.status(now()).plan_ends_at.get(11..16).unwrap_or("")
             ),
-            p.clone(),
+            match &standing {
+                Some((_, s)) => p.combined(s),
+                None => p.clone(),
+            },
         )),
-        None => first,
+        None => standing,
     };
     let (sites, allow_sites, apps) = match chosen.as_ref().map(|(l, p)| (l.clone(), p)) {
         Some((label, p)) => {
@@ -634,10 +694,15 @@ pub fn blocking_session(
                 None => end,
             };
             let open_on_breaks = s
-                .plan
-                .profile_id
-                .and_then(|id| profiles::get(conn, id).ok().flatten())
-                .is_some_and(|p| p.unblock_on_breaks);
+                .started
+                .as_ref()
+                .and_then(|st| st.unblock_on_breaks)
+                .unwrap_or_else(|| {
+                    s.plan
+                        .profile_id
+                        .and_then(|id| profiles::get(conn, id).ok().flatten())
+                        .is_some_and(|p| p.unblock_on_breaks)
+                });
             let until = match (open_on_breaks, s.phase) {
                 (true, Phase::Break) => None,
                 (true, Phase::Focus) => Some(end),
@@ -1367,6 +1432,7 @@ mod tests {
         assert!(!note_unclean_exit(&conn, at(8, 0)).unwrap());
         // A session is saved as running, and FocusTrack ends without a clean exit.
         let saved = SavedFocus {
+            started: None,
             plan: plan(1, 5, 15),
             phase: Phase::Focus,
             round: 1,
@@ -1521,6 +1587,83 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM focus_sessions", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 2);
+    }
+
+    #[test]
+    fn a_running_session_keeps_the_rules_it_started_with() {
+        for delete in [false, true] {
+            let conn = db::open_in_memory().unwrap();
+            let mut profile = Profile {
+                id: None,
+                name: "Exam".into(),
+                mode: "block".into(),
+                categories: vec![],
+                apps: vec![],
+                sites: vec!["reddit.com".into()],
+                unblock_on_breaks: false,
+                end_early: "strict".into(),
+                builtin: false,
+            };
+            let id = profiles::save(&conn, &profile).unwrap();
+            profile.id = Some(id);
+            let mut p = plan(2, 5, 0);
+            p.profile_id = Some(id);
+            start(&conn, &Shared::new(false, 300), p, vec![]).unwrap();
+            let until = || blocking_session(&conn, now()).unwrap().map(|b| b.1);
+            let before = until();
+
+            if delete {
+                profiles::delete(&conn, id).unwrap();
+            } else {
+                profile.unblock_on_breaks = true;
+                profile.end_early = "allow".into();
+                profiles::save(&conn, &profile).unwrap();
+            }
+            assert_eq!(until(), before);
+            // FocusTrack restarted mid-session.
+            let shared = Shared::new(false, 300);
+            resume(&conn, &shared, now()).unwrap();
+            let active = shared.focus.lock().unwrap().clone().unwrap();
+            assert!(!active.can_pause());
+            assert!(stop(&conn, &shared, None).is_err());
+            assert_eq!(until(), before);
+        }
+    }
+
+    #[test]
+    fn a_session_adds_to_what_already_blocks() {
+        let conn = db::open_in_memory().unwrap();
+        let shared = Shared::new(false, 300);
+        let preview = |site: &str| BlockPreview {
+            mode: "block".into(),
+            blocked_sites: vec![site.into()],
+            ..Default::default()
+        };
+        *shared.focus_first.lock().unwrap() = Some(("Focus first".into(), preview("reddit.com")));
+        let mut profile = Profile {
+            id: None,
+            name: "Videos".into(),
+            mode: "block".into(),
+            categories: vec![],
+            apps: vec![],
+            sites: vec!["youtube.com".into()],
+            unblock_on_breaks: true,
+            end_early: "allow".into(),
+            builtin: false,
+        };
+        profile.id = Some(profiles::save(&conn, &profile).unwrap());
+        let mut p = plan(2, 5, 0);
+        p.profile_id = profile.id;
+        start(&conn, &shared, p, vec![]).unwrap();
+        let sites = || shared.focus_blocklist.lock().unwrap().clone();
+        assert_eq!(sites(), ["reddit.com", "youtube.com"]);
+
+        // The break opens the session's sites, not Focus first's.
+        let end = shared.focus.lock().unwrap().as_ref().unwrap().end;
+        tick(&conn, &shared, end, false).unwrap();
+        assert_eq!(sites(), ["reddit.com"]);
+        stop(&conn, &shared, None).unwrap();
+        assert_eq!(sites(), ["reddit.com"]);
     }
 
     #[test]

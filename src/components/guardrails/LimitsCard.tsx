@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { api } from "../../lib/api";
 import { isPhone, usePlatform } from "../../lib/platform";
-import { useLoad } from "../../lib/hooks";
+import { usePhoneLayout } from "../../lib/nav";
+import { useBackToClose, useLoad } from "../../lib/hooks";
 import type { LimitStatus } from "../../lib/types";
 import { Button, Card, Dialog, Empty, ErrorNote } from "../ui";
 import { LimitEditor } from "../limits/LimitEditor";
@@ -30,12 +31,26 @@ export function LimitsCard() {
   const limits = data ?? [];
 
   const phone = isPhone(usePlatform());
+  const layout = usePhoneLayout();
+  // Phones: Back closes the editor, not the page.
+  const back = useBackToClose(() => setEditor(null));
+  const open = (draft: Draft) => {
+    if (layout) back.show();
+    setEditor({ draft, key: Date.now() });
+  };
+  const close = () => (layout ? back.back() : setEditor(null));
   // Phones can't see websites (only block them): apps first.
-  const openNew = () => setEditor({ draft: emptyDraft(phone ? "app" : "website"), key: Date.now() });
-  const openEdit = (l: LimitStatus) => setEditor({ key: Date.now(), draft: draftFrom(l) });
+  const openNew = () => open(emptyDraft(phone ? "app" : "website"));
+  const openEdit = (l: LimitStatus) => open(draftFrom(l));
 
   return (
-    <Card title="Usage limits" action={<LimitsActions perDay={settings.data?.overridesPerDay ?? null} onAdd={openNew} />} className="@container">
+    <Card
+      compact={layout}
+      title={layout ? "Limits" : "Usage limits"}
+      // Phones: the extensions setting is under This phone, and Add limit sits below the list.
+      action={!layout && <LimitsActions perDay={settings.data?.overridesPerDay ?? null} onAdd={openNew} />}
+      className="@container"
+    >
       <ErrorNote error={error ?? actionError} />
       {limits.length === 0 ? (
         <Empty>No limits yet. Add one for an app or website you&apos;d like to spend less time on.</Empty>
@@ -60,15 +75,22 @@ export function LimitsCard() {
           ? "A blocked app shows FocusTrack's block screen and goes to the home screen; websites are blocked by Website blocking on this phone. The phone app, emergency calls and Settings are never blocked."
           : "Blocked apps are asked to close first (so you can save), then closed if they're still open; they're closed again if reopened. Websites are blocked by the FocusTrack browser extension. Windows tools, File Explorer and Task Manager are never blocked."}
       </p>
+      {layout && (
+        <div className="mt-3 flex flex-col">
+          <Button size="touch" onClick={openNew}>
+            <Plus size={15} /> Add limit
+          </Button>
+        </div>
+      )}
       {editor && (
-        <Dialog title={editor.draft.targetId === null ? "New limit" : "Edit limit"} onClose={() => setEditor(null)}>
+        <Dialog title={editor.draft.targetId === null ? "New limit" : "Edit limit"} full onClose={close}>
           <LimitEditor
             key={editor.key}
             initial={editor.draft}
             existing={limits}
-            onCancel={() => setEditor(null)}
+            onCancel={close}
             onDone={() => {
-              setEditor(null);
+              close();
               reload();
             }}
           />

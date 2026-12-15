@@ -38,6 +38,7 @@ mod notes;
 mod notify;
 mod pairing;
 mod pause;
+mod pause_log;
 mod phone;
 mod platform;
 mod popup;
@@ -373,6 +374,7 @@ pub fn run() {
             commands::get_limits,
             commands::set_limit,
             commands::delete_limit,
+            commands::check_limit_lock,
             commands::get_installed_apps,
             commands::ensure_app,
             commands::start_focus,
@@ -449,7 +451,11 @@ pub fn run() {
             commands::phone_blocking,
             commands::open_phone_blocking,
             commands::open_app_info,
+            commands::open_autostart,
+            commands::set_phone_hide_recents,
             commands::phone_site_blocking,
+            commands::phone_protection,
+            commands::set_phone_protection_reminders,
             commands::check_update,
             commands::install_update,
             commands::pairing_status,

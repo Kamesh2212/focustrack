@@ -19,6 +19,12 @@ To run the job now for testing: `adb shell cmd jobscheduler run -f com.focustrac
 with `adb shell dumpsys jobscheduler | grep "JOB #.*focustrack"`). WorkManager skips a periodic run that isn't
 due yet, so a forced run right after an earlier one may do nothing.
 
+**Pausing** (Settings → Track this phone, or from another device). Paused time is never recorded: the switch
+keeps a log of when it was on (`pause_log.rs`), and every import, also the later ones and the background job's,
+cuts those times out. Limits still block: the block plan lists today's paused times and the blocker adds
+Android's own count for them. The app's usage figures, and website blocking for a used-up app limit, leave
+paused time out.
+
 ## App blocking (#69)
 
 FocusTrack's Rust code writes a **block plan** (`blocks.json` next to the database): the focus session that

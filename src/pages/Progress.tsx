@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
-import { ErrorNote, PageHeader } from "../components/ui";
+import { usePhoneLayout } from "../lib/nav";
+import { ErrorNote, cx } from "../components/ui";
+import { PageHeader } from "../components/PageHeader";
 import { AchievementGrid } from "../components/progress/AchievementGrid";
 import { StreakCard } from "../components/progress/StreakCard";
 import { UrgeCard } from "../components/progress/UrgeCard";
@@ -9,6 +11,8 @@ import { WeekCard } from "../components/progress/WeekCard";
 
 /** #34, #123: streaks, the week's review and goal, urges, and achievements. */
 export default function Progress() {
+  const phone = usePhoneLayout();
+  const gap = phone ? "gap-3" : "gap-5";
   const { data: p, error, reload } = useLoad(() => api.progress(), []);
   const [goalError, setGoalError] = useState<string | null>(null);
   const [showingLast, setShowingLast] = useState(false);
@@ -24,11 +28,15 @@ export default function Progress() {
   };
   return (
     <>
-      <PageHeader title="Progress" subtitle="Streaks, your week and achievements, across all your devices." />
+      <PageHeader
+        title="Progress"
+        subtitle={phone ? undefined : "Streaks, your week and achievements, across all your devices."}
+        className={phone ? "mb-3" : undefined}
+      />
       <ErrorNote error={error ?? goalError} />
       {p && (
-        <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className={cx("flex flex-col", gap)}>
+          <div className={cx("grid grid-cols-1 sm:grid-cols-2", gap)}>
             {p.streaks.map((s) => (
               <StreakCard key={s.kind} s={s} />
             ))}

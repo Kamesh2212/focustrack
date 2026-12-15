@@ -8,6 +8,8 @@
 //! while open) and remembers how far it got.
 
 use crate::db;
+use crate::limits::{self, Notice};
+use crate::profiles::{AppRef, BlockPreview};
 use chrono::{Local, NaiveDateTime, TimeZone};
 use rusqlite::Connection;
 use tauri_plugin_focustrack_usage::{kind, UsageEvent};
@@ -159,25 +161,44 @@ pub fn import_since(conn: &Connection, now_ms: i64) -> rusqlite::Result<i64> {
 /// The app and the background job may import at the same moment, from
 /// separate processes. The write lock is taken first and the starting point
 /// re-read inside it, so the second one only sees what the first left over:
-/// no session is ever recorded twice. Returns (sessions added, next start).
+/// no session is ever recorded twice. Returns (sessions added, next start,
+/// since when the app still in front has been used without a pause).
 pub fn record_events(
     conn: &Connection,
     events: &mut [UsageEvent],
     labels: &std::collections::HashMap<String, String>,
     home: &[String],
     now_ms: i64,
-) -> rusqlite::Result<(usize, i64)> {
+) -> rusqlite::Result<(usize, i64, Option<i64>)> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let result = (|| {
         let since = import_since(conn, now_ms)?;
         events.sort_by_key(|e| e.time);
         let fresh: Vec<UsageEvent> = events.iter().filter(|e| e.time >= since).cloned().collect();
         let (spans, open) = spans(&fresh, home);
+        // #151: paused time never reaches the database.
+        let pauses = crate::pause_log::load(conn)?;
+        let spans: Vec<Span> = spans
+            .into_iter()
+            .flat_map(|s| {
+                crate::pause_log::outside(&pauses, s.start, s.end)
+                    .into_iter()
+                    .map(move |(start, end)| Span {
+                        start,
+                        end,
+                        ..s.clone()
+                    })
+            })
+            .collect();
         let n = record(conn, &spans, labels)?;
         // Next time, start from the app still in front (it isn't recorded yet).
         let next = open.unwrap_or(now_ms).max(since);
         db::set_setting(conn, "phone_usage_since", &next.to_string())?;
-        Ok((n, next))
+        let open_since = open.and_then(|from| {
+            let (start, end) = *crate::pause_log::outside(&pauses, from, now_ms).last()?;
+            (end == now_ms).then_some(start)
+        });
+        Ok((n, next, open_since))
     })();
     match result {
         Ok(v) => {
@@ -205,9 +226,33 @@ pub fn import<R: tauri::Runtime>(
     let now = Local::now().timestamp_millis();
     let since = import_since(conn, now).map_err(|e| e.to_string())?;
     let mut got = usage.events(since, now)?;
-    let (n, _) = record_events(conn, &mut got.events, &got.labels, &got.home, now)
+    let (n, ..) = record_events(conn, &mut got.events, &got.labels, &got.home, now)
         .map_err(|e| e.to_string())?;
     Ok(Some(n))
+}
+
+/// The break reminder (#152), only while an app is in front: a use that
+/// already ended needs no break. Marks it as sent.
+fn break_reminder(
+    conn: &Connection,
+    open_since: Option<i64>,
+    now_ms: i64,
+) -> rusqlite::Result<Option<Notice>> {
+    let (Some(since), Some(now)) = (open_since.and_then(local), local(now_ms)) else {
+        return Ok(None);
+    };
+    let settings = db::load_settings(conn)?;
+    if !settings.notifications_enabled || settings.paused {
+        return Ok(None);
+    }
+    let day = now.date().format("%Y-%m-%d").to_string();
+    let mut spans = crate::analytics::own_active_spans(conn, &day, &day)?;
+    // The app in front isn't recorded yet. Like recorded use, it counts from midnight.
+    spans.push((since.max(now.date().and_time(chrono::NaiveTime::MIN)), now));
+    let Some(n) = limits::break_notice(&spans, now, settings.break_reminder_mins, "phone") else {
+        return Ok(None);
+    };
+    Ok(db::mark_notified(conn, &n.key, &day)?.then_some(n))
 }
 
 /// Input from the background job: events read by Android while the app was closed.
@@ -234,6 +279,8 @@ pub struct BackgroundResult {
     /// Whether a sync ran and finished.
     pub synced: bool,
     pub error: Option<String>,
+    /// A notification for Android to show.
+    pub notice: Option<Notice>,
 }
 
 /// The background job (#68): record events read while the app was closed,
@@ -258,16 +305,18 @@ pub fn background_run(data_dir: &std::path::Path, input_json: &str) -> Backgroun
         }
     };
     let now = Local::now().timestamp_millis();
-    match record_events(&conn, &mut input.events, &input.labels, &input.home, now) {
-        Ok((n, next)) => {
+    let open_since = match record_events(&conn, &mut input.events, &input.labels, &input.home, now)
+    {
+        Ok((n, next, open_since)) => {
             out.imported = n;
             out.next_since = next;
+            open_since
         }
         Err(e) => {
             out.error = Some(format!("import: {e}"));
             return out;
         }
-    }
+    };
     let enabled = db::get_setting(&conn, "sync_enabled")
         .ok()
         .flatten()
@@ -282,6 +331,12 @@ pub fn background_run(data_dir: &std::path::Path, input_json: &str) -> Backgroun
     }
     if let Err(e) = import_urges(&conn, data_dir) {
         out.error.get_or_insert(format!("urges: {e}"));
+    }
+    match break_reminder(&conn, open_since, now) {
+        Ok(n) => out.notice = n,
+        Err(e) => {
+            out.error.get_or_insert(format!("break reminder: {e}"));
+        }
     }
     // The background job runs without the app: respect the quotes setting.
     crate::quotes::set_enabled(
@@ -308,6 +363,10 @@ pub struct BlockPlan {
     /// `used_secs` counts this phone's usage up to here (Unix ms); the blocker
     /// adds what Android recorded since.
     pub counted_until: i64,
+    /// Today's paused times before `counted_until` (Unix ms, from and to):
+    /// nothing was recorded for them, so the blocker adds Android's count
+    /// and pausing never gets round a limit (#151).
+    pub uncounted: Vec<(i64, i64)>,
     /// Start of today (Unix ms): earlier usage doesn't count toward limits.
     pub day_start: i64,
     pub focus: Option<FocusBlock>,
@@ -367,6 +426,15 @@ fn is_package(key: &str) -> bool {
     k.contains('.') && !k.ends_with(".exe") && !k.contains(['\\', '/', ' '])
 }
 
+/// The websites of blocked apps, so the browser is no way round (#134).
+fn app_sites<'a>(packages: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    packages
+        .into_iter()
+        .flat_map(|p| crate::categories::sites_for_app(p))
+        .map(str::to_string)
+        .collect()
+}
+
 fn ms(t: NaiveDateTime) -> i64 {
     Local
         .from_local_datetime(&t)
@@ -384,7 +452,8 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
         }
         // A used-up limit's websites (its own and its group's, #6), on any device
         // for limits across devices.
-        if l.used_secs >= l.daily_limit_secs + l.extra_secs {
+        let used_up = l.used_secs >= l.daily_limit_secs + l.extra_secs;
+        if used_up {
             sites.extend(l.site_keys());
         }
         let group_apps: Vec<String> = l
@@ -413,6 +482,9 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
                 packages.push(p);
             }
         }
+        if used_up {
+            sites.extend(app_sites(&packages));
+        }
         if !packages.is_empty() {
             limits.push(LimitBlock {
                 id: l.id,
@@ -424,73 +496,99 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
             });
         }
     }
-    let session = match crate::focus::blocking_session(conn, now)? {
-        Some((label, until, profile)) => {
-            let preview = profile.and_then(|id| crate::profiles::preview(conn, id).ok());
-            preview.map(|(profile, p)| {
-                let apps = if p.mode == "allow_only" {
-                    &p.allowed_apps
-                } else {
-                    &p.blocked_apps
-                };
-                let mut packages: Vec<String> = apps
-                    .iter()
-                    .map(|a| a.exe_name.to_ascii_lowercase())
-                    .filter(|e| is_package(e))
-                    .collect();
-                // Well-known apps in the profile's categories, even before first use.
-                packages.extend(
-                    crate::categories::android_apps_in(&profile.categories)
-                        .into_iter()
-                        .map(str::to_string),
-                );
-                packages.sort();
-                packages.dedup();
-                FocusBlock {
-                    quotes: crate::quotes::for_seed(&format!("{label}|{}", ms(until)), 12),
-                    label,
-                    until: ms(until),
-                    mode: p.mode.clone(),
-                    packages,
-                    note: None,
-                }
-            })
-        }
-        None => None,
+    // A session on this phone blocks what it started with; one started on
+    // another device, what the profile says now.
+    let running = crate::focus::blocking_session(conn, now)?;
+    let mut blocks = None;
+    if let Some((_, _, Some(id))) = running {
+        blocks = match crate::focus::started_with(conn, id)? {
+            Some(s) => Some((s.categories, s.preview)),
+            None => crate::profiles::preview(conn, id)
+                .ok()
+                .map(|(p, v)| (p.categories, v)),
+        };
+    }
+    // The phone's plan lists packages: add the well-known apps of the profile's
+    // categories, even before first use.
+    let on_phone = |categories: &[String], mut p: BlockPreview| {
+        let apps = if p.mode == "allow_only" {
+            &mut p.allowed_apps
+        } else {
+            &mut p.blocked_apps
+        };
+        apps.extend(
+            crate::categories::android_apps_in(categories)
+                .into_iter()
+                .map(|pkg| AppRef {
+                    name: pkg.into(),
+                    exe_name: pkg.into(),
+                    category: "Other".into(),
+                    path: None,
+                }),
+        );
+        p
     };
-    // No session blocking (none, or one without a profile): a schedule (#31),
-    // or Focus first until the day's productive time is done.
-    let standing = crate::schedules::standing(conn, now)?;
-    let focus = match session {
-        Some(f) => Some(f),
-        None => standing.as_ref().map(|s| {
-            let p = &s.preview;
-            let apps = if p.mode == "allow_only" {
-                &p.allowed_apps
-            } else {
-                &p.blocked_apps
-            };
-            let mut packages: Vec<String> = apps
-                .iter()
-                .map(|a| a.exe_name.to_ascii_lowercase())
-                .filter(|e| is_package(e))
-                .collect();
-            packages.extend(
-                crate::categories::android_apps_in(&s.categories)
-                    .into_iter()
-                    .map(str::to_string),
-            );
-            packages.sort();
-            packages.dedup();
-            FocusBlock {
-                quotes: crate::quotes::for_seed(&format!("{}|{}", s.name, ms(s.until)), 12),
-                label: s.name.clone(),
-                until: ms(s.until),
-                mode: p.mode.clone(),
-                packages,
-                note: s.note.clone(),
-            }
+    let session = running.and_then(|(label, until, _)| {
+        blocks.map(|(categories, p)| (label, until, on_phone(&categories, p)))
+    });
+    // A schedule (#31), or Focus first until the day's productive time is done.
+    // A session adds to it.
+    let standing = crate::schedules::standing(conn, now)?.map(|mut s| {
+        for (categories, p) in &mut s.parts {
+            *p = on_phone(categories, p.clone());
+        }
+        if let Some(all) = s
+            .parts
+            .iter()
+            .map(|(_, p)| p.clone())
+            .reduce(|a, b| a.combined(&b))
+        {
+            s.preview = all;
+        }
+        s
+    });
+    let block = |label: String, until: NaiveDateTime, p: &BlockPreview, note: Option<String>| {
+        let apps = if p.mode == "allow_only" {
+            &p.allowed_apps
+        } else {
+            &p.blocked_apps
+        };
+        let mut packages: Vec<String> = apps
+            .iter()
+            .map(|a| a.exe_name.to_ascii_lowercase())
+            .filter(|e| is_package(e))
+            .collect();
+        packages.sort();
+        packages.dedup();
+        FocusBlock {
+            quotes: crate::quotes::for_seed(&format!("{label}|{}", ms(until)), 12),
+            label,
+            until: ms(until),
+            mode: p.mode.clone(),
+            packages,
+            note,
+        }
+    };
+    let focus = match (&session, &standing) {
+        (Some((label, until, p)), Some(s)) => {
+            let note = s
+                .note
+                .as_ref()
+                .map(|n| format!("\"{label}\" is on until {}. {n}", until.format("%H:%M")));
+            // The later end: after the earlier one the plan is rewritten.
+            Some(block(
+                label.clone(),
+                (*until).max(s.until),
+                &p.combined(&s.preview),
+                note,
+            ))
+        }
+        (Some((label, until, p)), None) => Some(block(label.clone(), *until, p, None)),
+        (None, Some(s)) => Some(FocusBlock {
+            quotes: crate::quotes::for_seed(&format!("{}|{}", s.name, ms(s.until)), 12),
+            ..block(s.label.clone(), s.until, &s.preview, s.note.clone())
         }),
+        (None, None) => None,
     };
     let day = crate::clock::limit_day(conn, now)?;
     let per_day = db::load_settings(conn)?.overrides_per_day;
@@ -504,17 +602,15 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     let counted_until = db::get_setting(conn, "phone_usage_since")?
         .and_then(|v| v.parse().ok())
         .unwrap_or(day_start);
-    // The sites the session's (or a schedule's, or Focus first's) profile blocks.
-    let session_profile = match crate::focus::blocking_session(conn, now)? {
-        Some((_, _, Some(id))) => crate::profiles::preview(conn, id).ok().map(|(_, p)| p),
-        _ => None,
-    };
-    let preview = match session_profile {
-        Some(p) => Some(p),
-        None => standing.map(|s| s.preview),
-    };
-    if let Some(p) = preview.filter(|p| p.mode != "allow_only") {
-        sites.extend(p.blocked_sites);
+    // The sites the session's and the schedule's (or Focus first's) profiles block.
+    let previews = session
+        .iter()
+        .map(|(_, _, p)| p)
+        .chain(standing.iter().flat_map(|s| s.parts.iter().map(|(_, p)| p)));
+    // Only what a profile names: allow-only's "everything else" adds nothing.
+    for p in previews.filter(|p| p.mode != "allow_only") {
+        sites.extend(p.blocked_sites.iter().cloned());
+        sites.extend(app_sites(p.blocked_apps.iter().map(|a| &a.exe_name)));
     }
     sites.retain(|s| crate::hosts::valid_domain(s));
     sites.sort();
@@ -532,8 +628,11 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     } else {
         None
     };
+    let uncounted =
+        crate::pause_log::within(&crate::pause_log::load(conn)?, day_start, counted_until);
     Ok(BlockPlan {
         counted_until,
+        uncounted,
         day_start,
         focus,
         limits,
@@ -821,6 +920,202 @@ not json
     }
 
     #[test]
+    fn editing_or_deleting_the_running_profile_lifts_nothing_on_the_phone() {
+        let conn = db::open_in_memory().unwrap();
+        let mut profile = crate::profiles::Profile {
+            id: None,
+            name: "No phone".into(),
+            mode: "block".into(),
+            categories: vec!["Social Media".into()],
+            apps: vec![],
+            sites: vec!["reddit.com".into()],
+            unblock_on_breaks: false,
+            end_early: "strict".into(),
+            builtin: false,
+        };
+        let id = crate::profiles::save(&conn, &profile).unwrap();
+        profile.id = Some(id);
+        let shared = crate::state::Shared::new(false, 300);
+        crate::focus::start(
+            &conn,
+            &shared,
+            crate::focus::FocusPlan {
+                label: "Exam prep".into(),
+                focus_mins: 25,
+                break_mins: 5,
+                long_break_mins: 0,
+                rounds: 1,
+                profile_id: Some(id),
+                mode: "focus".into(),
+                subject: None,
+                goal_text: None,
+                goal_id: None,
+                task: None,
+                task_title: None,
+            },
+            vec![],
+        )
+        .unwrap();
+        let blocked = || {
+            let plan = block_plan(&conn, Local::now().naive_local()).unwrap();
+            (plan.focus.map(|f| f.packages), plan.sites)
+        };
+        let started = blocked();
+        assert!(started.0.as_ref().is_some_and(|p| !p.is_empty()));
+        assert!(started.1.iter().any(|s| s == "reddit.com"));
+
+        profile.categories.clear();
+        profile.sites.clear();
+        crate::profiles::save(&conn, &profile).unwrap();
+        assert_eq!(blocked(), started);
+
+        crate::profiles::delete(&conn, id).unwrap();
+        assert_eq!(blocked(), started);
+    }
+
+    #[test]
+    fn blocked_apps_block_their_websites_too() {
+        let conn = db::open_in_memory().unwrap();
+        let t = Local::now().naive_local();
+        let youtube = db::get_or_create_app(
+            &conn,
+            "com.google.android.youtube",
+            "",
+            || "YouTube".into(),
+            t,
+        )
+        .unwrap()
+        .0;
+        crate::limits::set(
+            &conn,
+            crate::limits::LimitInput {
+                target_type: "app".into(),
+                target_id: youtube,
+                daily_limit_secs: 60,
+                warn_pct: 80,
+                action: "block".into(),
+                enabled: true,
+                reach: None,
+                label: None,
+                members: None,
+                day_secs: None,
+                period: None,
+            },
+            None,
+            t,
+        )
+        .unwrap();
+        assert!(block_plan(&conn, t).unwrap().sites.is_empty(), "time left");
+        let start = t.date().and_hms_opt(0, 1, 0).unwrap();
+        let usage = db::insert_usage(&conn, youtube, start).unwrap();
+        db::update_span(
+            &conn,
+            db::SpanKind::Usage,
+            usage,
+            start,
+            start + chrono::Duration::seconds(120),
+        )
+        .unwrap();
+        assert_eq!(block_plan(&conn, t).unwrap().sites, ["youtube.com"]);
+
+        // A session: named apps add their sites, allow-only's rest adds none.
+        db::get_or_create_app(&conn, "com.instagram.android", "", || "Instagram".into(), t)
+            .unwrap();
+        for (mode, sites) in [
+            ("block", &["instagram.com", "youtube.com"][..]),
+            ("allow_only", &["youtube.com"][..]),
+        ] {
+            let p = crate::profiles::Profile {
+                id: None,
+                name: mode.into(),
+                mode: mode.into(),
+                categories: vec![],
+                apps: vec!["com.instagram.android".into()],
+                sites: vec![],
+                unblock_on_breaks: false,
+                end_early: "allow".into(),
+                builtin: false,
+            };
+            let id = crate::profiles::save(&conn, &p).unwrap();
+            let shared = crate::state::Shared::new(false, 300);
+            let plan = crate::focus::FocusPlan {
+                label: mode.into(),
+                focus_mins: 25,
+                break_mins: 5,
+                long_break_mins: 0,
+                rounds: 1,
+                profile_id: Some(id),
+                mode: "focus".into(),
+                subject: None,
+                goal_text: None,
+                goal_id: None,
+                task: None,
+                task_title: None,
+            };
+            crate::focus::start(&conn, &shared, plan, vec![]).unwrap();
+            assert_eq!(block_plan(&conn, crate::clock::now()).unwrap().sites, sites);
+            crate::focus::stop(&conn, &shared, None).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_session_adds_to_a_schedule_on_the_phone() {
+        let conn = db::open_in_memory().unwrap();
+        let profile = |name: &str, app: &str, site: &str| {
+            let p = crate::profiles::Profile {
+                id: None,
+                name: name.into(),
+                mode: "block".into(),
+                categories: vec![],
+                apps: vec![app.into()],
+                sites: vec![site.into()],
+                unblock_on_breaks: false,
+                end_early: "allow".into(),
+                builtin: false,
+            };
+            crate::profiles::save(&conn, &p).unwrap()
+        };
+        let t = Local::now().naive_local();
+        for pkg in ["com.a.app", "com.b.app"] {
+            db::get_or_create_app(&conn, pkg, "", || pkg.into(), t).unwrap();
+        }
+        let school = profile("School", "com.a.app", "a.com");
+        let lax = profile("Lax", "com.b.app", "b.com");
+        let schedule = crate::schedules::Schedule {
+            id: String::new(),
+            name: "Always".into(),
+            start: "00:00".into(),
+            end: "23:59".into(),
+            days: vec![true; 7],
+            profile: crate::profiles::uuid(&conn, school).unwrap(),
+            enabled: true,
+        };
+        let noon = t.date().and_hms_opt(12, 0, 0).unwrap();
+        crate::schedules::set(&conn, vec![schedule], None, noon).unwrap();
+        let shared = crate::state::Shared::new(false, 300);
+        let plan = crate::focus::FocusPlan {
+            label: "Quick".into(),
+            focus_mins: 25,
+            break_mins: 5,
+            long_break_mins: 0,
+            rounds: 1,
+            profile_id: Some(lax),
+            mode: "focus".into(),
+            subject: None,
+            goal_text: None,
+            goal_id: None,
+            task: None,
+            task_title: None,
+        };
+        crate::focus::start(&conn, &shared, plan, vec![]).unwrap();
+        // The session started just now; the schedule runs all day.
+        let plan = block_plan(&conn, crate::clock::now()).unwrap();
+        let focus = plan.focus.unwrap();
+        assert_eq!(focus.packages, ["com.a.app", "com.b.app"]);
+        assert_eq!(plan.sites, ["a.com", "b.com"]);
+    }
+
+    #[test]
     fn block_plan_has_phone_limits_and_the_focus_session() {
         let conn = db::open_in_memory().unwrap();
         let now = Local::now().naive_local();
@@ -1019,17 +1314,127 @@ not json
             ev("com.duolingo", kind::ACTIVITY_RESUMED, 400), // still open
         ];
         // The app imports first...
-        let (n, next) = record_events(&conn, &mut batch.clone(), &labels, &[], now).unwrap();
+        let (n, next, _) = record_events(&conn, &mut batch.clone(), &labels, &[], now).unwrap();
         assert_eq!(n, 2);
         assert_eq!(next, base + 400_000, "resumes at the app still in front");
         // ...then the background job, which read the same events and more.
         batch.push(ev("com.duolingo", kind::ACTIVITY_PAUSED, 500));
-        let (n, _) = record_events(&conn, &mut batch, &labels, &[], now + 1000).unwrap();
+        let (n, ..) = record_events(&conn, &mut batch, &labels, &[], now + 1000).unwrap();
         assert_eq!(n, 1, "only Duolingo is new");
         let rows: i64 = conn
             .query_row("SELECT COUNT(*) FROM usage_sessions", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 3);
+    }
+
+    /// Unix ms, `mins` after noon on 14 December 2026.
+    fn noon(mins: i64) -> i64 {
+        let noon = Local.with_ymd_and_hms(2026, 12, 14, 12, 0, 0).unwrap();
+        noon.timestamp_millis() + mins * 60_000
+    }
+
+    fn used(package: &str, from: i64, to: Option<i64>) -> Vec<UsageEvent> {
+        let event = |kind, mins| UsageEvent {
+            package: package.into(),
+            kind,
+            time: noon(mins),
+        };
+        let mut events = vec![event(kind::ACTIVITY_RESUMED, from)];
+        events.extend(to.map(|to| event(kind::ACTIVITY_PAUSED, to)));
+        events
+    }
+
+    /// A database with a 60-minute break reminder, importing since noon.
+    fn reminding() -> Connection {
+        let conn = db::open_in_memory().unwrap();
+        db::set_setting(&conn, "phone_usage_since", &noon(0).to_string()).unwrap();
+        db::set_setting(&conn, "break_reminder_mins", "60").unwrap();
+        conn
+    }
+
+    /// One run of the background job at `now`, without sync.
+    fn reminder(conn: &Connection, mut events: Vec<UsageEvent>, now: i64) -> Option<Notice> {
+        let (.., open) =
+            record_events(conn, &mut events, &Default::default(), &[], noon(now)).unwrap();
+        break_reminder(conn, open, noon(now)).unwrap()
+    }
+
+    #[test]
+    fn break_reminder_counts_the_app_still_in_front_once_per_stretch() {
+        let conn = reminding();
+        let mut events = used("a", 0, Some(30));
+        events.extend(used("b", 31, None));
+        assert_eq!(reminder(&conn, events.clone(), 59), None);
+        let n = reminder(&conn, events.clone(), 61).expect("61 minutes");
+        assert_eq!(n.title, "Time for a break?");
+        assert_eq!(
+            n.body,
+            "You've been using your phone for 1h 1m without a break."
+        );
+        assert_eq!(reminder(&conn, events, 75), None, "already sent");
+    }
+
+    #[test]
+    fn break_reminder_starts_over_after_a_gap() {
+        let conn = reminding();
+        let mut events = used("a", 0, Some(50));
+        events.extend(used("b", 56, None));
+        assert_eq!(reminder(&conn, events.clone(), 80), None);
+        assert!(reminder(&conn, events, 116).is_some());
+    }
+
+    #[test]
+    fn a_late_import_of_ended_use_raises_no_break_reminder() {
+        assert_eq!(reminder(&reminding(), used("a", 0, Some(90)), 90), None);
+        let conn = reminding();
+        let mut events = used("a", 0, None);
+        events.push(UsageEvent {
+            package: "android".into(),
+            kind: kind::SCREEN_NON_INTERACTIVE,
+            time: noon(90),
+        });
+        assert_eq!(reminder(&conn, events, 90), None);
+    }
+
+    #[test]
+    fn no_break_reminder_when_off_or_paused() {
+        for (key, value) in [
+            ("break_reminder_mins", "0"),
+            ("notifications_enabled", "0"),
+            ("paused", "1"),
+        ] {
+            let conn = reminding();
+            db::set_setting(&conn, key, value).unwrap();
+            assert_eq!(reminder(&conn, used("a", 0, None), 90), None, "{key}");
+        }
+        // Resumed with the app still open: only the time since counts.
+        let conn = reminding();
+        crate::pause_log::set_paused(&conn, true, noon(10)).unwrap();
+        crate::pause_log::set_paused(&conn, false, noon(40)).unwrap();
+        assert_eq!(reminder(&conn, used("a", 0, None), 90), None);
+        assert!(reminder(&conn, used("a", 0, None), 101).is_some());
+    }
+
+    #[test]
+    fn background_run_returns_the_break_reminder() {
+        let dir = std::env::temp_dir().join(format!("ft-br-{}", focustrack_sync_proto::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let now = Local::now().timestamp_millis();
+        {
+            let conn = db::open(&dir.join("focustrack.db")).unwrap();
+            db::set_setting(&conn, "break_reminder_mins", "1").unwrap();
+        }
+        // Two minutes in one app; just after midnight only the part since then counts.
+        let input = serde_json::json!({ "events": [
+            { "package": "a", "kind": kind::ACTIVITY_RESUMED, "time": now - 120_000 },
+        ]});
+        let r = background_run(&dir, &input.to_string());
+        assert_eq!(r.error, None);
+        if Local::now().time() > chrono::NaiveTime::from_hms_opt(0, 2, 0).unwrap() {
+            let json = serde_json::to_value(&r).unwrap();
+            assert_eq!(json["notice"]["title"], "Time for a break?");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

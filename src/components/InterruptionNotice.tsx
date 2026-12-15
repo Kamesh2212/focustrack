@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { ShieldAlert, X } from "lucide-react";
 import { api } from "../lib/api";
 import { clock } from "../lib/format";
 import { logged } from "../lib/logged";
-import { openPage } from "../lib/nav";
+import { openPage, usePhoneLayout } from "../lib/nav";
 import { latestUnseen } from "../lib/sessions";
 import type { FocusEvent } from "../lib/types";
-import { Button } from "./ui";
+import { Banner, Button } from "./ui";
 import { readLocal, writeLocal } from "./Updates";
 
 export const SEEN_KEY = "ft-interruption-seen";
@@ -18,18 +18,37 @@ export function dismissInterruption(e: FocusEvent, hide: () => void) {
 }
 
 export function InterruptionView({ event, onShow, onDismiss }: { event: FocusEvent; onShow: () => void; onDismiss: () => void }) {
+  const phone = usePhoneLayout();
+  const title = `${event.label} was interrupted`;
+  const detail = `FocusTrack was ${event.kind === "quit" ? "quit" : "closed"} at ${clock(event.at)}. It's listed under Sessions.`;
+  const show = (
+    <Button size={phone ? "touch" : "sm"} onClick={onShow}>
+      Show sessions
+    </Button>
+  );
+  if (phone)
+    return (
+      <div role="status">
+        <Banner icon={ShieldAlert} tone="distraction">
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">{title}</div>
+            <div className="text-xs opacity-80">{detail}</div>
+          </div>
+          <div className="flex w-full justify-end gap-2.5">
+            <Button size="touch" onClick={onDismiss}>
+              Dismiss
+            </Button>
+            {show}
+          </div>
+        </Banner>
+      </div>
+    );
   return (
     <div role="status" className="mb-4 flex items-start gap-3 rounded-[18px] border border-line bg-surface p-4">
       <div className="min-w-0 flex-1 break-words">
-        <p className="text-[13px] font-semibold">{event.label} was interrupted</p>
-        <p className="mt-1 text-xs leading-[1.45] text-muted">
-          FocusTrack was {event.kind === "quit" ? "quit" : "closed"} at {clock(event.at)}. It&apos;s listed under Sessions.
-        </p>
-        <div className="mt-3">
-          <Button size="sm" onClick={onShow}>
-            Show sessions
-          </Button>
-        </div>
+        <p className="text-[13px] font-semibold">{title}</p>
+        <p className="mt-1 text-xs leading-[1.45] text-muted">{detail}</p>
+        <div className="mt-3">{show}</div>
       </div>
       <button
         type="button"

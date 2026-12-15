@@ -336,6 +336,15 @@ pub fn apps_for_site(domain: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// The websites of a phone app: blocking the app blocks these too. Only the
+/// explicit pairs above, never a domain shared by many services.
+pub fn sites_for_app(package: &str) -> impl Iterator<Item = &'static str> + '_ {
+    APP_SITES
+        .iter()
+        .filter(move |(pkg, _)| pkg.eq_ignore_ascii_case(package))
+        .map(|(_, site)| *site)
+}
+
 /// Common Android apps and their categories, by package name (lower case).
 pub const ANDROID_APPS: &[(&str, &str)] = &[
     ("com.google.android.youtube", "Entertainment"),

@@ -215,20 +215,23 @@ pub fn set(
     status(conn, now).map_err(|e| e.to_string())
 }
 
-/// Blocking that applies without a focus session: a schedule, or else Focus
-/// first until the day's productive time is done.
+/// Blocking that applies without a focus session: a schedule, Focus first
+/// until the day's productive time is done, or both at once.
 pub struct Standing {
     /// "Bedtime (until 07:00)", "Focus first"
     pub label: String,
+    /// The later end when both block.
     pub until: NaiveDateTime,
     /// For the phone's block screen.
     pub note: Option<String>,
+    /// Everything blocked now.
     pub preview: BlockPreview,
-    /// `schedule` | `focus_first`
+    /// `schedule` (also when Focus first blocks too) | `focus_first`
     pub kind: &'static str,
     pub name: String,
-    /// The profile's categories (the phone also blocks well-known apps in them).
-    pub categories: Vec<String>,
+    /// What `preview` is made of, each with its profile's categories (the
+    /// phone also blocks well-known apps in them).
+    pub parts: Vec<(Vec<String>, BlockPreview)>,
 }
 
 fn categories_of(conn: &Connection, profile_id: Option<i64>) -> Vec<String> {
@@ -239,43 +242,126 @@ fn categories_of(conn: &Connection, profile_id: Option<i64>) -> Vec<String> {
 }
 
 pub fn standing(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Option<Standing>> {
-    if let Some(a) = active(conn, now)? {
-        if let Ok((_, p)) = crate::profiles::preview(conn, a.profile_id) {
-            let until = NaiveDateTime::parse_from_str(&a.until, "%Y-%m-%d %H:%M:%S").unwrap_or(now);
-            return Ok(Some(Standing {
-                label: format!("{} (until {})", a.name, until.format("%H:%M")),
-                until,
-                note: Some(format!("{} ends at {}.", a.name, until.format("%H:%M"))),
-                preview: p,
-                kind: "schedule",
-                name: a.name,
-                categories: categories_of(conn, Some(a.profile_id)),
-            }));
-        }
+    let first = focus_first(conn, now)?;
+    let Some(mut s) = scheduled(conn, now)? else {
+        return Ok(first);
+    };
+    // A schedule adds to Focus first: a lax one can't take its place.
+    if let Some(f) = first {
+        s.until = s.until.max(f.until);
+        s.note = match (s.note, f.note) {
+            (Some(a), Some(b)) => Some(format!("{a} {b}")),
+            (a, b) => a.or(b),
+        };
+        s.preview = s.preview.combined(&f.preview);
+        s.parts.extend(f.parts);
     }
-    let mut first = crate::focusfirst::blocks(conn, now)?;
-    // Solved to unlock: open for a while (this computer only).
-    if let Some((_, p)) = first.as_mut() {
-        crate::challenges::open_up(conn, p, now)?;
-    }
-    let categories = categories_of(conn, first.as_ref().and_then(|(st, _)| st.profile_id));
-    Ok(first.map(|(st, p)| {
-        let midnight = (now.date() + Duration::days(1))
-            .and_hms_opt(0, 0, 0)
-            .unwrap_or(now);
-        Standing {
-            label: "Focus first".into(),
-            until: midnight,
-            note: Some(format!(
-                "Do {} more productive work (on any of your devices) and it opens.",
-                crate::focusfirst::fmt_left(st.target_secs - st.productive_secs)
-            )),
-            preview: p,
-            kind: "focus_first",
-            name: "Focus first".into(),
-            categories,
-        }
+    Ok(Some(s))
+}
+
+fn scheduled(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Option<Standing>> {
+    let Some(a) = active(conn, now)? else {
+        return Ok(None);
+    };
+    let Ok((_, p)) = crate::profiles::preview(conn, a.profile_id) else {
+        return Ok(None);
+    };
+    let until = NaiveDateTime::parse_from_str(&a.until, "%Y-%m-%d %H:%M:%S").unwrap_or(now);
+    Ok(Some(Standing {
+        label: format!("{} (until {})", a.name, until.format("%H:%M")),
+        until,
+        note: Some(format!("{} ends at {}.", a.name, until.format("%H:%M"))),
+        parts: vec![(categories_of(conn, Some(a.profile_id)), p.clone())],
+        preview: p,
+        kind: "schedule",
+        name: a.name,
     }))
+}
+
+fn focus_first(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Option<Standing>> {
+    let Some((st, mut p)) = crate::focusfirst::blocks(conn, now)? else {
+        return Ok(None);
+    };
+    // Solved to unlock: open for a while (this computer only).
+    crate::challenges::open_up(conn, &mut p, now)?;
+    let midnight = (now.date() + Duration::days(1))
+        .and_hms_opt(0, 0, 0)
+        .unwrap_or(now);
+    Ok(Some(Standing {
+        label: "Focus first".into(),
+        until: midnight,
+        note: Some(format!(
+            "Do {} more productive work (on any of your devices) and it opens.",
+            crate::focusfirst::fmt_left(st.target_secs - st.productive_secs)
+        )),
+        parts: vec![(categories_of(conn, st.profile_id), p.clone())],
+        preview: p,
+        kind: "focus_first",
+        name: "Focus first".into(),
+    }))
+}
+
+/// A schedule or Focus first that is blocking now can't be got round through
+/// its profile: while it blocks, the profile may only get stricter. `new` is
+/// `None` to delete it. The schedule or Focus first itself can still be changed
+/// or skipped with its phrase, so there is always a way back.
+pub fn check_profile_change(
+    conn: &Connection,
+    id: i64,
+    new: Option<&crate::profiles::Profile>,
+    now: NaiveDateTime,
+) -> Result<(), String> {
+    let mut using = None;
+    for s in load(conn).map_err(|e| e.to_string())? {
+        if blocks_at(&s, now).is_some()
+            && profile(conn, s.profile.as_deref())
+                .map_err(|e| e.to_string())?
+                .is_some_and(|p| p.0 == id)
+        {
+            using = Some(s.name);
+        }
+    }
+    if using.is_none() {
+        let first = crate::focusfirst::status(conn, now).map_err(|e| e.to_string())?;
+        if first.blocking && first.profile_id == Some(id) {
+            using = Some("Focus first".into());
+        }
+    }
+    let Some(name) = using else {
+        return Ok(());
+    };
+    let old = crate::profiles::get(conn, id).map_err(|e| e.to_string())?;
+    let looser = match (old, new) {
+        (Some(old), Some(new)) => {
+            // Something in `a` that `b` no longer has.
+            let dropped = |a: &[String], b: &[String]| {
+                let has = |v: &str| b.iter().any(|x| x.trim().eq_ignore_ascii_case(v));
+                a.iter().map(|v| v.trim()).any(|v| !v.is_empty() && !has(v))
+            };
+            old.mode != new.mode
+                || [
+                    (&old.categories, &new.categories),
+                    (&old.apps, &new.apps),
+                    (&old.sites, &new.sites),
+                ]
+                .into_iter()
+                .any(|(o, n)| {
+                    // Blocking less, or (allow-only) allowing more.
+                    if old.mode == "allow_only" {
+                        dropped(n, o)
+                    } else {
+                        dropped(o, n)
+                    }
+                })
+        }
+        _ => true,
+    };
+    if looser {
+        return Err(format!(
+            "{name} is blocking with this profile now. Until it stops, the profile can't be loosened or deleted"
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -318,6 +404,44 @@ mod tests {
     }
 
     #[test]
+    fn a_blocking_schedules_profile_can_only_get_stricter() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let mut p = crate::profiles::Profile {
+            id: None,
+            name: "Nights".into(),
+            mode: "block".into(),
+            categories: vec![],
+            apps: vec![],
+            sites: vec!["reddit.com".into()],
+            unblock_on_breaks: false,
+            end_early: "allow".into(),
+            builtin: false,
+        };
+        let id = crate::profiles::save(&conn, &p).unwrap();
+        p.id = Some(id);
+        let uuid = crate::profiles::uuid(&conn, id).unwrap();
+        set(
+            &conn,
+            vec![sched("School", "08:00", "15:00", [true; 7], uuid)],
+            None,
+            at(23, 7, 0),
+        )
+        .unwrap();
+        let check = |new, t| check_profile_change(&conn, id, new, t);
+
+        let mut stricter = p.clone();
+        stricter.sites.push("youtube.com".into());
+        let mut looser = p.clone();
+        looser.sites.clear();
+        assert_eq!(check(Some(&stricter), at(23, 9, 0)), Ok(()));
+        assert!(check(Some(&looser), at(23, 9, 0)).is_err());
+        assert!(check(None, at(23, 9, 0)).is_err());
+        // Outside its hours it's an ordinary profile.
+        assert_eq!(check(Some(&looser), at(23, 16, 0)), Ok(()));
+        assert_eq!(check(None, at(23, 16, 0)), Ok(()));
+    }
+
+    #[test]
     fn schedules_block_in_their_hours_including_overnight() {
         let conn = crate::db::open_in_memory().unwrap();
         let p = study(&conn);
@@ -352,6 +476,50 @@ mod tests {
             ("schedule", "Bedtime (until 07:00)")
         );
         assert!(standing(&conn, at(23, 20, 0)).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_schedule_adds_to_focus_first() {
+        let conn = crate::db::open_in_memory().unwrap();
+        let profile = |name: &str, site: &str| {
+            let p = crate::profiles::Profile {
+                id: None,
+                name: name.into(),
+                mode: "block".into(),
+                categories: vec![],
+                apps: vec![],
+                sites: vec![site.into()],
+                unblock_on_breaks: false,
+                end_early: "allow".into(),
+                builtin: false,
+            };
+            let id = crate::profiles::save(&conn, &p).unwrap();
+            crate::profiles::uuid(&conn, id).unwrap()
+        };
+        let (mornings, lax) = (profile("Mornings", "a.com"), profile("Lax", "b.com"));
+        let now = at(23, 9, 0);
+        let config = crate::focusfirst::Config {
+            enabled: true,
+            profile: mornings,
+            ..Default::default()
+        };
+        crate::focusfirst::set(&conn, config, None, now).unwrap();
+        set(
+            &conn,
+            vec![sched("School", "08:00", "15:00", [true; 7], lax)],
+            None,
+            at(23, 7, 0),
+        )
+        .unwrap();
+
+        let s = standing(&conn, now).unwrap().unwrap();
+        assert_eq!(s.kind, "schedule");
+        assert_eq!(s.preview.blocked_sites, ["a.com", "b.com"]);
+        assert_eq!(s.until, at(24, 0, 0), "Focus first outlasts it");
+        // After the schedule, Focus first alone.
+        let s = standing(&conn, at(23, 16, 0)).unwrap().unwrap();
+        assert_eq!(s.kind, "focus_first");
+        assert_eq!(s.preview.blocked_sites, ["a.com"]);
     }
 
     #[test]

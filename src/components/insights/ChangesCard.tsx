@@ -1,14 +1,16 @@
 import type { Insight } from "../../lib/types";
-import { Card } from "../ui";
+import { usePhoneLayout } from "../../lib/nav";
+import { Card, cx } from "../ui";
 
 const DOT: Record<Insight["tone"], string> = { good: "var(--ft-ok)", warn: "var(--ft-distraction)", info: "var(--ft-focus)" };
 
 /** Short sentences about what moved; a dot colours each by its tone. */
 export function ChangesCard({ insights }: { insights: Insight[] }) {
+  const phone = usePhoneLayout();
   return (
-    <Card className="min-[900px]:col-span-4" title="What changed">
+    <Card compact={phone} className="min-[900px]:col-span-4" title="What changed">
       {insights.length === 0 ? (
-        <p className="py-16 text-center text-sm text-muted">Nothing stands out yet.</p>
+        <p className={cx("text-center text-sm text-muted", phone ? "py-6" : "py-16")}>Nothing stands out yet.</p>
       ) : (
         <ul className="space-y-3">
           {insights.map((i) => (

@@ -1,13 +1,15 @@
-import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { ChevronRight, Plus } from "lucide-react";
 import { dayLabel } from "../../lib/format";
-import { previewOf, splitTodos, todoMeta } from "../../lib/notes";
+import { usePhoneLayout } from "../../lib/nav";
+import { noteSummary, noteTitle, previewOf, splitTodos, todoMeta } from "../../lib/notes";
 import type { Note } from "../../lib/types";
-import { cx } from "../ui";
+import { Card, cx } from "../ui";
 
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
-/** The middle pane: search, "+" and one card per note. */
-export function NoteList({ notes, selected, notebook, search, onSearch, onSelect, onCreate }: {
+/** The middle pane: search, "+" and one card per note. On phones `children` sit under the search. */
+export function NoteList({ notes, selected, notebook, search, onSearch, onSelect, onCreate, children }: {
   notes: Note[];
   selected: number | null;
   /** The picked notebook; null is All notes. */
@@ -15,8 +17,51 @@ export function NoteList({ notes, selected, notebook, search, onSearch, onSelect
   search: string;
   onSearch: (q: string) => void;
   onSelect: (id: number) => void;
-  onCreate: () => void;
+  /** The "+" beside the search; phones have it in the page header instead. */
+  onCreate?: () => void;
+  children?: ReactNode;
 }) {
+  const phone = usePhoneLayout();
+  const empty = search.trim() ? `No notes match “${search.trim()}”.` : "No notes yet.";
+
+  if (phone) {
+    return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <label className="flex flex-col gap-1.5 text-xs text-muted">
+          Search
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            placeholder="Search notes"
+            aria-label="Search notes"
+            className={cx("h-12 w-full min-w-0 rounded-xl border border-line bg-transparent px-3 text-sm text-ink placeholder:text-muted", FOCUS_RING)}
+          />
+        </label>
+        {children}
+        <Card compact>
+          {notes.length === 0 ? (
+            <p className="m-0 break-words py-6 text-center text-sm text-muted">{empty}</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {notes.map((n) => (
+                <li key={n.id}>
+                  <button type="button" onClick={() => onSelect(n.id)} className={cx("flex min-h-[52px] w-full min-w-0 items-center gap-3 rounded-xl text-left", FOCUS_RING)}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-ink">{noteTitle(n)}</span>
+                      <span className="block truncate text-xs text-muted">{noteSummary(n, notebook === null, dayLabel(n.updatedAt.slice(0, 10)))}</span>
+                    </span>
+                    <ChevronRight size={18} aria-hidden className="shrink-0 text-muted" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <section
       aria-label={`Notes in ${notebook ?? "all notebooks"}`}
@@ -41,7 +86,7 @@ export function NoteList({ notes, selected, notebook, search, onSearch, onSelect
         </button>
       </div>
       {notes.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted">{search.trim() ? `No notes match “${search.trim()}”.` : "No notes yet."}</p>
+        <p className="py-8 text-center text-sm text-muted">{empty}</p>
       ) : (
         <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto">
           {notes.map((n) => {
@@ -61,7 +106,7 @@ export function NoteList({ notes, selected, notebook, search, onSearch, onSelect
                     FOCUS_RING,
                   )}
                 >
-                  <span className="w-full truncate text-sm font-medium">{n.title || n.body.split("\n")[0] || "Untitled"}</span>
+                  <span className="w-full truncate text-sm font-medium">{noteTitle(n)}</span>
                   <span className="w-full truncate text-xs text-muted">{previewOf(n.body)}</span>
                   <span className="w-full truncate text-[11px] text-muted">{meta}</span>
                 </button>

@@ -27,6 +27,7 @@ import type { UnlockStatus, Challenge, StudyData, StudySubject, StudyTask, Study
   DeviceTotal,
 } from "./types";
 import { addDays, today } from "./format";
+import { STOP_PHRASE, typedPhrase } from "./phrase";
 
 const CATEGORIES: Category[] = [
   { id: 1, name: "Productivity", color: "#6366f1", kind: "productive" },
@@ -81,6 +82,27 @@ let limits: LimitStatus[] = [
 ];
 let nextLimitId = 4;
 
+// The limit lock, as `limits.rs` has it: a used-up limit takes the stop phrase to open.
+const locks = (l: LimitStatus) => l.enabled && l.action !== "notify" && l.usedSecs >= l.dailyLimitSecs;
+function checkLock(phrase: unknown, l: LimitStatus | undefined = limits.find(locks)) {
+  if (l && locks(l) && !typedPhrase(String(phrase ?? "")))
+    throw new Error(`${l.label ?? l.name} is used up for now. Type "${STOP_PHRASE}" to do this anyway`);
+}
+/** Would saving `next` over `old` let more through? */
+function loosens(old: LimitStatus, next: LimitStatus) {
+  const period = next.period ?? old.period;
+  const days = next.daySecs ?? old.daySecs;
+  const on = (d: (number | null)[], base: number, i: number) => (old.period === "week" ? base : d[i] ?? base);
+  return (
+    !next.enabled ||
+    next.action === "notify" ||
+    (old.reach === "all" && next.reach !== "all") ||
+    period !== old.period ||
+    [0, 1, 2, 3, 4, 5, 6].some((i) => on(days, next.dailyLimitSecs, i) > on(old.daySecs, old.baseLimitSecs, i)) ||
+    (next.members != null && old.members.some((m) => !next.members.some((n) => n.kind === m.kind && n.key === m.key)))
+  );
+}
+
 const INSTALLED: InstalledApp[] = [
   { exeName: "Code.exe", name: "Visual Studio Code", path: "C:\\Apps\\Code.exe" },
   { exeName: "Discord.exe", name: "Discord", path: "C:\\Apps\\Discord.exe" },
@@ -97,6 +119,15 @@ const focusHistory = [
   { id: 2, label: "Pomodoro", mode: "focus" as const, subject: null, goalText: null, goalId: null, day: addDays(today(), -1), start: `${addDays(today(), -1)} 14:00:00`, end: `${addDays(today(), -1)} 14:25:00`, plannedSecs: 1500, actualSecs: 1500, completed: true },
   { id: 1, label: "Maths", mode: "study" as const, subject: "Maths", goalText: "Problem set 4", goalId: null, day: addDays(today(), -1), start: `${addDays(today(), -1)} 19:00:00`, end: `${addDays(today(), -1)} 19:40:00`, plannedSecs: 5400, actualSecs: 2400, completed: false },
 ];
+
+/** The phone preview's extra history (#139): a paused, an interrupted and a long-named session. */
+const phoneHistory = [
+  { id: 6, label: "Algorithms", mode: "study" as const, subject: "Algorithms", goalText: null, goalId: null, day: today(), start: `${today()} 11:30:00`, end: `${today()} 11:55:00`, plannedSecs: 1500, actualSecs: 900, completed: false, paused: true },
+  { id: 5, label: "Deep work", mode: "focus" as const, subject: null, goalText: null, goalId: null, day: addDays(today(), -2), start: `${addDays(today(), -2)} 20:20:00`, end: `${addDays(today(), -2)} 21:10:00`, plannedSecs: 5400, actualSecs: 2400, completed: false },
+  { id: 4, label: "Comparative literature reading for the seminar on nineteenth century novels", mode: "study" as const, subject: null, goalText: null, goalId: null, day: addDays(today(), -3), start: `${addDays(today(), -3)} 16:00:00`, end: `${addDays(today(), -3)} 16:14:00`, plannedSecs: 1500, actualSecs: 840, completed: false },
+];
+const phoneEvent = { at: `${addDays(today(), -2)} 21:10:00`, kind: "closed", label: "Deep work" };
+const phonePreview = () => new URLSearchParams(window.location.search).get("platform") === "android";
 
 let goals: GoalStatus[] = [
   { id: 1, kind: "max_screen", categoryId: null, category: null, color: "#6366f1", target: 6 * 3600, title: null, enabled: true, current: 4 * 3600 + 1200, state: "on_track", label: "Keep screen time under 6h", byDevice: [] },
@@ -191,7 +222,7 @@ const MOCK_ITEMS = [
 let mockUnlock: UnlockStatus = { config: { enabled: false, difficulties: ["easy"], topic: "", perDay: 3 }, extension: true, checker: false, left: null, reason: "Solve to unlock is off" };
 let mockChallenge: Challenge | null = null;
 let mockResults: Challenge[] = [
-  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, device: "this-pc", last: "Accepted", unlock: null },
+  { id: "c0", track: "leetcode", item: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays"], url: "https://leetcode.com/problems/two-sum/", start: "2026-12-02 18:00:00", end: "2026-12-02 18:14:00", limitMins: 30, outcome: "accepted", verified: true, device: "d2", last: "Accepted", unlock: null },
 ];
 let mockGoal: number | null = 420;
 const dots = (pattern: string) => pattern.split("").map((c) => c === "1");
@@ -247,11 +278,12 @@ let mockSchedules: Schedule[] = [
   { id: "s1", name: "Bedtime", start: "22:30", end: "07:00", days: [true, true, true, true, true, true, true], profile: STUDY_UUID, enabled: true },
   { id: "s2", name: "School hours", start: "09:00", end: "15:00", days: [true, true, true, true, true, false, false], profile: "0193f3a0-0000-7000-8000-000000000002", enabled: false },
 ];
-/** A schedule is "on" in the preview when its hours include now. */
+/** A schedule is "on" in the preview when its hours include now, or always with ?schedule. */
 function scheduleStatus(): ScheduleStatus {
   const now = new Date();
   const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const on = mockSchedules.find((s) => s.enabled && (s.start < s.end ? s.start <= hm && hm < s.end : hm >= s.start || hm < s.end));
+  const forced = new URLSearchParams(window.location.search).has("schedule");
+  const on = mockSchedules.find((s) => s.enabled && (forced || (s.start < s.end ? s.start <= hm && hm < s.end : hm >= s.start || hm < s.end)));
   const day = now.toISOString().slice(0, 10);
   return {
     schedules: mockSchedules.map((s) => ({ ...s })),
@@ -266,6 +298,10 @@ let mockPaired = [{ id: "a1b2c3d4e5f6", browser: "chrome", paired: "2026-11-30 0
 // Preview a stopped blocker with ?blocker=stopped
 const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
 let mockSites = false;
+// Preview protection switched off with ?off=apps,usage,sites
+const mockOff = new Set((new URLSearchParams(window.location.search).get("off") ?? "").split(",").filter(Boolean));
+let mockProtectionReminders = true;
+let mockHideRecents = true;
 let mockFirst: FocusFirstConfig = { enabled: true, mins: 180, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
 let mockFirstProfile = 1;
 function focusFirstStatus(): FocusFirstStatus {
@@ -302,6 +338,7 @@ const sync: SyncStatus = {
   pending: 0,
   otherDevices: 0,
 };
+if (phonePreview()) sync.deviceName = "Pixel 8";
 // Preview Account and sync signed in with ?signedin (signed out by default)
 if (new URLSearchParams(window.location.search).has("signedin"))
   Object.assign(sync, { signedIn: true, enabled: true, email: "you@example.com", server: "https://sync.example", state: "idle", lastSync: "2026-12-08 09:00:00", otherDevices: 2 });
@@ -493,6 +530,7 @@ function withDevices<T extends { activeSecs: number; idleSecs: number; screenSec
   const total = x.activeSecs;
   const devices = DEVICE_SHARES.map(([d, share], i) => ({
     ...d,
+    current: phonePreview() ? d.platform === "android" : d.current,
     activeSecs: Math.round(total * share),
     idleSecs: Math.round(x.idleSecs * share),
     lastActivity: d.current ? null : new Date(Date.now() - (i * 4 + 2) * 60_000).toISOString().slice(0, 19).replace("T", " "),
@@ -787,13 +825,23 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           l.targetType === "app"
             ? APPS.find((x) => x[0] === l.targetId)?.[1] ?? "App"
             : SITES.find((x) => x[0] === l.targetId)?.[1] ?? "site";
+        if (existing && loosens(existing, l)) checkLock(a.phrase, existing);
         const plan = { baseLimitSecs: l.dailyLimitSecs, daySecs: l.daySecs ?? [], period: l.period ?? "day" };
         if (existing) Object.assign(existing, l, plan, l.reach === "all" ? {} : { othersSecs: 0 });
         else limits.push({ ...l, ...plan, id: nextLimitId++, name, color: "#6366f1", usedSecs: 600, othersSecs: l.reach === "all" ? 240 : 0, label: l.label ?? null, members: l.members ?? [] });
         return null;
       }
-      case "delete_limit":
+      case "delete_limit": {
+        const gone = limits.find((l) => l.id === a.id);
+        if (gone) checkLock(a.phrase, gone);
         limits = limits.filter((l) => l.id !== a.id);
+        return null;
+      }
+      case "delete_all_data":
+        checkLock(a.phrase);
+        return null;
+      case "check_limit_lock":
+        checkLock(a.phrase);
         return null;
       case "set_media_card":
         settings.mediaCard = a.enabled;
@@ -816,7 +864,8 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           const left = Math.max(0, Math.round((new Date(focusActive.endsAt.replace(" ", "T")).getTime() - Date.now()) / 1000));
           focusActive = { ...focusActive, remainingSecs: left };
         }
-        const hist = a.mode ? focusHistory.filter((h) => h.mode === a.mode) : focusHistory;
+        const all = phonePreview() ? [...phoneHistory, ...focusHistory].sort((x, y) => y.start.localeCompare(x.start)) : focusHistory;
+        const hist = a.mode ? all.filter((h) => h.mode === a.mode) : all;
         return { active: focusActive, todaySecs: 3000, todaySessions: 1, weekSecs: 6900, weekSessions: 2, streakDays: 2, history: hist, stopPhrase: "I want to stop" };
       }
       case "start_focus":
@@ -929,15 +978,19 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           ...(new URLSearchParams(window.location.search).has("interrupted")
             ? [{ at: stamp(new Date(Date.now() - 10 * 60 * 1000)), kind: "quit", label: "Deep work" }]
             : []),
+          ...(phonePreview() ? [phoneEvent] : []),
           { at: "2026-11-29 21:14:00", kind: "quit", label: "Deep work" },
           { at: "2026-11-27 16:02:00", kind: "closed", label: "Pomodoro" },
         ];
       case "check_update":
         // Preview the update banner with ?update=1
         return new URLSearchParams(window.location.search).has("update")
-          ? { current: "1.3.0", version: "1.3.1", notes: null, downloadUrl: null }
+          ? { current: "1.3.0", version: "1.3.1", notes: null, downloadUrl: phonePreview() ? "https://example.com/FocusTrack.apk" : null }
           : null;
       case "install_update":
+        // Preview a phone's download progress; ?update=fail shows the error.
+        if (phonePreview()) (a.onProgress as (percent: number) => void)(40);
+        if (new URLSearchParams(window.location.search).get("update") === "fail") throw "Couldn't update: no connection";
         return null;
       case "get_platform":
         // Preview the phone app with ?platform=android
@@ -947,6 +1000,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "phone_usage_access":
         return phoneAccess;
       case "open_usage_access":
+        mockOff.delete("usage");
         phoneAccess = true;
         return null;
       case "get_focus_first":
@@ -972,15 +1026,27 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "ensure_phone_notifications":
         return null;
       case "phone_blocking_status":
-        return { enabled: phoneBlocking, running: phoneBlocking && !mockBlockerStopped, canRepair: false, xiaomi: true };
+        return { enabled: phoneBlocking, running: phoneBlocking && !mockBlockerStopped, canRepair: false, xiaomi: true, hideRecents: mockHideRecents };
+      case "set_phone_hide_recents":
+        mockHideRecents = Boolean(a.enabled);
+        return null;
+      case "open_autostart":
+        return null;
       case "repair_phone_blocking":
         return false;
       case "phone_site_blocking":
         return { enabled: mockSites, running: mockSites };
+      case "phone_protection":
+        return { off: [...mockOff], reminders: mockProtectionReminders };
+      case "set_phone_protection_reminders":
+        mockProtectionReminders = Boolean(a.enabled);
+        return null;
       case "set_phone_site_blocking":
         mockSites = Boolean(a.enabled);
+        mockOff.delete("sites");
         return mockSites;
       case "open_phone_blocking":
+        mockOff.delete("apps");
         phoneBlocking = true;
         return null;
       case "import_phone_usage":
@@ -1003,12 +1069,16 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "sync_set_enabled":
         Object.assign(sync, { enabled: a.enabled, state: a.enabled ? "idle" : "off" });
         return null;
-      case "sync_devices":
-        return [
+      case "sync_devices": {
+        const linked = [
           { id: sync.deviceId, name: sync.deviceName, platform: "windows", appVersion: "1.2.0", lastSeen: new Date().toISOString(), online: true, lastActivity: null, paused: false, syncError: null, syncDisabled: false, current: true },
           { id: "d2", name: "Study laptop", platform: "windows", appVersion: "1.2.0", lastSeen: new Date(Date.now() - 3600_000).toISOString(), online: false, lastActivity: "2026-11-23 09:41:00", paused: mockPaused.d2 ?? false, syncError: null, syncDisabled: mockSyncOff.d2 ?? false, current: false },
           { id: "d3", name: "Pixel 8", platform: "android", appVersion: "1.2.0", lastSeen: new Date(Date.now() - 60_000).toISOString(), online: true, lastActivity: "2026-11-23 10:12:00", paused: mockPaused.d3 ?? false, syncError: "can't reach the sync server: timed out", syncDisabled: mockSyncOff.d3 ?? false, current: false },
         ];
+        if (!phonePreview()) return linked;
+        // On the phone preview this phone is the current device, and one name is long (#144).
+        return linked.map((d) => ({ ...d, current: d.id === "d3", name: d.id === "d2" ? "Study laptop in the upstairs bedroom" : d.name }));
+      }
       case "sync_device_control":
         if (a.pauseTracking !== null) mockPaused[String(a.id)] = Boolean(a.pauseTracking);
         if (a.syncEnabled !== null) mockSyncOff[String(a.id)] = !a.syncEnabled;
@@ -1049,6 +1119,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return null;
       }
       case "set_overrides_per_day":
+        if (a.count > settings.overridesPerDay) checkLock(a.phrase);
         settings.overridesPerDay = a.count;
         return null;
       case "set_goal_reminder":

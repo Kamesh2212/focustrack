@@ -134,3 +134,20 @@ function dayPlanText(l: LimitStatus): string {
     .join(" · ");
 }
 
+
+/**
+ * On a phone, the history also holds apps synced from computers. They aren't
+ * "used on this phone", and a limit for this device does nothing to them: they
+ * are offered only when the limit counts all devices (or one is already picked).
+ * A computer's app is told by its ".exe" (Android package names have none), so
+ * this works without a list of the installed apps, which the phone can't give.
+ */
+export function splitByPlace<T extends { id: number; exe: string }>(known: T[], onPhone: boolean, reach: LimitReach, pick: string) {
+  const away = (o: T) => onPhone && o.exe.toLowerCase().endsWith(".exe");
+  const elsewhere = known.filter(away);
+  return {
+    here: known.filter((o) => !away(o)),
+    elsewhere: elsewhere.filter((o) => reach === "all" || pick === `id:${o.id}`),
+    hidden: reach !== "all" && elsewhere.length > 0,
+  };
+}

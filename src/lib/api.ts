@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type { UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, StudySubject, StudyTask, StudyEntry, ProgressData, PauseConfig, PauseRequest, UrgeSummary, Schedule, ScheduleStatus, LimitPeriod, MonthTotal, PairingStatus, QuitGuardInfo, FocusEvent, LimitMember, UpdateInfo,
   AdminMode,
   AppSite,
@@ -21,6 +21,7 @@ import type { UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, S
   Note,
   Notebook,
   Profile,
+  Protection,
   Resource,
   DeviceTotal,
   LimitReach,
@@ -105,31 +106,37 @@ export const api = {
     call<void>("set_website_category", { websiteId, categoryId }),
   browserStatus: () => call<BrowserStatus>("get_browser_status"),
   limits: () => call<LimitStatus[]>("get_limits"),
-  setLimit: (l: {
-    targetType: "app" | "website";
-    targetId: number;
-    dailyLimitSecs: number;
-    warnPct: number;
-    action: LimitAction;
-    enabled: boolean;
-    reach: LimitReach;
-    label?: string | null;
-    members?: LimitMember[];
-    daySecs?: (number | null)[];
-    period?: LimitPeriod;
-  }) =>
+  setLimit: (
+    l: {
+      targetType: "app" | "website";
+      targetId: number;
+      dailyLimitSecs: number;
+      warnPct: number;
+      action: LimitAction;
+      enabled: boolean;
+      reach: LimitReach;
+      label?: string | null;
+      members?: LimitMember[];
+      daySecs?: (number | null)[];
+      period?: LimitPeriod;
+    },
+    phrase?: string,
+  ) =>
     call<void>("set_limit", {
       ...l,
       label: l.label ?? null,
       members: l.members ?? null,
       daySecs: l.daySecs ?? null,
       period: l.period ?? null,
+      phrase: phrase ?? null,
     }),
   overrideLimit: (id: number) => call<void>("override_limit", { id }),
-  setOverridesPerDay: (count: number) => call<void>("set_overrides_per_day", { count }),
+  setOverridesPerDay: (count: number, phrase?: string) => call<void>("set_overrides_per_day", { count, phrase: phrase ?? null }),
   setGoalReminder: (time: string) => call<void>("set_goal_reminder", { time }),
   setDashboardLayout: (layout: string) => call<void>("set_dashboard_layout", { layout }),
-  deleteLimit: (id: number) => call<void>("delete_limit", { id }),
+  deleteLimit: (id: number, phrase?: string) => call<void>("delete_limit", { id, phrase: phrase ?? null }),
+  /** Refused without the stop phrase while a limit is used up. */
+  checkLimitLock: (phrase?: string) => call<void>("check_limit_lock", { phrase: phrase ?? null }),
   setNotificationsEnabled: (enabled: boolean) => call<void>("set_notifications_enabled", { enabled }),
   setMediaCard: (enabled: boolean) => call<void>("set_media_card", { enabled }),
   setShowQuotes: (enabled: boolean) => call<void>("set_show_quotes", { enabled }),
@@ -216,8 +223,15 @@ export const api = {
   focusEvents: () => call<FocusEvent[]>("get_focus_events"),
   /** A newer FocusTrack, or null when up to date (#20). */
   checkUpdate: () => call<UpdateInfo | null>("check_update"),
-  /** Computers: download, verify, install and restart. */
-  installUpdate: () => call<void>("install_update"),
+  /**
+   * Computers: download, verify, install and restart. Phones: download the APK,
+   * check it and open Android's installer; `onProgress` gets the percent.
+   */
+  installUpdate: (onProgress: (percent: number) => void = () => {}) =>
+    call<void>("install_update", {
+      // The browser preview's sample data has no channels.
+      onProgress: isTauri ? new Channel<{ percent: number }>((m) => onProgress(m.percent)) : onProgress,
+    }),
   studyTime: () => call<[number, number]>("get_study_time"),
   adminMode: () => call<AdminMode>("get_admin_mode"),
   showMainWindow: () => call<void>("show_main_window"),
@@ -231,13 +245,20 @@ export const api = {
   phoneBlocking: () => call<boolean>("phone_blocking"),
   /** Phones: the app blocker switched on, actually running, and whether FocusTrack may restart it. */
   phoneBlockingStatus: () =>
-    call<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean }>("phone_blocking_status"),
+    call<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean; hideRecents: boolean }>("phone_blocking_status"),
+  /** Phones: keep FocusTrack out of Recents while app blocking is on. */
+  setPhoneHideRecents: (enabled: boolean) => call<void>("set_phone_hide_recents", { enabled }),
+  /** Phones: the Autostart screen (Xiaomi), else App info. */
+  openAutostart: () => call<void>("open_autostart"),
   repairPhoneBlocking: () => call<boolean>("repair_phone_blocking"),
   openPhoneBlocking: () => call<void>("open_phone_blocking"),
   openAppInfo: () => call<void>("open_app_info"),
   /** Phones: asks for notification permission once (the "focus is on" notification). */
   ensurePhoneNotifications: () => call<void>("ensure_phone_notifications"),
   /** Phones: website blocking through a DNS-only VPN. */
+  /** Phones: blocking that was switched off outside FocusTrack, and whether to warn. */
+  phoneProtection: () => call<Protection>("phone_protection"),
+  setPhoneProtectionReminders: (enabled: boolean) => call<void>("set_phone_protection_reminders", { enabled }),
   phoneSiteBlocking: () => call<{ enabled: boolean; running: boolean }>("phone_site_blocking"),
   setPhoneSiteBlocking: (enabled: boolean) => call<boolean>("set_phone_site_blocking", { enabled }),
   openUsageAccess: () => call<void>("open_usage_access"),
@@ -276,6 +297,6 @@ export const api = {
   setIdleThreshold: (secs: number) => call<void>("set_idle_threshold", { secs }),
   setAutostart: (enabled: boolean) => call<void>("set_autostart", { enabled }),
   setTheme: (theme: Theme) => call<void>("set_theme", { theme }),
-  deleteAllData: () => call<void>("delete_all_data"),
+  deleteAllData: (phrase?: string) => call<void>("delete_all_data", { phrase: phrase ?? null }),
   deleteOlderThan: (days: number) => call<number>("delete_data_older_than", { days }),
 };
