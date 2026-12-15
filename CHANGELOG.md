@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-15
+
+### Changed
+- **New logo**: the Focus rings logo replaces the old one in the Windows and Android app icons, the Android themed icon and notification icon, the app header and rail, the browser extension and its blocked page (#158).
+
 ## [2.1.0] - 2026-12-15
 
 ### Added
