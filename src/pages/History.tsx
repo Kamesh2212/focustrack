@@ -99,7 +99,7 @@ export default function History() {
         aria-label="Category"
         value={cat}
         onChange={(e) => setCategory(e.target.value)}
-        className={cx("h-9 min-w-0 max-w-[45%] shrink-0 truncate rounded-lg border-l border-line bg-transparent pl-2 text-xs text-muted", FOCUS_RING)}
+        className={cx("h-11 min-w-0 max-w-[45%] shrink-0 truncate rounded-lg border-l border-line bg-transparent pl-2 text-xs text-muted", FOCUS_RING)}
       >
         {categoryOptions}
       </select>
