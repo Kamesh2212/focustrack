@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CloudOff, Loader2, RefreshCw } from "lucide-react";
 import { api, isTauri } from "../lib/api";
-import { useLoad } from "../lib/hooks";
+import { useBackToClose, useLoad } from "../lib/hooks";
 import { logged } from "../lib/logged";
 import { since } from "../lib/devices";
 import { openPage } from "../lib/nav";
@@ -76,6 +76,8 @@ export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRet
   const [recoveryKey, setRecoveryKey] = useState<string | null>(initial.recoveryKey ?? null);
   const [renaming, setRenaming] = useState<string | null>(initial.renaming ?? null);
   const [signIn, setSignIn] = useState(initial.signIn ?? false);
+  // Phones: Back closes the sign-in screen, not the page.
+  const signInScreen = useBackToClose(() => setSignIn(false));
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(initial.note ?? null);
   const [error, setError] = useState<string | null>(initial.error ?? null);
@@ -124,10 +126,10 @@ export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRet
         }}
         onDone={() => {
           setRecoveryKey(null);
-          setSignIn(false);
+          signInScreen.back();
           reload();
         }}
-        onClose={() => setSignIn(false)}
+        onClose={signInScreen.back}
       />
     );
 
@@ -149,7 +151,10 @@ export function SyncRowsView({ s, retention, retentionLoading, reload, reloadRet
           keywords="account sign in create sync encrypted"
           below={s.state === "signed_out" && <ErrorNote error={s.lastError} />}
         >
-          <Button size="touch" variant="primary" onClick={() => setSignIn(true)}>
+          <Button size="touch" variant="primary" onClick={() => {
+            if (phone) signInScreen.show();
+            setSignIn(true);
+          }}>
             Sign in
           </Button>
         </SettingRow>

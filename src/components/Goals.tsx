@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { api } from "../lib/api";
-import { useLoad } from "../lib/hooks";
+import { useBackToClose, useLoad } from "../lib/hooks";
 import { usePhoneLayout } from "../lib/nav";
 import type { GoalStatus } from "../lib/types";
 import { Button, Empty, ErrorNote, FIELD, cx } from "./ui";
@@ -18,6 +18,13 @@ export function GoalManager() {
   const [editing, setEditing] = useState<{ goal?: GoalStatus } | null>(null);
   const [quick, setQuick] = useState("");
   const phone = usePhoneLayout();
+  // Phones: Back closes the editor, not the page.
+  const sheet = useBackToClose(() => setEditing(null));
+  const edit = (next: { goal?: GoalStatus }) => {
+    if (phone) sheet.show();
+    setEditing(next);
+  };
+  const closeEditor = () => (phone ? sheet.back() : setEditing(null));
   const goals = [...(data ?? [])].sort((a, b) => Number(b.enabled) - Number(a.enabled));
   const on = goals.filter((g) => g.enabled);
   const done = on.filter((g) => g.state === "achieved").length;
@@ -46,7 +53,7 @@ export function GoalManager() {
             <li key={g.id} className={cx("group flex items-start gap-2", !g.enabled && "opacity-50")}>
               {phone ? (
                 <div className="min-w-0 flex-1">
-                  <PhoneGoalRow g={g} onToggle={toggle} onEdit={() => setEditing({ goal: g })} />
+                  <PhoneGoalRow g={g} onToggle={toggle} onEdit={() => edit({ goal: g })} />
                 </div>
               ) : (
                 <>
@@ -56,7 +63,7 @@ export function GoalManager() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setEditing({ goal: g })}
+                    onClick={() => edit({ goal: g })}
                     className="rounded-lg p-1 text-muted opacity-60 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100"
                     aria-label={`Edit goal: ${g.label}`}
                   >
@@ -80,16 +87,16 @@ export function GoalManager() {
           Add
         </Button>
       </form>
-      <Button onClick={() => setEditing({})}>
+      <Button onClick={() => edit({})}>
         <Plus size={15} /> Add goal
       </Button>
       {editing && (
         <GoalDialog
           goal={editing.goal}
           reminder={settings.data?.goalReminder ?? ""}
-          onClose={() => setEditing(null)}
+          onClose={closeEditor}
           onSaved={() => {
-            setEditing(null);
+            closeEditor();
             reload();
           }}
         />

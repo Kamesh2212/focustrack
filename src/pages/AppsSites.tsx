@@ -57,12 +57,23 @@ export default function AppsSites() {
   // No browser extension on a phone, so no website tracking of its own.
   const noExtension = isPhone(usePlatform());
   // Phones: Back closes the limit editor and returns to the details.
-  const back = useBackToClose(() => setEditor(null));
+  // Back closes the editor first, returning to the details, then the sheet.
+  const reopen = useRef(() => {});
+  const sheet = useBackToClose(() => {
+    if (!editor) return setPicked(null);
+    setEditor(null);
+    if (picked) reopen.current();
+  });
+  reopen.current = sheet.show;
   const openEditor = (draft: Draft) => {
-    if (phone) back.show();
+    if (phone) sheet.show();
     setEditor({ draft, key: Date.now() });
   };
-  const closeEditor = () => (phone ? back.back() : setEditor(null));
+  const closeEditor = () => (phone ? sheet.back() : setEditor(null));
+  const pick = (key: string) => {
+    if (phone) sheet.show();
+    setPicked(key);
+  };
 
   const items = useMemo(
     () => mergeItems(apps.data ?? [], sites.data ?? [], appSites.data ?? []),
@@ -204,7 +215,7 @@ export default function AppsSites() {
             items={list}
             total={total}
             selectedKey={selectedKey}
-            onSelect={setPicked}
+            onSelect={pick}
             categories={cats.data}
             onChanged={reload}
             order={order}
@@ -233,7 +244,7 @@ export default function AppsSites() {
           key={editor ? "editor" : "details"}
           full={!!editor}
           title={editor ? editorTitle : selected!.name}
-          onClose={() => (editor ? closeEditor() : setPicked(null))}
+          onClose={() => (phone ? sheet.back() : setPicked(null))}
         >
           {editor ? limitEditor : details}
         </Dialog>

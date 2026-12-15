@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../../lib/api";
-import { useLoad } from "../../lib/hooks";
+import { useBackToClose, useLoad } from "../../lib/hooks";
 import type { GoalStatus } from "../../lib/types";
 import { GoalDialog } from "../goals/GoalDialog";
 import { Button, Card, Meter } from "../ui";
@@ -9,6 +9,8 @@ import { Button, Card, Meter } from "../ui";
 export function SessionGoalCard({ goal, onSaved }: { goal?: GoalStatus; onSaved: () => void }) {
   const reminder = useLoad(() => api.settings(), []).data?.goalReminder ?? "";
   const [editing, setEditing] = useState(false);
+  // Back closes the editor, not the page.
+  const sheet = useBackToClose(() => setEditing(false));
   const status = !goal ? "Not set" : !goal.enabled ? "Off" : `${goal.current} of ${goal.target} today`;
   return (
     <Card compact>
@@ -17,7 +19,13 @@ export function SessionGoalCard({ goal, onSaved }: { goal?: GoalStatus; onSaved:
           <p className="text-sm">Daily session goal</p>
           <p className="text-xs text-muted">{status}</p>
         </div>
-        <Button size="touch" onClick={() => setEditing(true)}>
+        <Button
+          size="touch"
+          onClick={() => {
+            sheet.show();
+            setEditing(true);
+          }}
+        >
           {goal ? "Change" : "Set goal"}
         </Button>
       </div>
@@ -27,9 +35,9 @@ export function SessionGoalCard({ goal, onSaved }: { goal?: GoalStatus; onSaved:
           goal={goal}
           newKind="min_focus_sessions"
           reminder={reminder}
-          onClose={() => setEditing(false)}
+          onClose={sheet.back}
           onSaved={() => {
-            setEditing(false);
+            sheet.back();
             onSaved();
           }}
         />
