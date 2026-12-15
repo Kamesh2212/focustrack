@@ -986,7 +986,7 @@ not json
         )
         .unwrap()
         .0;
-        crate::limits::save(
+        crate::limits::set(
             &conn,
             crate::limits::LimitInput {
                 target_type: "app".into(),
@@ -1001,6 +1001,8 @@ not json
                 day_secs: None,
                 period: None,
             },
+            None,
+            t,
         )
         .unwrap();
         assert!(block_plan(&conn, t).unwrap().sites.is_empty(), "time left");
