@@ -1,12 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon for the "focus is on" notification: a target, white on transparent. -->
+<!-- Status-bar icon for FocusTrack notifications: the Focus rings logo, white on transparent
+     (outer ring softer, like the logo; a touch stronger than 45% so it reads at 24dp). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeAlpha="0.6"
+        android:strokeWidth="1.68"
+        android:pathData="M12,4.32A7.68,7.68 0,1 1,12 19.68A7.68,7.68 0,1 1,12 4.32Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.68"
+        android:pathData="M12,7.56A4.44,4.44 0,1 1,12 16.44A4.44,4.44 0,1 1,12 7.56Z" />
+    <path
         android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M12,2A10,10 0,1 0,22 12A10,10 0,0 0,12 2ZM12,4.5A7.5,7.5 0,1 1,4.5 12A7.5,7.5 0,0 1,12 4.5ZM12,7A5,5 0,1 0,17 12A5,5 0,0 0,12 7ZM12,9.5A2.5,2.5 0,1 1,9.5 12A2.5,2.5 0,0 1,12 9.5Z" />
+        android:pathData="M12,10.39A1.61,1.61 0,1 1,12 13.61A1.61,1.61 0,1 1,12 10.39Z" />
 </vector>
