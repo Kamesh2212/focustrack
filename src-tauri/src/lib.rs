@@ -374,6 +374,7 @@ pub fn run() {
             commands::get_limits,
             commands::set_limit,
             commands::delete_limit,
+            commands::check_limit_lock,
             commands::get_installed_apps,
             commands::ensure_app,
             commands::start_focus,

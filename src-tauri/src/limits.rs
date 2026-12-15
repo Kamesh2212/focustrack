@@ -12,6 +12,7 @@
 use crate::analytics;
 use crate::clock::now;
 use crate::db;
+use crate::profiles::STOP_PHRASE;
 use crate::state::Shared;
 use chrono::{Datelike, Duration, NaiveDateTime, NaiveTime};
 use rusqlite::{params, Connection};
@@ -232,6 +233,10 @@ impl LimitStatus {
     }
     pub fn blocks(&self) -> bool {
         self.action != "notify"
+    }
+    /// Used up today and blocking: loosening it takes the stop phrase.
+    pub fn locks(&self) -> bool {
+        self.enabled && self.blocks() && self.exceeded()
     }
 }
 
@@ -804,8 +809,121 @@ pub struct LimitInput {
     pub period: Option<String>,
 }
 
+// ---------------------------------------------------------------- limit lock
+//
+// While a limit is used up, whatever would open it again takes the stop phrase.
+// Nothing is ever refused with the phrase, and tightening never needs it.
+// Changes that arrive by sync don't come through here.
+
+fn has_phrase(phrase: Option<&str>) -> bool {
+    phrase.is_some_and(|p| p.trim().eq_ignore_ascii_case(STOP_PHRASE))
+}
+
+fn refusal(limit: &LimitStatus) -> String {
+    let name = limit.label.as_deref().unwrap_or(&limit.name);
+    format!("{name} is used up for now. Type \"{STOP_PHRASE}\" to do this anyway")
+}
+
+/// For changes that would open any used-up limit: turning website blocking off,
+/// deleting all data, raising the daily extensions.
+pub fn check_lock(
+    conn: &Connection,
+    phrase: Option<&str>,
+    now: NaiveDateTime,
+) -> Result<(), String> {
+    if has_phrase(phrase) {
+        return Ok(());
+    }
+    let all = current_status(conn, now).map_err(|e| e.to_string())?;
+    all.iter()
+        .find(|l| l.locks())
+        .map_or(Ok(()), |l| Err(refusal(l)))
+}
+
+/// Whether saving `new` over `old` would let more through.
+fn loosens(old: &LimitStatus, new: &LimitInput) -> bool {
+    let period = new.period.as_deref().filter(|p| !p.is_empty());
+    let days = match &new.day_secs {
+        Some(d) => clean_day_secs(d).unwrap_or_default(),
+        None => old.day_secs.clone(),
+    };
+    // A weekday's own limit counts only for daily limits.
+    let on = |days: &[Option<i64>], base: i64, i: usize| {
+        let own = days.get(i).copied().flatten().filter(|_| !old.weekly());
+        own.unwrap_or(base)
+    };
+    let dropped_member = new.members.as_ref().is_some_and(|m| {
+        let kept = clean_members(m, None).unwrap_or_default();
+        old.members.iter().any(|x| !kept.contains(x))
+    });
+    !new.enabled
+        || new.action == "notify"
+        || (old.reach == "all" && new.reach.as_deref() != Some("all"))
+        // Either way: a new period starts counting from somewhere else.
+        || period.is_some_and(|p| p != old.period)
+        || (0..7).any(|i| {
+            on(&days, new.daily_limit_secs, i) > on(&old.day_secs, old.base_limit_secs, i)
+        })
+        || dropped_member
+}
+
+/// Creates or updates a limit; loosening a used-up one takes the phrase.
+pub fn set(
+    conn: &Connection,
+    limit: LimitInput,
+    phrase: Option<&str>,
+    now: NaiveDateTime,
+) -> Result<(), String> {
+    if !has_phrase(phrase) {
+        let all = current_status(conn, now).map_err(|e| e.to_string())?;
+        let old = all
+            .iter()
+            .find(|l| l.target_type == limit.target_type && l.target_id == limit.target_id);
+        if let Some(old) = old.filter(|l| l.locks() && loosens(l, &limit)) {
+            return Err(refusal(old));
+        }
+    }
+    save(conn, limit)
+}
+
+/// Deletes a limit; a used-up one takes the phrase.
+pub fn remove(
+    conn: &Connection,
+    id: i64,
+    phrase: Option<&str>,
+    now: NaiveDateTime,
+) -> Result<(), String> {
+    if !has_phrase(phrase) {
+        let all = current_status(conn, now).map_err(|e| e.to_string())?;
+        if let Some(l) = all.iter().find(|l| l.id == id && l.locks()) {
+            return Err(refusal(l));
+        }
+    }
+    delete(conn, id).map_err(|e| e.to_string())
+}
+
+/// Sets how many extensions a day are allowed; more than before takes the
+/// phrase while a limit is used up.
+pub fn set_overrides_per_day(
+    conn: &Connection,
+    count: i64,
+    phrase: Option<&str>,
+    now: NaiveDateTime,
+) -> Result<(), String> {
+    if !(0..=5).contains(&count) {
+        return Err("Choose between 0 and 5".into());
+    }
+    let current = db::load_settings(conn)
+        .map_err(|e| e.to_string())?
+        .overrides_per_day;
+    if count > current {
+        check_lock(conn, phrase, now)?;
+    }
+    db::set_setting(conn, "overrides_per_day", &count.to_string()).map_err(|e| e.to_string())
+}
+
 /// Checks a limit and creates or updates it (one per app or website).
-pub fn save(conn: &Connection, limit: LimitInput) -> Result<(), String> {
+fn save(conn: &Connection, limit: LimitInput) -> Result<(), String> {
     let LimitInput {
         target_type,
         target_id,
@@ -899,8 +1017,7 @@ pub fn save(conn: &Connection, limit: LimitInput) -> Result<(), String> {
     db::clear_limit_notifications(conn, id).map_err(|e| e.to_string())
 }
 
-/// Deletes a limit.
-pub fn delete(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+fn delete(conn: &Connection, id: i64) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM usage_limits WHERE id = ?1", params![id])?;
     db::clear_limit_notifications(conn, id)
 }
@@ -1524,5 +1641,167 @@ mod tests {
         assert_eq!(extensions_left(&conn, t).unwrap(), (0, 1));
         let again = extend(&conn, &shared, id, t).unwrap_err();
         assert!(again.contains("all 1 extension"), "{again}");
+    }
+
+    /// Steam used for 30 minutes today, with `secs` as its daily limit.
+    fn used_steam(secs: i64) -> (Connection, i64, i64) {
+        let conn = db::open_in_memory().unwrap();
+        let (app, _) =
+            db::get_or_create_app(&conn, "steam.exe", "", || "Steam".into(), at(9, 0)).unwrap();
+        let row = db::insert_usage(&conn, app, at(9, 0)).unwrap();
+        db::update_span(&conn, db::SpanKind::Usage, row, at(9, 0), at(9, 30)).unwrap();
+        save(&conn, input(app, secs)).unwrap();
+        let id = current_status(&conn, at(10, 0)).unwrap()[0].id;
+        (conn, app, id)
+    }
+
+    /// A used-up limit with a group member, on all devices, to loosen.
+    fn locked() -> (Connection, i64, i64, impl Fn(i64) -> LimitInput) {
+        let (conn, app, id) = used_steam(1800);
+        let full = move |app: i64| LimitInput {
+            reach: Some("all".into()),
+            members: Some(vec![LimitMember {
+                kind: "website".into(),
+                key: "steampowered.com".into(),
+            }]),
+            ..input(app, 1800)
+        };
+        save(&conn, full(app)).unwrap();
+        (conn, app, id, full)
+    }
+
+    fn refused<T: std::fmt::Debug>(r: Result<T, String>) {
+        let e = r.unwrap_err();
+        assert!(e.contains("Steam") && e.contains(STOP_PHRASE), "{e}");
+    }
+
+    /// Every way of loosening `full`.
+    fn loosened(full: &dyn Fn() -> LimitInput) -> Vec<LimitInput> {
+        let mut wed = vec![None; 7];
+        wed[2] = Some(3600);
+        let with = |change: &dyn Fn(&mut LimitInput)| {
+            let mut l = full();
+            change(&mut l);
+            l
+        };
+        vec![
+            with(&|l| l.daily_limit_secs = 1860),
+            with(&|l| l.day_secs = Some(wed.clone())),
+            with(&|l| l.period = Some("week".into())),
+            with(&|l| l.action = "notify".into()),
+            with(&|l| l.enabled = false),
+            with(&|l| l.members = Some(Vec::new())),
+            with(&|l| l.reach = None),
+        ]
+    }
+
+    #[test]
+    fn loosening_a_used_up_limit_takes_the_phrase() {
+        let (conn, app, _, full) = locked();
+        for l in loosened(&|| full(app)) {
+            refused(set(&conn, l, None, at(10, 0)));
+        }
+        for l in loosened(&|| full(app)) {
+            refused(set(&conn, l, Some("please"), at(10, 0)));
+        }
+        let l = &current_status(&conn, at(10, 0)).unwrap()[0];
+        assert!(
+            l.locks() && l.base_limit_secs == 1800 && l.members.len() == 1,
+            "nothing changed"
+        );
+        let typed = format!(" {} ", STOP_PHRASE.to_uppercase());
+        for i in 0..loosened(&|| full(app)).len() {
+            let (conn, app, _, full) = locked();
+            let l = loosened(&|| full(app)).swap_remove(i);
+            set(&conn, l, Some(&typed), at(10, 0)).unwrap();
+        }
+    }
+
+    #[test]
+    fn tightening_a_used_up_limit_is_free() {
+        let (conn, app, _, full) = locked();
+        let mut wed = vec![None; 7];
+        wed[2] = Some(600);
+        let l = LimitInput {
+            daily_limit_secs: 1200,
+            day_secs: Some(wed),
+            warn_pct: 50,
+            action: "warn_then_block".into(),
+            ..full(app)
+        };
+        set(&conn, l, None, at(10, 0)).unwrap();
+        // Saving it again without the group or the weekdays keeps them.
+        let again = LimitInput {
+            members: None,
+            daily_limit_secs: 1200,
+            ..full(app)
+        };
+        set(&conn, again, None, at(10, 0)).unwrap();
+    }
+
+    #[test]
+    fn a_limit_that_is_not_used_up_is_free_to_change() {
+        let (conn, app, id) = used_steam(3600);
+        let off = LimitInput {
+            enabled: false,
+            ..input(app, 7200)
+        };
+        set(&conn, off, None, at(10, 0)).unwrap();
+        // Switched off or only notifying, a full limit locks nothing.
+        save(
+            &conn,
+            LimitInput {
+                enabled: false,
+                ..input(app, 1800)
+            },
+        )
+        .unwrap();
+        check_lock(&conn, None, at(10, 0)).unwrap();
+        save(
+            &conn,
+            LimitInput {
+                action: "notify".into(),
+                ..input(app, 1800)
+            },
+        )
+        .unwrap();
+        check_lock(&conn, None, at(10, 0)).unwrap();
+        remove(&conn, id, None, at(10, 0)).unwrap();
+    }
+
+    #[test]
+    fn deleting_a_used_up_limit_takes_the_phrase() {
+        let (conn, _, id) = used_steam(1800);
+        refused(remove(&conn, id, None, at(10, 0)));
+        // Another limit, with time left, can go.
+        let t = db::get_or_create_website(&conn, "youtube.com", at(9, 0)).unwrap();
+        save(
+            &conn,
+            LimitInput {
+                target_type: "website".into(),
+                ..input(t, 600)
+            },
+        )
+        .unwrap();
+        let other = current_status(&conn, at(10, 0)).unwrap()[1].id;
+        remove(&conn, other, None, at(10, 0)).unwrap();
+        remove(&conn, id, Some(STOP_PHRASE), at(10, 0)).unwrap();
+        assert!(current_status(&conn, at(10, 0)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_extension_within_the_allowance_is_free_but_more_extensions_are_not() {
+        let (conn, _, id) = used_steam(1800);
+        refused(check_lock(&conn, None, at(10, 0)));
+        check_lock(&conn, Some(STOP_PHRASE), at(10, 0)).unwrap();
+        refused(set_overrides_per_day(&conn, 5, None, at(10, 0)));
+        set_overrides_per_day(&conn, 1, None, at(10, 0)).unwrap();
+        set_overrides_per_day(&conn, 0, None, at(10, 0)).unwrap();
+        set_overrides_per_day(&conn, 1, Some(STOP_PHRASE), at(10, 0)).unwrap();
+        // "+15" itself asks nothing, and with its time unused the limit is open.
+        override_limit(&conn, id, "2026-11-18", 1).unwrap();
+        check_lock(&conn, None, at(10, 0)).unwrap();
+        set_overrides_per_day(&conn, 2, None, at(10, 0)).unwrap();
+        assert!(set_overrides_per_day(&conn, 6, None, at(10, 0)).is_err());
     }
 }
