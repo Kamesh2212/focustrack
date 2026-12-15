@@ -534,7 +534,17 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     // A schedule (#31), or Focus first until the day's productive time is done.
     // A session adds to it.
     let standing = crate::schedules::standing(conn, now)?.map(|mut s| {
-        s.preview = on_phone(&s.categories, s.preview.clone());
+        for (categories, p) in &mut s.parts {
+            *p = on_phone(categories, p.clone());
+        }
+        if let Some(all) = s
+            .parts
+            .iter()
+            .map(|(_, p)| p.clone())
+            .reduce(|a, b| a.combined(&b))
+        {
+            s.preview = all;
+        }
         s
     });
     let block = |label: String, until: NaiveDateTime, p: &BlockPreview, note: Option<String>| {
@@ -596,7 +606,7 @@ pub fn block_plan(conn: &Connection, now: NaiveDateTime) -> rusqlite::Result<Blo
     let previews = session
         .iter()
         .map(|(_, _, p)| p)
-        .chain(standing.iter().map(|s| &s.preview));
+        .chain(standing.iter().flat_map(|s| s.parts.iter().map(|(_, p)| p)));
     // Only what a profile names: allow-only's "everything else" adds nothing.
     for p in previews.filter(|p| p.mode != "allow_only") {
         sites.extend(p.blocked_sites.iter().cloned());
