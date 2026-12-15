@@ -2,10 +2,11 @@
 import { useState, type ReactNode } from "react";
 import { api } from "../../lib/api";
 import { AppBlockingDetails, XiaomiSteps, useAppBlocking } from "../phone/appBlocking";
+import { useProtection } from "../phone/protection";
 import { SiteBlockingDetails, useSiteBlocking } from "../phone/siteBlocking";
 import { usePhoneAccess } from "../phone/usageAccess";
 import { Button, Toggle } from "../ui";
-import { SettingRow, type CardProps } from "./shared";
+import { SettingRow, type CardProps, type Run } from "./shared";
 
 /** Usage access, pausing, and reading screen time now. */
 export function PhoneTrackingRows({ s, run }: CardProps) {
@@ -82,6 +83,26 @@ export function PhoneBlockingRows({ children }: { children?: ReactNode }) {
         </Button>
       </SettingRow>
     </>
+  );
+}
+
+/** The reminders about blocking that was switched off outside FocusTrack. */
+export function PhoneProtectionRow({ run }: { run: Run }) {
+  const { phone, data, reload } = useProtection();
+  if (!phone) return null;
+  return (
+    <SettingRow
+      title="Warn when protection is off"
+      desc="A notification and a banner when app blocking, usage access or website blocking is switched off."
+      keywords="reminder accessibility usage access vpn"
+    >
+      <Toggle
+        touch
+        label="Warn when protection is off"
+        checked={data?.reminders ?? true}
+        onChange={(on) => run(() => api.setPhoneProtectionReminders(on)).then(reload)}
+      />
+    </SettingRow>
   );
 }
 

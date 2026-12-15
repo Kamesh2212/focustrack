@@ -298,6 +298,9 @@ let mockPaired = [{ id: "a1b2c3d4e5f6", browser: "chrome", paired: "2026-11-30 0
 // Preview a stopped blocker with ?blocker=stopped
 const mockBlockerStopped = new URLSearchParams(window.location.search).get("blocker") === "stopped";
 let mockSites = false;
+// Preview protection switched off with ?off=apps,usage,sites
+const mockOff = new Set((new URLSearchParams(window.location.search).get("off") ?? "").split(",").filter(Boolean));
+let mockProtectionReminders = true;
 let mockFirst: FocusFirstConfig = { enabled: true, mins: 180, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
 let mockFirstProfile = 1;
 function focusFirstStatus(): FocusFirstStatus {
@@ -993,6 +996,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "phone_usage_access":
         return phoneAccess;
       case "open_usage_access":
+        mockOff.delete("usage");
         phoneAccess = true;
         return null;
       case "get_focus_first":
@@ -1023,10 +1027,17 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return false;
       case "phone_site_blocking":
         return { enabled: mockSites, running: mockSites };
+      case "phone_protection":
+        return { off: [...mockOff], reminders: mockProtectionReminders };
+      case "set_phone_protection_reminders":
+        mockProtectionReminders = Boolean(a.enabled);
+        return null;
       case "set_phone_site_blocking":
         mockSites = Boolean(a.enabled);
+        mockOff.delete("sites");
         return mockSites;
       case "open_phone_blocking":
+        mockOff.delete("apps");
         phoneBlocking = true;
         return null;
       case "import_phone_usage":

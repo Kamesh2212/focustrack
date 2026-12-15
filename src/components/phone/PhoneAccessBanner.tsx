@@ -1,11 +1,14 @@
 import { Smartphone } from "lucide-react";
 import { openPage } from "../../lib/nav";
 import { Banner, Button } from "../ui";
+import { ProtectionWarning, protectionOff, useProtection } from "./protection";
 import { usePhoneAccess } from "./usageAccess";
 
-/** Dashboard banner until usage access is granted: leads to Setup. */
+/** Dashboard banner: protection that was switched off, else (until usage access is granted) a way to Setup. */
 export function PhoneAccessBanner() {
   const { phone, granted } = usePhoneAccess();
+  const protection = useProtection();
+  if (protectionOff(protection.data)) return <ProtectionWarning off={protection.data.off} onFixed={protection.reload} />;
   if (!phone || granted !== false) return null;
   return (
     <Banner icon={Smartphone} tone="distraction">

@@ -21,6 +21,7 @@ import type { UnlockConfig, UnlockStatus, Challenge, ChallengeData, StudyData, S
   Note,
   Notebook,
   Profile,
+  Protection,
   Resource,
   DeviceTotal,
   LimitReach,
@@ -244,6 +245,9 @@ export const api = {
   /** Phones: asks for notification permission once (the "focus is on" notification). */
   ensurePhoneNotifications: () => call<void>("ensure_phone_notifications"),
   /** Phones: website blocking through a DNS-only VPN. */
+  /** Phones: blocking that was switched off outside FocusTrack, and whether to warn. */
+  phoneProtection: () => call<Protection>("phone_protection"),
+  setPhoneProtectionReminders: (enabled: boolean) => call<void>("set_phone_protection_reminders", { enabled }),
   phoneSiteBlocking: () => call<{ enabled: boolean; running: boolean }>("phone_site_blocking"),
   setPhoneSiteBlocking: (enabled: boolean) => call<boolean>("set_phone_site_blocking", { enabled }),
   openUsageAccess: () => call<void>("open_usage_access"),

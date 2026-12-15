@@ -14,6 +14,7 @@ import { RulesScreen } from "../components/guardrails/RulesScreen";
 import { RulesSummary } from "../components/guardrails/RulesSummary";
 import { BlockerWarning, ThisPhoneCard } from "../components/guardrails/ThisPhone";
 import { useAppBlocking } from "../components/phone/appBlocking";
+import { ProtectionBanner } from "../components/phone/protection";
 import { useSiteBlocking } from "../components/phone/siteBlocking";
 
 /** Guardrails (#121): what gets blocked, and when. Replaces the Blocking and Limits tabs. */
@@ -69,6 +70,7 @@ export default function Blocking() {
       <div className="flex flex-col gap-3">
         <PageHeader title="Guardrails" eyebrow="What gets blocked, and when" className="" />
         {rightNow}
+        <ProtectionBanner />
         <BlockerWarning blocker={blocker} />
         {week}
         <LimitsCard />
@@ -81,6 +83,7 @@ export default function Blocking() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Guardrails" subtitle="What gets blocked, and when. Everything here syncs to your other devices." actions={rightNow} />
+      <ProtectionBanner />
       {week}
       <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-5 min-[1100px]:col-span-8">

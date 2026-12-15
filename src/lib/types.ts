@@ -116,6 +116,13 @@ export interface LimitMember {
 
 export type LimitReach = "device" | "all";
 
+/** Phones: blocking that was on and was switched off outside FocusTrack. */
+export interface Protection {
+  off: ("apps" | "usage" | "sites")[];
+  /** Whether the user wants to be warned about it. */
+  reminders: boolean;
+}
+
 export interface BrowserStatus {
   serverRunning: boolean;
   port: number;

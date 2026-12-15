@@ -42,6 +42,7 @@ vi.mock("../src/lib/api", () => ({
     challenges: () => null,
     syncStatus: () => ({ signedIn: false }),
     syncDevices: () => [],
+    phoneProtection: () => null,
   },
 }));
 vi.mock("../src/lib/hooks", async (original) => ({

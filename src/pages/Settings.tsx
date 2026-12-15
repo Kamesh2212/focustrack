@@ -8,7 +8,7 @@ import { PageHeader } from "../components/PageHeader";
 import { SyncRows } from "../components/SyncSettings";
 import { isPhone, usePlatform } from "../lib/platform";
 import { AdminWarning } from "../components/settings/AdminWarning";
-import { PhoneBlockingRows, PhoneSiteRows, PhoneTrackingRows } from "../components/settings/PhoneRows";
+import { PhoneBlockingRows, PhoneProtectionRow, PhoneSiteRows, PhoneTrackingRows } from "../components/settings/PhoneRows";
 import { BlockingRows, ExtensionsRow } from "../components/settings/BlockingRows";
 import { BrowserRows } from "../components/settings/BrowserRows";
 import { NotificationRows } from "../components/settings/NotificationRows";
@@ -101,6 +101,7 @@ export function SettingsBody({ s, run, phone, admin, browser, onThemeChange, top
 
           <SettingsGroup id="notifications" title="Notifications">
             <NotificationRows s={s} run={run} phone={phone} />
+            {phone && <PhoneProtectionRow run={run} />}
           </SettingsGroup>
 
           <SettingsGroup id="browsers" title={phone ? "Websites" : "Browsers and websites"}>
