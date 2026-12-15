@@ -234,9 +234,10 @@ impl LimitStatus {
     pub fn blocks(&self) -> bool {
         self.action != "notify"
     }
-    /// Used up today and blocking: loosening it takes the stop phrase.
+    /// Today's (or the week's) usage has reached the limit itself, extra time
+    /// or not: loosening it takes the stop phrase.
     pub fn locks(&self) -> bool {
-        self.enabled && self.blocks() && self.exceeded()
+        self.enabled && self.blocks() && self.used_secs >= self.daily_limit_secs
     }
 }
 
@@ -1790,18 +1791,28 @@ mod tests {
     }
 
     #[test]
+    fn extra_time_does_not_open_the_lock() {
+        let (conn, app, id) = used_steam(1800);
+        // "+15" itself asks nothing and unblocks, but the limit stays locked.
+        override_limit(&conn, id, "2026-11-18", 1).unwrap();
+        assert!(!current_status(&conn, at(10, 0)).unwrap()[0].exceeded());
+        refused(remove(&conn, id, None, at(10, 0)));
+        refused(set(&conn, input(app, 3600), None, at(10, 0)));
+        refused(check_lock(&conn, None, at(10, 0)));
+        refused(set_overrides_per_day(&conn, 5, None, at(10, 0)));
+        set(&conn, input(app, 1200), None, at(10, 0)).unwrap();
+        remove(&conn, id, Some(STOP_PHRASE), at(10, 0)).unwrap();
+    }
+
+    #[test]
     fn an_extension_within_the_allowance_is_free_but_more_extensions_are_not() {
-        let (conn, _, id) = used_steam(1800);
+        let (conn, _, _) = used_steam(1800);
         refused(check_lock(&conn, None, at(10, 0)));
         check_lock(&conn, Some(STOP_PHRASE), at(10, 0)).unwrap();
         refused(set_overrides_per_day(&conn, 5, None, at(10, 0)));
         set_overrides_per_day(&conn, 1, None, at(10, 0)).unwrap();
         set_overrides_per_day(&conn, 0, None, at(10, 0)).unwrap();
         set_overrides_per_day(&conn, 1, Some(STOP_PHRASE), at(10, 0)).unwrap();
-        // "+15" itself asks nothing, and with its time unused the limit is open.
-        override_limit(&conn, id, "2026-11-18", 1).unwrap();
-        check_lock(&conn, None, at(10, 0)).unwrap();
-        set_overrides_per_day(&conn, 2, None, at(10, 0)).unwrap();
         assert!(set_overrides_per_day(&conn, 6, None, at(10, 0)).is_err());
     }
 }

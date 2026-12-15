@@ -83,7 +83,7 @@ let limits: LimitStatus[] = [
 let nextLimitId = 4;
 
 // The limit lock, as `limits.rs` has it: a used-up limit takes the stop phrase to open.
-const locks = (l: LimitStatus) => l.enabled && l.action !== "notify" && l.usedSecs >= l.dailyLimitSecs + l.extraSecs;
+const locks = (l: LimitStatus) => l.enabled && l.action !== "notify" && l.usedSecs >= l.dailyLimitSecs;
 function checkLock(phrase: unknown, l: LimitStatus | undefined = limits.find(locks)) {
   if (l && locks(l) && !typedPhrase(String(phrase ?? "")))
     throw new Error(`${l.label ?? l.name} is used up for now. Type "${STOP_PHRASE}" to do this anyway`);

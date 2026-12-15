@@ -52,6 +52,13 @@ describe("limit lock", () => {
     expect((await attempt((p) => api.checkLimitLock(p))).state).toBe("done");
   });
 
+  it("stays locked after +15, which itself asks nothing", async () => {
+    const l = await usedUp();
+    await api.setOverridesPerDay(5, STOP_PHRASE);
+    expect((await attempt(() => api.overrideLimit(l.id))).state).toBe("done");
+    await asksThenDoes((p) => api.deleteLimit(l.id, p));
+  });
+
   it("shows the refusal with a phrase field, confirm off until it's typed", () => {
     const html = renderToStaticMarkup(
       <PhraseConfirm onConfirm={() => {}} onKeep={() => {}}>
