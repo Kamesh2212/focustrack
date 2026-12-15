@@ -1,9 +1,10 @@
 // Phones: the settings rows about Android's permissions.
 import { useState, type ReactNode } from "react";
 import { api } from "../../lib/api";
-import { AppBlockingDetails, XiaomiSteps, useAppBlocking } from "../phone/appBlocking";
+import { AppBlockingDetails, useAppBlocking } from "../phone/appBlocking";
 import { useProtection } from "../phone/protection";
 import { SiteBlockingDetails, useSiteBlocking } from "../phone/siteBlocking";
+import { HIDE_RECENTS, StaySteps } from "../phone/stayRunning";
 import { usePhoneAccess } from "../phone/usageAccess";
 import { Button, Toggle } from "../ui";
 import { SettingRow, type CardProps, type Run } from "./shared";
@@ -49,7 +50,8 @@ export function PhoneTrackingRows({ s, run }: CardProps) {
 export function PhoneBlockingRows({ children }: { children?: ReactNode }) {
   const b = useAppBlocking();
   const [steps, setSteps] = useState(false);
-  const { phone, on, stopped, asking, open, ask } = b;
+  const { phone, st, on, stopped, asking, open, ask, setHideRecents } = b;
+  const hideRecents = st?.hideRecents ?? true;
   if (!phone) return null;
   return (
     <>
@@ -67,13 +69,13 @@ export function PhoneBlockingRows({ children }: { children?: ReactNode }) {
       </SettingRow>
       {children}
       <SettingRow
-        title="If Android stops it"
+        title="Stay running"
         desc="Autostart and battery steps (Xiaomi and similar)."
-        keywords="xiaomi autostart battery keep alive"
+        keywords="xiaomi autostart battery keep alive stop"
         below={
           steps && (
             <div className="text-xs text-muted">
-              <XiaomiSteps />
+              <StaySteps hideRecents={hideRecents} />
             </div>
           )
         }
@@ -81,6 +83,9 @@ export function PhoneBlockingRows({ children }: { children?: ReactNode }) {
         <Button size="touch" onClick={() => setSteps(!steps)}>
           {steps ? "Hide steps" : "Show steps"}
         </Button>
+      </SettingRow>
+      <SettingRow title={HIDE_RECENTS.title} desc={HIDE_RECENTS.desc} keywords="recents swipe away task list">
+        {st && <Toggle touch label={HIDE_RECENTS.title} checked={hideRecents} onChange={setHideRecents} />}
       </SettingRow>
     </>
   );

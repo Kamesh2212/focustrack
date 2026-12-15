@@ -245,7 +245,11 @@ export const api = {
   phoneBlocking: () => call<boolean>("phone_blocking"),
   /** Phones: the app blocker switched on, actually running, and whether FocusTrack may restart it. */
   phoneBlockingStatus: () =>
-    call<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean }>("phone_blocking_status"),
+    call<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean; hideRecents: boolean }>("phone_blocking_status"),
+  /** Phones: keep FocusTrack out of Recents while app blocking is on. */
+  setPhoneHideRecents: (enabled: boolean) => call<void>("set_phone_hide_recents", { enabled }),
+  /** Phones: the Autostart screen (Xiaomi), else App info. */
+  openAutostart: () => call<void>("open_autostart"),
   repairPhoneBlocking: () => call<boolean>("repair_phone_blocking"),
   openPhoneBlocking: () => call<void>("open_phone_blocking"),
   openAppInfo: () => call<void>("open_app_info"),

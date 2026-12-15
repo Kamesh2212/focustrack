@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.WebView
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
@@ -66,6 +67,11 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
             insets
         }
         webView.requestApplyInsets()
+        StayRunning.apply(activity)
+    }
+
+    override fun onResume(activity: AppCompatActivity) {
+        StayRunning.apply(activity)
     }
 
     @Command
@@ -187,7 +193,37 @@ class UsagePlugin(private val activity: Activity) : Plugin(activity) {
         ret.put("running", Blocker.running(activity))
         ret.put("canRepair", Blocker.canRepair(activity))
         ret.put("xiaomi", Blocker.xiaomi())
+        ret.put("hideRecents", StayRunning.hideFromRecents(activity))
         invoke.resolve(ret)
+    }
+
+    @InvokeArg
+    class HideRecentsArgs {
+        var on: Boolean = true
+    }
+
+    @Command
+    fun setHideRecents(invoke: Invoke) {
+        val on = invoke.parseArgs(HideRecentsArgs::class.java).on
+        activity.runOnUiThread {
+            StayRunning.setHideFromRecents(activity, on)
+            invoke.resolve()
+        }
+    }
+
+    /** Where Autostart is allowed: MIUI's own list on Xiaomi, else App info. */
+    @Command
+    fun openAutostart(invoke: Invoke) {
+        if (Blocker.xiaomi()) {
+            try {
+                activity.startActivity(StayRunning.autostartScreen())
+                invoke.resolve()
+                return
+            } catch (e: Exception) {
+                // Not on this MIUI version: App info has the switch too.
+            }
+        }
+        openAppInfo(invoke)
     }
 
     /** Restarts a blocker Android stopped (where FocusTrack may); resolves with whether it runs now. */

@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button, Card, cx } from "../ui";
-import { AppBlockingDetails, XiaomiSteps, type useAppBlocking } from "./appBlocking";
+import { AppBlockingDetails, type useAppBlocking } from "./appBlocking";
 import { SiteBlockingDetails, type useSiteBlocking } from "./siteBlocking";
 
 /** A title, what it is, and its state or control on the right. */
@@ -73,7 +72,7 @@ export function AppBlockingRow({ b }: { b: ReturnType<typeof useAppBlocking> }) 
             </Wide>
           ))}
       </div>
-      {/* The Xiaomi steps have a row of their own on this page. */}
+      {/* Staying running has a card of its own on this page. */}
       <AppBlockingDetails b={b} xiaomiTips={false} />
     </Card>
   );
@@ -91,24 +90,5 @@ export function SiteBlockingRow({ v }: { v: ReturnType<typeof useSiteBlocking> }
       </div>
       <SiteBlockingDetails v={v} />
     </Card>
-  );
-}
-
-/** Phones that kill background apps: the steps open under the row. */
-export function KeepAliveRow() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="block w-full text-left">
-        <SetupRow title="Keep it alive (Xiaomi and similar)" desc="Autostart on, Battery saver: No restrictions.">
-          <ChevronRight size={18} className={cx("shrink-0 text-muted", open && "rotate-90")} aria-hidden />
-        </SetupRow>
-      </button>
-      {open && (
-        <div className="text-xs text-muted [&_button]:min-h-11">
-          <XiaomiSteps />
-        </div>
-      )}
-    </>
   );
 }

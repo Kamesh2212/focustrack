@@ -9,7 +9,7 @@ import type { Settings, SyncStatus } from "../src/lib/types";
 
 const phone = vi.hoisted(() => ({
   granted: true as boolean | null,
-  blocking: { enabled: true, running: true, canRepair: false, xiaomi: false },
+  blocking: { enabled: true, running: true, canRepair: false, xiaomi: false, hideRecents: true },
   sites: { enabled: true, running: true },
 }));
 
@@ -100,7 +100,7 @@ const small = (html: string) =>
 
 beforeEach(() => {
   phone.granted = true;
-  phone.blocking = { enabled: true, running: true, canRepair: false, xiaomi: false };
+  phone.blocking = { enabled: true, running: true, canRepair: false, xiaomi: false, hideRecents: true };
   phone.sites = { enabled: true, running: true };
 });
 
@@ -113,7 +113,8 @@ describe("Settings on a phone", () => {
       "Import screen time",
       "App blocking on this phone",
       "+15 min extensions a day",
-      "If Android stops it",
+      "Stay running",
+      "Keep FocusTrack out of Recents",
       "Notifications",
       "Motivational quotes",
       "Break reminder</p>",

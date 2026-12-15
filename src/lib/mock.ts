@@ -301,6 +301,7 @@ let mockSites = false;
 // Preview protection switched off with ?off=apps,usage,sites
 const mockOff = new Set((new URLSearchParams(window.location.search).get("off") ?? "").split(",").filter(Boolean));
 let mockProtectionReminders = true;
+let mockHideRecents = true;
 let mockFirst: FocusFirstConfig = { enabled: true, mins: 180, profile: null, weekdaysOnly: false, skippedDay: null, devices: [] };
 let mockFirstProfile = 1;
 function focusFirstStatus(): FocusFirstStatus {
@@ -1025,7 +1026,12 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
       case "ensure_phone_notifications":
         return null;
       case "phone_blocking_status":
-        return { enabled: phoneBlocking, running: phoneBlocking && !mockBlockerStopped, canRepair: false, xiaomi: true };
+        return { enabled: phoneBlocking, running: phoneBlocking && !mockBlockerStopped, canRepair: false, xiaomi: true, hideRecents: mockHideRecents };
+      case "set_phone_hide_recents":
+        mockHideRecents = Boolean(a.enabled);
+        return null;
+      case "open_autostart":
+        return null;
       case "repair_phone_blocking":
         return false;
       case "phone_site_blocking":

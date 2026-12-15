@@ -27,6 +27,7 @@ object BlockerWatch {
     private const val CHANNEL = "focustrack_blocker_stopped"
     private const val ID = 4202
     private const val PREFS = "focustrack_blocker_watch"
+    private const val STOPPED_STAMP = "notified"
     private const val NOTIFY_EVERY_MS = 3 * 60 * 60_000L
     private const val OFF_CHANNEL = "focustrack_protection_off"
     private const val OFF_ID = 4204
@@ -101,8 +102,11 @@ object BlockerWatch {
         notifyStopped(ctx)
     }
 
-    /** The blocker runs (again): the "stopped" warning goes. */
-    fun clear(ctx: Context) = cancel(ctx, ID)
+    /** The blocker runs (again): the "stopped" warning goes, and the next stop warns at once. */
+    fun clear(ctx: Context) {
+        cancel(ctx, ID)
+        prefs(ctx).edit().remove(STOPPED_STAMP).apply()
+    }
 
     private fun cancel(ctx: Context, id: Int) {
         (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(id)
@@ -110,10 +114,11 @@ object BlockerWatch {
 
     private fun notifyStopped(ctx: Context) {
         val text = "Android stopped it" + (if (Blocker.xiaomi()) " (on Xiaomi, swiping FocusTrack away in Recents does that)" else "") +
-            ". Tap, open FocusTrack app blocking, and turn it off and on again."
+            ". Tap, open FocusTrack app blocking, and turn it off and on again. " +
+            "To keep it running, see Stay running in FocusTrack's settings."
         post(
             ctx, ID, CHANNEL, "App blocking stopped", "When Android stops FocusTrack's app blocking",
-            "notified", "FocusTrack app blocking stopped", text, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+            STOPPED_STAMP, "FocusTrack app blocking stopped", text, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
         )
     }
 

@@ -451,6 +451,8 @@ pub fn run() {
             commands::phone_blocking,
             commands::open_phone_blocking,
             commands::open_app_info,
+            commands::open_autostart,
+            commands::set_phone_hide_recents,
             commands::phone_site_blocking,
             commands::phone_protection,
             commands::set_phone_protection_reminders,

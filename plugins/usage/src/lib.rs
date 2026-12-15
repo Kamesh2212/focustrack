@@ -64,6 +64,9 @@ pub struct BlockingStatus {
     /// A Xiaomi / Redmi / POCO phone: needs Autostart and no battery restrictions.
     #[serde(default)]
     pub xiaomi: bool,
+    /// The user's switch: keep FocusTrack out of Recents while blocking is on (#155).
+    #[serde(default)]
+    pub hide_recents: bool,
 }
 
 #[cfg(target_os = "android")]
@@ -169,6 +172,36 @@ impl<R: Runtime> Usage<R> {
             .map_err(|e| e.to_string());
         #[cfg(not(target_os = "android"))]
         Err("App blocking settings are only on phones".into())
+    }
+
+    /// Keeps FocusTrack out of Recents while blocking is on, or not (#155).
+    pub fn set_hide_recents(&self, on: bool) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>(
+                "setHideRecents",
+                serde_json::json!({ "on": on }),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = on;
+            Ok(())
+        }
+    }
+
+    /// Opens where Autostart is allowed (Xiaomi), else the App info page.
+    pub fn open_autostart(&self) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self
+            .handle
+            .run_mobile_plugin::<serde_json::Value>("openAutostart", serde_json::json!({}))
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        Err("Autostart is only on phones".into())
     }
 
     /// Blocking switched off behind FocusTrack's back.

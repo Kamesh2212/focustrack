@@ -7,7 +7,8 @@ import { Card, Toggle } from "../components/ui";
 import { useAppBlocking } from "../components/phone/appBlocking";
 import { useSiteBlocking } from "../components/phone/siteBlocking";
 import { usePhoneAccess } from "../components/phone/usageAccess";
-import { AppBlockingRow, KeepAliveRow, ScreenTimeRow, SetupRow, SiteBlockingRow, Wide } from "../components/phone/setupRows";
+import { AppBlockingRow, ScreenTimeRow, SetupRow, SiteBlockingRow, Wide } from "../components/phone/setupRows";
+import { StayRunningCard } from "../components/phone/stayRunning";
 
 /** First run on a phone (#137): each permission with its real state. All optional. */
 export default function Setup() {
@@ -39,7 +40,7 @@ export default function Setup() {
       <ScreenTimeRow granted={usage.granted} onOpen={usage.open} />
       <AppBlockingRow b={blocking} />
       <SiteBlockingRow v={sites} />
-      <Card className="space-y-3 !p-4">
+      <Card className="!p-4">
         <SetupRow title="Notifications" desc="Limit warnings, focus timer, goal reminders.">
           {settings.data && (
             <label className="flex h-11 w-11 shrink-0 items-center justify-center">
@@ -47,8 +48,8 @@ export default function Setup() {
             </label>
           )}
         </SetupRow>
-        <KeepAliveRow />
       </Card>
+      <StayRunningCard b={blocking} />
       <Wide variant="primary" onClick={leave}>
         Done
       </Wide>

@@ -5,6 +5,7 @@ import { logged } from "../../lib/logged";
 import { usePlatform } from "../../lib/platform";
 import { Button } from "../ui";
 import { Disclosure } from "./Disclosure";
+import { StaySteps } from "./stayRunning";
 import { useOnReturn } from "./useOnReturn";
 
 /**
@@ -14,7 +15,7 @@ import { useOnReturn } from "./useOnReturn";
  */
 export function useAppBlocking() {
   const phone = usePlatform() === "android";
-  const [st, setSt] = useState<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean } | null>(null);
+  const [st, setSt] = useState<{ enabled: boolean; running: boolean; canRepair: boolean; xiaomi: boolean; hideRecents: boolean } | null>(null);
   const [repairing, setRepairing] = useState(false);
   const [asking, setAsking] = useState(false);
   // Sent to the settings once and it's still off: the switch was probably greyed out (#84).
@@ -31,6 +32,7 @@ export function useAppBlocking() {
       .catch(() => setSt(null));
   });
 
+  const reload = () => api.phoneBlockingStatus().then(setSt).catch(logged("Phone: blocking status"));
   const open = () => {
     api.openPhoneBlocking().catch(logged("Phone: open blocking"));
   };
@@ -55,28 +57,13 @@ export function useAppBlocking() {
       setRepairing(true);
       await api.repairPhoneBlocking().catch(() => false);
       setRepairing(false);
-      api.phoneBlockingStatus().then(setSt).catch(logged("Phone: blocking status"));
+      reload();
+    },
+    setHideRecents: async (on: boolean) => {
+      await api.setPhoneHideRecents(on).catch(logged("Phone: keep out of Recents"));
+      await reload();
     },
   };
-}
-
-/** How to stop Xiaomi phones from switching the blocker off. */
-export function XiaomiSteps() {
-  return (
-    <>
-      <ul className="ml-4 list-disc space-y-0.5">
-        <li>
-          In <b>App info</b>: turn on <b>Autostart</b>, and set <b>Battery saver</b> to <b>No restrictions</b>.
-        </li>
-        <li>
-          In <b>Recents</b>: press and hold FocusTrack and tap the <b>lock</b>, so swiping apps away doesn&apos;t stop it.
-        </li>
-      </ul>
-      <div className="mt-2">
-        <Button size="touch" onClick={() => api.openAppInfo().catch(logged("Phone: open app info"))}>Open App info</Button>
-      </div>
-    </>
-  );
 }
 
 /** Under the app blocking heading: a stopped blocker, help, and the disclosure. */
@@ -107,7 +94,8 @@ export function AppBlockingDetails({
               <>
                 To start it again, open <b>FocusTrack app blocking</b>, turn it <b>off</b>, then <b>on</b>.
               </>
-            )}
+            )}{" "}
+            To stop it happening, see <b>Stay running</b> in phone setup.
           </p>
           <div className="mt-2">
             <Button
@@ -124,7 +112,7 @@ export function AppBlockingDetails({
       {xiaomiTips && on && st?.xiaomi && (
         <div className="mt-3 rounded-lg border border-line p-3 text-xs text-muted">
           <div className="mb-1 font-medium text-ink">Keep it running on Xiaomi</div>
-          <XiaomiSteps />
+          <StaySteps hideRecents={st.hideRecents} />
         </div>
       )}
       {!on && !asking && tried && (

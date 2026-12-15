@@ -2182,6 +2182,20 @@ pub fn open_app_info(app: AppHandle) -> CmdResult<()> {
     app.usage().open_app_info().map_err(err)
 }
 
+/// Phones: where Autostart is allowed (#155).
+#[tauri::command]
+pub fn open_autostart(app: AppHandle) -> CmdResult<()> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().open_autostart().map_err(err)
+}
+
+/// Phones: keep FocusTrack out of Recents while app blocking is on (#155).
+#[tauri::command]
+pub fn set_phone_hide_recents(app: AppHandle, enabled: bool) -> CmdResult<()> {
+    use tauri_plugin_focustrack_usage::UsageExt;
+    app.usage().set_hide_recents(enabled).map_err(err)
+}
+
 /// Opens Android's accessibility settings, after FocusTrack's explanation.
 #[tauri::command]
 pub fn open_phone_blocking(app: AppHandle) -> CmdResult<()> {
