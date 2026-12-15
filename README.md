@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app-icon.svg" width="88" alt="FocusTrack logo" />
+<img src="assets/logo.svg" width="88" alt="FocusTrack logo" />
 
 # FocusTrack
 
