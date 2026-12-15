@@ -53,4 +53,13 @@ describe("profile edits", () => {
     expect(addProfileItem(p, "   ", [])).toBe(p);
     expect(addProfileItem(saved, "twitch.tv", []).sites).toEqual(["twitch.tv"]);
   });
+
+  // The phone has no installed-app list, so the package name has to say it's an app.
+  it("reads an Android package name as an app, not a website", () => {
+    const p = newProfile();
+    expect(addProfileItem(p, "com.miui.calculator", []).apps).toEqual(["com.miui.calculator"]);
+    for (const site of ["app.notion.so", "google.com", "com.example.co.uk.org"]) {
+      expect(addProfileItem(p, site, []).apps).toEqual([]);
+    }
+  });
 });
