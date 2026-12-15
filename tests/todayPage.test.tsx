@@ -80,6 +80,13 @@ describe("goals and limits on a phone", () => {
     expect(render(<LimitsWidget limits={[limit({})]} />, false)).not.toContain("+15 min");
   });
 
+  it("shows a to-do's state in its editor, not a box that does nothing", () => {
+    const g = goal({ kind: "custom", label: "Read", state: "in_progress" });
+    const dialog = (phone: boolean) => render(<GoalDialog goal={g} reminder="" onClose={() => {}} onSaved={() => {}} />, phone);
+    expect(dialog(true)).toContain("Read: not done yet");
+    expect(dialog(false)).toContain('type="checkbox"');
+  });
+
   it("edits with chips and per-device time, without a Cancel button", () => {
     const g = goal({ byDevice: [{ id: "a", name: "This phone", current: 1560 }, { id: "b", name: "Laptop", current: 480 }] });
     const dialog = (phone: boolean) => render(<GoalDialog goal={g} reminder="" onClose={() => {}} onSaved={() => {}} />, phone);

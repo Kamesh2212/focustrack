@@ -194,7 +194,12 @@ export function GoalDialog({
         ) : (
           <div className="flex flex-col gap-1.5 rounded-[14px] bg-sunken px-4 py-3.5 text-[13px]">
             <span>On Today now</span>
-            <GoalRow g={goal} onToggle={() => {}} />
+            {/* Phones tick a to-do on its row, so a box here would do nothing. */}
+            {phone && goal.kind === "custom" ? (
+              <span className="break-words">{`${goal.label}: ${goal.state === "achieved" ? "done" : "not done yet"}`}</span>
+            ) : (
+              <GoalRow g={goal} onToggle={() => {}} />
+            )}
           </div>
         ))}
 
