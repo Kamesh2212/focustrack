@@ -25,7 +25,7 @@ export function Segmented<T extends string>({
   touch?: boolean;
 }) {
   return (
-    <div role="group" aria-label={label} className={full ? "flex gap-1 rounded-xl bg-sunken p-1" : "inline-flex flex-wrap gap-1.5"}>
+    <div role="group" aria-label={label} className={full ? "flex gap-1 rounded-xl bg-sunken p-1" : cx("inline-flex flex-wrap gap-1.5", touch && "min-w-0 max-w-full")}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -37,7 +37,7 @@ export function Segmented<T extends string>({
             "whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60",
             full
               ? "h-[34px] min-w-0 flex-1 rounded-[9px] text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              : cx("rounded-full border", touch ? "h-11 px-3.5 text-[13px]" : "h-8 px-3 text-xs"),
+              : cx("rounded-full border", touch ? "h-11 max-w-full truncate px-3.5 text-[13px]" : "h-8 px-3 text-xs"),
             o.value === value
               ? cx("bg-focus-soft font-semibold text-focus-ink", !full && "border-transparent")
               : cx("text-muted hover:text-ink", !full && "border-line-strong"),
