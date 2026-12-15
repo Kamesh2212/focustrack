@@ -24,7 +24,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("Back on a phone screen", () => {
   it("closes the screen instead of leaving the app", () => {
     const win = fakeWindow();
-    const close = vi.fn();
+    const close = vi.fn<() => void>();
     const screen = backScreen(close);
     screen.listen();
     screen.show();
@@ -36,7 +36,7 @@ describe("Back on a phone screen", () => {
 
   it("drops its entry, without closing, when left for another page", () => {
     const win = fakeWindow();
-    const close = vi.fn();
+    const close = vi.fn<() => void>();
     const screen = backScreen(close);
     screen.listen();
     screen.show();
