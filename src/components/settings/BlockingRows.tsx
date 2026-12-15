@@ -1,7 +1,9 @@
 import { ShieldAlert } from "lucide-react";
+import { useState } from "react";
+import { usePhraseGate } from "../PhraseConfirm";
 import { api } from "../../lib/api";
 import type { AdminMode } from "../../lib/types";
-import { Button, Toggle, cx } from "../ui";
+import { Button, ErrorNote, Toggle, cx } from "../ui";
 import { SettingRow, SELECT, type BrowserLoad, type CardProps, type Run } from "./shared";
 
 /** Running as administrator, to block games that do. Windows only. */
@@ -55,9 +57,21 @@ function everyBrowserDesc(b: NonNullable<BrowserLoad["data"]>): string {
 }
 
 /** How many +15 minute extensions a day. In Settings on computers, on Guardrails on phones. */
-export function ExtensionsRow({ value, onChange, touch }: { value: number; onChange: (n: number) => void; touch?: boolean }) {
+export function ExtensionsRow({ value, onSaved, touch }: { value: number; onSaved: () => void; touch?: boolean }) {
+  const gate = usePhraseGate();
+  const [error, setError] = useState<string | null>(null);
+  const change = (n: number) => {
+    setError(null);
+    gate.run((phrase) => api.setOverridesPerDay(n, phrase), onSaved, setError);
+  };
   return (
     <SettingRow
+      below={
+        <>
+          <ErrorNote error={error} />
+          {gate.prompt}
+        </>
+      }
       title="+15 min extensions a day"
       desc="How often you can extend a limit that has blocked. None makes limits strict."
       keywords="limit extensions override strict"
@@ -65,7 +79,7 @@ export function ExtensionsRow({ value, onChange, touch }: { value: number; onCha
       <select
         aria-label="+15 min extensions a day"
         value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(e) => change(Number(e.target.value))}
         className={cx(SELECT, touch && "min-h-11")}
       >
         {[0, 1, 2, 3, 5].map((n) => (
@@ -88,7 +102,7 @@ export function BlockingRows({
   const b = browser.data;
   return (
     <>
-      <ExtensionsRow value={s.overridesPerDay} onChange={(n) => run(() => api.setOverridesPerDay(n))} />
+      <ExtensionsRow value={s.overridesPerDay} onSaved={() => run(async () => {})} />
       <AdminModeRow admin={admin} run={run} />
       {b && (
         <SettingRow

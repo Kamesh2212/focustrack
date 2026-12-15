@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { usePhoneLayout } from "../../lib/nav";
 import type { Schedule, ScheduleStatus } from "../../lib/types";
 import { Button, FIELD, cx } from "../ui";
@@ -106,32 +105,6 @@ export function ScheduleEditor({
           {isNew ? "Add schedule" : "Save"}
         </Button>
         <Button size={size} onClick={onCancel}>Cancel</Button>
-      </div>
-    </div>
-  );
-}
-
-/** Changing schedules while one blocks takes the stop phrase. */
-export function PhraseConfirm({ blocking, onConfirm, onKeep }: { blocking: string | null; onConfirm: (phrase: string) => void; onKeep: () => void }) {
-  const [phrase, setPhrase] = useState("");
-  const phone = usePhoneLayout();
-  const size = phone ? "touch" : undefined;
-  return (
-    <div className="mt-4 rounded-2xl border border-line-strong bg-sunken p-3 text-sm">
-      <p className="mb-2 text-muted">
-        {blocking ?? "A schedule"} is blocking right now. Type <b>I want to stop</b> to change it anyway.
-      </p>
-      <input value={phrase} onChange={(e) => setPhrase(e.target.value)} className={cx(FIELD, "mb-2 w-full", phone && "min-h-11")} aria-label="Confirmation phrase" autoFocus />
-      <div className="flex gap-2">
-        <Button size={size} variant="danger" disabled={phrase.trim().toLowerCase() !== "i want to stop"} onClick={() => onConfirm(phrase)}>
-          Confirm
-        </Button>
-        <Button
-          size={size}
-          onClick={onKeep}
-        >
-          Keep it
-        </Button>
       </div>
     </div>
   );

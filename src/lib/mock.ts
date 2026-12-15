@@ -27,6 +27,7 @@ import type { UnlockStatus, Challenge, StudyData, StudySubject, StudyTask, Study
   DeviceTotal,
 } from "./types";
 import { addDays, today } from "./format";
+import { STOP_PHRASE, typedPhrase } from "./phrase";
 
 const CATEGORIES: Category[] = [
   { id: 1, name: "Productivity", color: "#6366f1", kind: "productive" },
@@ -80,6 +81,27 @@ let limits: LimitStatus[] = [
   { id: 3, targetType: "app", targetId: 6, name: "Steam", key: "launcher.exe", color: "#8b5cf6", dailyLimitSecs: 18000, warnPct: 80, action: "warn_then_block", enabled: true, usedSecs: 12600, extraSecs: 0, overridesUsed: 0, path: "C:\\Program Files\\HoYoPlay\\launcher.exe", scope: "c:\\program files\\hoyoplay\\", reach: "device", othersSecs: 0, label: null, members: [], baseLimitSecs: 18000, daySecs: [], period: "week" },
 ];
 let nextLimitId = 4;
+
+// The limit lock, as `limits.rs` has it: a used-up limit takes the stop phrase to open.
+const locks = (l: LimitStatus) => l.enabled && l.action !== "notify" && l.usedSecs >= l.dailyLimitSecs + l.extraSecs;
+function checkLock(phrase: unknown, l: LimitStatus | undefined = limits.find(locks)) {
+  if (l && locks(l) && !typedPhrase(String(phrase ?? "")))
+    throw new Error(`${l.label ?? l.name} is used up for now. Type "${STOP_PHRASE}" to do this anyway`);
+}
+/** Would saving `next` over `old` let more through? */
+function loosens(old: LimitStatus, next: LimitStatus) {
+  const period = next.period ?? old.period;
+  const days = next.daySecs ?? old.daySecs;
+  const on = (d: (number | null)[], base: number, i: number) => (old.period === "week" ? base : d[i] ?? base);
+  return (
+    !next.enabled ||
+    next.action === "notify" ||
+    (old.reach === "all" && next.reach !== "all") ||
+    period !== old.period ||
+    [0, 1, 2, 3, 4, 5, 6].some((i) => on(days, next.dailyLimitSecs, i) > on(old.daySecs, old.baseLimitSecs, i)) ||
+    (next.members != null && old.members.some((m) => !next.members.some((n) => n.kind === m.kind && n.key === m.key)))
+  );
+}
 
 const INSTALLED: InstalledApp[] = [
   { exeName: "Code.exe", name: "Visual Studio Code", path: "C:\\Apps\\Code.exe" },
@@ -799,13 +821,23 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
           l.targetType === "app"
             ? APPS.find((x) => x[0] === l.targetId)?.[1] ?? "App"
             : SITES.find((x) => x[0] === l.targetId)?.[1] ?? "site";
+        if (existing && loosens(existing, l)) checkLock(a.phrase, existing);
         const plan = { baseLimitSecs: l.dailyLimitSecs, daySecs: l.daySecs ?? [], period: l.period ?? "day" };
         if (existing) Object.assign(existing, l, plan, l.reach === "all" ? {} : { othersSecs: 0 });
         else limits.push({ ...l, ...plan, id: nextLimitId++, name, color: "#6366f1", usedSecs: 600, othersSecs: l.reach === "all" ? 240 : 0, label: l.label ?? null, members: l.members ?? [] });
         return null;
       }
-      case "delete_limit":
+      case "delete_limit": {
+        const gone = limits.find((l) => l.id === a.id);
+        if (gone) checkLock(a.phrase, gone);
         limits = limits.filter((l) => l.id !== a.id);
+        return null;
+      }
+      case "delete_all_data":
+        checkLock(a.phrase);
+        return null;
+      case "check_limit_lock":
+        checkLock(a.phrase);
         return null;
       case "set_media_card":
         settings.mediaCard = a.enabled;
@@ -1067,6 +1099,7 @@ export async function mock<T>(cmd: string, args: Record<string, unknown>): Promi
         return null;
       }
       case "set_overrides_per_day":
+        if (a.count > settings.overridesPerDay) checkLock(a.phrase);
         settings.overridesPerDay = a.count;
         return null;
       case "set_goal_reminder":

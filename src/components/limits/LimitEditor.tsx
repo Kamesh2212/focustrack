@@ -1,9 +1,10 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
 import { usePhoneLayout } from "../../lib/nav";
 import { addDays, today } from "../../lib/format";
 import type { LimitAction, LimitReach, LimitStatus } from "../../lib/types";
+import { usePhraseGate } from "../PhraseConfirm";
 import { Button, ErrorNote, FormSection, OptionCard, Segmented, cx } from "../ui";
 import { AmountPicker } from "./AmountPicker";
 import { GroupEditor } from "./GroupEditor";
@@ -61,8 +62,14 @@ export function LimitEditor({
     setPick("");
   };
 
+  const gate = usePhraseGate();
+  // A prompt left open would save the draft as it was.
+  const { cancel } = gate;
+  useEffect(() => cancel(), [cancel, d, pick]);
+
   const save = async () => {
     setError(null);
+    gate.cancel();
     const problem = draftError(d, group, pick);
     if (problem) return setError(problem);
     try {
@@ -74,8 +81,7 @@ export function LimitEditor({
       } else {
         targetId = Number(pick.slice(3));
       }
-      await api.setLimit(limitPayload(d, group, targetId));
-      onDone();
+      await gate.run((phrase) => api.setLimit(limitPayload(d, group, targetId), phrase), onDone, setError);
     } catch (e) {
       setError(String(e));
     }
@@ -203,6 +209,7 @@ export function LimitEditor({
           Cancel
         </Button>
       </div>
+      {gate.prompt}
     </div>
   );
 }

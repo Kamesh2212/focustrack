@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { logged } from "../../lib/logged";
 import { usePlatform } from "../../lib/platform";
+import { usePhraseGate } from "../PhraseConfirm";
 import { Disclosure } from "./Disclosure";
 import { useOnReturn } from "./useOnReturn";
 
@@ -17,25 +18,31 @@ export function useSiteBlocking() {
   const [error, setError] = useState<string | null>(null);
   const load = () => api.phoneSiteBlocking().then(setS).catch(logged("Phone: site blocking"));
   useOnReturn(phone, load);
+  const gate = usePhraseGate();
   const set = async (on: boolean) => {
     setError(null);
     setAsking(false);
-    try {
+    gate.cancel();
+    const change = async (phrase?: string) => {
+      // Turning it off would open used-up limits (the switch is Android's, so Rust is asked first).
+      if (!on) await api.checkLimitLock(phrase);
       await api.setPhoneSiteBlocking(on);
-    } catch (e) {
-      setError(String(e));
-    }
-    load();
+    };
+    await gate.run(change, load, (message) => {
+      setError(message);
+      load();
+    });
   };
-  return { phone, s, asking, error, set, ask: () => setAsking(true), cancel: () => setAsking(false) };
+  return { phone, s, asking, error, prompt: gate.prompt, set, ask: () => setAsking(true), cancel: () => setAsking(false) };
 }
 
 /** Under the website blocking heading: what went wrong, and the disclosure. */
 export function SiteBlockingDetails({ v }: { v: ReturnType<typeof useSiteBlocking> }) {
-  const { asking, error, set, cancel } = v;
+  const { asking, error, prompt, set, cancel } = v;
   return (
     <>
       {error && <p className="mt-2 text-xs text-distraction-ink">{error}</p>}
+      {prompt}
       {asking && (
         <Disclosure title="FocusTrack uses a VPN that stays on your phone" agree="I agree, turn it on" onAgree={() => set(true)} onCancel={cancel}>
           <ul className="ml-4 list-disc space-y-1 text-xs">

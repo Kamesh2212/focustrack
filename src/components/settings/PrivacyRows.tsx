@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { api } from "../../lib/api";
 import { usePhoneLayout } from "../../lib/nav";
+import { usePhraseGate } from "../PhraseConfirm";
 import { Button, ConfirmButton } from "../ui";
 import { SettingRow, SELECT, TOUCH_SELECT, type CardProps } from "./shared";
 
@@ -31,6 +32,13 @@ export function PrivacyRows({ s, run }: CardProps) {
   const [retention, setRetention] = useState(90);
   const phone = usePhoneLayout();
   const size = phone ? "touch" : undefined;
+  const gate = usePhraseGate();
+  const deleteAll = () =>
+    gate.run(
+      (phrase) => api.deleteAllData(phrase),
+      () => run(async () => {}, "All usage history was deleted."),
+      (message) => run(() => Promise.reject(message)),
+    );
   const deleteOld = () =>
     run(
       () => api.deleteOlderThan(retention),
@@ -64,13 +72,14 @@ export function PrivacyRows({ s, run }: CardProps) {
         title="Clear all usage history"
         desc="Deletes every recorded session. App names and categories stay."
         keywords="delete erase wipe data"
+        below={gate.prompt}
       >
         <ConfirmButton
           size={size}
           label="Clear…"
           confirmLabel="Yes, delete everything"
           tone="danger"
-          onConfirm={() => run(() => api.deleteAllData(), "All usage history was deleted.")}
+          onConfirm={deleteAll}
         />
       </SettingRow>
     </>

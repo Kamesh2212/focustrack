@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import { fmtDuration } from "../../lib/format";
 import { usePhoneLayout } from "../../lib/nav";
 import type { LimitStatus } from "../../lib/types";
+import { usePhraseGate } from "../PhraseConfirm";
 import { Button, ConfirmButton, Toggle, cx } from "../ui";
 import { ACTIONS, dayPlanText, memberLabel } from "./limit";
 
@@ -25,14 +26,8 @@ export function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onE
   ]
     .filter(Boolean)
     .join(" · ");
-  const run = async (action: () => Promise<unknown>) => {
-    try {
-      await action();
-      onChange();
-    } catch (e) {
-      onError(String(e));
-    }
-  };
+  const gate = usePhraseGate();
+  const run = (action: (phrase?: string) => Promise<unknown>) => gate.run(action, onChange, onError);
 
   const tags = (
     <span className="flex flex-wrap items-center gap-2">
@@ -71,8 +66,8 @@ export function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onE
       +15 min
     </Button>
   );
-  const toggle = <Toggle touch={phone} label={`Limit for ${l.name} enabled`} checked={l.enabled} onChange={(on) => run(() => api.setLimit({ ...l, enabled: on }))} />;
-  const remove = <ConfirmButton size={size} label="Delete…" confirmLabel="Delete limit" tone="danger" onConfirm={() => run(() => api.deleteLimit(l.id))} />;
+  const toggle = <Toggle touch={phone} label={`Limit for ${l.name} enabled`} checked={l.enabled} onChange={(on) => run((phrase) => api.setLimit({ ...l, enabled: on }, phrase))} />;
+  const remove = <ConfirmButton size={size} label="Delete…" confirmLabel="Delete limit" tone="danger" onConfirm={() => run((phrase) => api.deleteLimit(l.id, phrase))} />;
 
   if (phone)
     return (
@@ -93,6 +88,7 @@ export function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onE
           </Button>
           {remove}
         </div>
+        {gate.prompt}
       </li>
     );
 
@@ -127,6 +123,7 @@ export function LimitRow({ l, onEdit, onChange, onError }: { l: LimitStatus; onE
         </button>
         {remove}
       </span>
+      {gate.prompt}
     </li>
   );
 }

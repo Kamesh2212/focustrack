@@ -6,7 +6,8 @@ import { logged } from "../lib/logged";
 import { useLoad } from "../lib/hooks";
 import type { Schedule, ScheduleStatus } from "../lib/types";
 import { Banner, Button, Card, ErrorNote, Toggle, cx } from "./ui";
-import { DAYS, PhraseConfirm, ScheduleEditor } from "./schedules/ScheduleEditor";
+import { PhraseConfirm } from "./PhraseConfirm";
+import { DAYS, ScheduleEditor } from "./schedules/ScheduleEditor";
 
 const EVERY = [true, true, true, true, true, true, true];
 const WEEKDAYS = [true, true, true, true, true, false, false];
@@ -103,13 +104,12 @@ export function SchedulesCard({ onChange }: { onChange?: () => void }) {
 
       {pending && (
         <PhraseConfirm
-          blocking={s.active?.name ?? null}
           onConfirm={(phrase) => save(pending, phrase)}
           onKeep={() => {
-            setPending(null);
-            setEditing(null);
           }}
-        />
+        >
+          {s.active?.name ?? "A schedule"} is blocking right now. Type <b>I want to stop</b> to change it anyway.
+        </PhraseConfirm>
       )}
       {phone && !editing && <div className="mt-3">{add}</div>}
       <p className="mt-4 text-xs text-muted">Changing a schedule while it blocks takes the stop phrase.</p>

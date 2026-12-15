@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/hooks";
@@ -42,20 +41,10 @@ function Row({ title, sub, children }: { title: string; sub: string; children: R
 /** Phones: the limit extensions setting and what blocks on this phone. */
 export function ThisPhoneCard({ blocker, sites }: { blocker: Blocker; sites: ReturnType<typeof useSiteBlocking> }) {
   const settings = useLoad(() => api.settings(), []);
-  const [error, setError] = useState<string | null>(null);
-  const setPerDay = async (n: number) => {
-    setError(null);
-    try {
-      await api.setOverridesPerDay(n);
-      settings.reload();
-    } catch (e) {
-      setError(String(e));
-    }
-  };
   return (
     <Card compact title="This phone">
-      <ErrorNote error={error ?? settings.error} />
-      {settings.data && <ExtensionsRow touch value={settings.data.overridesPerDay} onChange={setPerDay} />}
+      <ErrorNote error={settings.error} />
+      {settings.data && <ExtensionsRow touch value={settings.data.overridesPerDay} onSaved={settings.reload} />}
       {blocker.on !== null && (
         <div className="py-2">
           <Row title="App blocking on this phone" sub="Accessibility service">

@@ -105,31 +105,37 @@ export const api = {
     call<void>("set_website_category", { websiteId, categoryId }),
   browserStatus: () => call<BrowserStatus>("get_browser_status"),
   limits: () => call<LimitStatus[]>("get_limits"),
-  setLimit: (l: {
-    targetType: "app" | "website";
-    targetId: number;
-    dailyLimitSecs: number;
-    warnPct: number;
-    action: LimitAction;
-    enabled: boolean;
-    reach: LimitReach;
-    label?: string | null;
-    members?: LimitMember[];
-    daySecs?: (number | null)[];
-    period?: LimitPeriod;
-  }) =>
+  setLimit: (
+    l: {
+      targetType: "app" | "website";
+      targetId: number;
+      dailyLimitSecs: number;
+      warnPct: number;
+      action: LimitAction;
+      enabled: boolean;
+      reach: LimitReach;
+      label?: string | null;
+      members?: LimitMember[];
+      daySecs?: (number | null)[];
+      period?: LimitPeriod;
+    },
+    phrase?: string,
+  ) =>
     call<void>("set_limit", {
       ...l,
       label: l.label ?? null,
       members: l.members ?? null,
       daySecs: l.daySecs ?? null,
       period: l.period ?? null,
+      phrase: phrase ?? null,
     }),
   overrideLimit: (id: number) => call<void>("override_limit", { id }),
-  setOverridesPerDay: (count: number) => call<void>("set_overrides_per_day", { count }),
+  setOverridesPerDay: (count: number, phrase?: string) => call<void>("set_overrides_per_day", { count, phrase: phrase ?? null }),
   setGoalReminder: (time: string) => call<void>("set_goal_reminder", { time }),
   setDashboardLayout: (layout: string) => call<void>("set_dashboard_layout", { layout }),
-  deleteLimit: (id: number) => call<void>("delete_limit", { id }),
+  deleteLimit: (id: number, phrase?: string) => call<void>("delete_limit", { id, phrase: phrase ?? null }),
+  /** Refused without the stop phrase while a limit is used up. */
+  checkLimitLock: (phrase?: string) => call<void>("check_limit_lock", { phrase: phrase ?? null }),
   setNotificationsEnabled: (enabled: boolean) => call<void>("set_notifications_enabled", { enabled }),
   setMediaCard: (enabled: boolean) => call<void>("set_media_card", { enabled }),
   setShowQuotes: (enabled: boolean) => call<void>("set_show_quotes", { enabled }),
@@ -276,6 +282,6 @@ export const api = {
   setIdleThreshold: (secs: number) => call<void>("set_idle_threshold", { secs }),
   setAutostart: (enabled: boolean) => call<void>("set_autostart", { enabled }),
   setTheme: (theme: Theme) => call<void>("set_theme", { theme }),
-  deleteAllData: () => call<void>("delete_all_data"),
+  deleteAllData: (phrase?: string) => call<void>("delete_all_data", { phrase: phrase ?? null }),
   deleteOlderThan: (days: number) => call<number>("delete_data_older_than", { days }),
 };

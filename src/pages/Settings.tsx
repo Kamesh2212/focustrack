@@ -92,7 +92,7 @@ export function SettingsBody({ s, run, phone, admin, browser, onThemeChange, top
           <SettingsGroup id="blocking" title="Blocking">
             {phone ? (
               <PhoneBlockingRows>
-                <ExtensionsRow touch value={s.overridesPerDay} onChange={(n) => run(() => api.setOverridesPerDay(n))} />
+                <ExtensionsRow touch value={s.overridesPerDay} onSaved={() => run(async () => {})} />
               </PhoneBlockingRows>
             ) : (
               <BlockingRows s={s} run={run} admin={admin} browser={browser} />
