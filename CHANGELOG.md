@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-15
+
+### Changed
+- **Insights filters on phones**: Overview, Apps & sites, Timeline and Devices now show one row of dropdown chips (period, devices, and what to show) instead of stacked chip rows, so the content starts higher. On Timeline, Export CSV is an icon button and the category filter sits inside the name field (#160).
+
 ## [2.1.1] - 2026-12-15
 
 ### Changed
