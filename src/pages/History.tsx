@@ -6,9 +6,11 @@ import { rangeFor, type RangeKey } from "../lib/format";
 import { categoriesOf, groupByDay, hourBounds } from "../lib/timeline";
 import { usePhoneLayout } from "../lib/nav";
 import type { HistoryKind } from "../lib/types";
-import { Button, Card, Empty, ErrorNote, Segmented, cx } from "../components/ui";
+import { Button, Card, Empty, ErrorNote, cx } from "../components/ui";
 import { PageHeader } from "../components/PageHeader";
 import { InsightsRange } from "../components/insights/InsightsRange";
+import { CustomRow, RangeChip, ShowChip } from "../components/insights/PhoneRange";
+import { FilterBar } from "../components/FilterBar";
 import { FOCUS_RING } from "../components/insights/shared";
 import { WeekLanes } from "../components/timeline/WeekLanes";
 import { DayList } from "../components/timeline/DayList";
@@ -48,9 +50,7 @@ export default function History() {
     }
   };
 
-  const kinds = phone ? (
-    <Segmented touch label="Show" value={kind} onChange={setKind} options={KINDS} />
-  ) : (
+  const kinds = (
     <div role="group" aria-label="Show" className="flex gap-1 rounded-full bg-surface p-1">
       {KINDS.map((o) => (
         <button
@@ -69,8 +69,18 @@ export default function History() {
       ))}
     </div>
   );
-  const search = (
-    <label className={cx(CONTROL, "flex items-center gap-2 px-3.5", phone ? "h-12" : "h-9 min-w-[180px] flex-1")}>
+  const categoryOptions = (
+    <>
+      <option value="">All categories</option>
+      {categories.map((c) => (
+        <option key={c} value={c}>
+          {c}
+        </option>
+      ))}
+    </>
+  );
+  const nameInput = (
+    <>
       <Search size={15} className="shrink-0 text-muted" aria-hidden />
       <input
         aria-label="Filter by name"
@@ -79,39 +89,56 @@ export default function History() {
         placeholder="Filter by name"
         className={cx("min-w-0 flex-1 rounded bg-transparent outline-none placeholder:text-muted", phone && "h-full", FOCUS_RING)}
       />
+    </>
+  );
+  // On phones the category picker sits at the right end of the name field.
+  const search = phone ? (
+    <label className={cx(CONTROL, "flex h-12 items-center gap-2 pl-3.5 pr-1.5")}>
+      {nameInput}
+      <select
+        aria-label="Category"
+        value={cat}
+        onChange={(e) => setCategory(e.target.value)}
+        className={cx("h-9 min-w-0 max-w-[45%] shrink-0 truncate rounded-lg border-l border-line bg-transparent pl-2 text-xs text-muted", FOCUS_RING)}
+      >
+        {categoryOptions}
+      </select>
     </label>
+  ) : (
+    <label className={cx(CONTROL, "flex h-9 min-w-[180px] flex-1 items-center gap-2 px-3.5")}>{nameInput}</label>
   );
   const categoryPicker = (
-    <select
-      aria-label="Category"
-      value={cat}
-      onChange={(e) => setCategory(e.target.value)}
-      className={cx(CONTROL, "min-w-0 max-w-full px-3", phone ? "h-11" : "h-9", FOCUS_RING)}
-    >
-      <option value="">All categories</option>
-      {categories.map((c) => (
-        <option key={c} value={c}>
-          {c}
-        </option>
-      ))}
+    <select aria-label="Category" value={cat} onChange={(e) => setCategory(e.target.value)} className={cx(CONTROL, "h-9 min-w-0 max-w-full px-3", FOCUS_RING)}>
+      {categoryOptions}
     </select>
   );
   const ranges = <InsightsRange range={range} onRange={setRange} custom={custom} onCustom={setCustom} devices={undefined} device="" onDevice={() => {}} />;
   const exportButton = (
-    <Button size={phone ? "touch" : undefined} onClick={exportCsv}>
+    <Button onClick={exportCsv}>
       <Download size={15} aria-hidden /> Export CSV
     </Button>
+  );
+  const exportIcon = (
+    <button
+      type="button"
+      aria-label="Export CSV"
+      onClick={exportCsv}
+      className={cx("inline-flex h-11 w-11 items-center justify-center rounded-xl border border-line-strong text-ink hover:bg-sunken", FOCUS_RING)}
+    >
+      <Download size={18} aria-hidden />
+    </button>
   );
 
   return (
     <div className={cx("flex flex-col", phone ? "gap-3" : "gap-5")}>
-      <PageHeader title="Timeline" phoneOnly className="" actions={exportButton} />
+      <PageHeader title="Timeline" phoneOnly className="" actions={exportIcon} />
       {phone ? (
-        <div className="flex flex-col gap-2">
-          {ranges}
-          {kinds}
+        <div className="flex flex-col gap-3">
+          <FilterBar below={<CustomRow range={range} custom={custom} onCustom={setCustom} />}>
+            <RangeChip range={range} onRange={setRange} />
+            <ShowChip label="Show" value={kind} options={KINDS} onChange={setKind} />
+          </FilterBar>
           {search}
-          {categoryPicker}
         </div>
       ) : (
         <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
