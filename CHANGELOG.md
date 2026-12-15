@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.4] - 2026-12-15
+
+### Fixed
+- **Android launcher icon**: the rings now sit inside the visible part of the icon instead of filling the whole tile (#158).
+- **App blocking after an update**: Android stops the blocker when FocusTrack is updated. FocusTrack now brings it back by itself after an update or a restart, or says so at once if it cannot. It never turns blocking on if you had it off.
+- **Windows taskbar and tray icon**: they still showed the old logo in 2.1.1 because a cached build reused the old embedded icon. The build now redoes it whenever an icon changes (#158).
+
 ## [2.1.3] - 2026-12-15
 
 ### Changed

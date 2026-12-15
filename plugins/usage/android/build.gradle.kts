@@ -32,4 +32,5 @@ dependencies {
     // ActivityResult for Android's VPN permission dialog (website blocking, #84); the version Tauri already uses.
     implementation("androidx.activity:activity:1.6.0")
     implementation(project(":tauri-android"))
+    testImplementation("junit:junit:4.13.2")
 }

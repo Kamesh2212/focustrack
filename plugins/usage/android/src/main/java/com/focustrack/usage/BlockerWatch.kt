@@ -102,6 +102,12 @@ object BlockerWatch {
         notifyStopped(ctx)
     }
 
+    /** The blocker isn't running and can't be restarted by FocusTrack: says so now, not after the next job. */
+    fun warnStopped(ctx: Context) {
+        prefs(ctx).edit().remove(STOPPED_STAMP).apply()
+        notifyStopped(ctx)
+    }
+
     /** The blocker runs (again): the "stopped" warning goes, and the next stop warns at once. */
     fun clear(ctx: Context) {
         cancel(ctx, ID)
