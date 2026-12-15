@@ -53,8 +53,7 @@ export function LimitEditor({
   const knownExes = new Set(known.map((o) => o.exe));
   const installedOnly =
     d.targetType === "app" ? (installed.data ?? []).filter((a) => !knownExes.has(a.exeName.toLowerCase())) : [];
-  const installedHere = new Set(phone && d.targetType === "app" ? (installed.data ?? []).map((a) => a.exeName.toLowerCase()) : []);
-  const places = splitByPlace(available, installedHere, d.reach, pick);
+  const places = splitByPlace(available, phone, d.reach, pick);
 
   const setTarget = (targetType: TargetType) => {
     if (targetType === d.targetType) return;
